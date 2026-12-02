@@ -107,4 +107,12 @@ void main() {
     await settings.update(autoController: true);
     expect(settings.controller, Controller.retroid);
   });
+
+  test("the handheld's name follows the controller unless given one", () async {
+    final settings = await settingsWith({'name': 'Phone'})
+      ..detected = Controller.retroid;
+    expect(settings.handheldName, 'Retroid');
+    await settings.update(handheldName: 'Retroid Budi');
+    expect(settings.handheldName, 'Retroid Budi');
+  });
 }

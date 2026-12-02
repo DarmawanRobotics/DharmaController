@@ -77,8 +77,10 @@ class AppSettings extends ChangeNotifier {
 
   /// The name the robot shows for this handheld (busy messages, logs).
   String get handheldName {
-    final own = _prefs.getString('name') ?? '';
-    return own.isEmpty ? controller.shortName : own;
+    final own = (_prefs.getString('name') ?? '').trim();
+    // a controller's default name kept from before is no name of its own
+    final defaults = {for (final c in Controller.values) c.shortName};
+    return own.isEmpty || defaults.contains(own) ? controller.shortName : own;
   }
 
   String get language => _prefs.getString('language') ?? 'id';

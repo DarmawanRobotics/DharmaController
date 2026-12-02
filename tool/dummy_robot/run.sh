@@ -8,4 +8,4 @@ if [ ! -x "$here/.venv/bin/python" ]; then
   python3 -m venv "$here/.venv"
   "$here/.venv/bin/pip" install -q -r "$here/requirements.txt"
 fi
-exec "$here/.venv/bin/python" "$here/dummy_robot.py" "$@"
+exec "$here/.venv/bin/python" -u "$here/dummy_robot.py" "$@"  # -u: its log at once
