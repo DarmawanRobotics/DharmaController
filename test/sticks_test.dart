@@ -21,8 +21,9 @@ void main() {
       'h12_channels': '2,1,3',
       'h12_invert': '001',
     });
-    final skydroid = SkydroidInput()
-      ..onEvent([1950, 1950, 1950, 1500, 1050, 1050, 1050, 1500, 1050, 1050, 1500, 1500]);
+    final skydroid =
+        SkydroidInput()
+          ..onEvent([1950, 1950, 1950, 1500, 1050, 1050, 1050, 1500, 1050, 1050, 1500, 1500]);
     final sticks = Sticks(skydroid: skydroid, gamepad: GamepadInput())
       ..touch(left: const Offset(0, 1));
     final reading = sticks.read(settings);

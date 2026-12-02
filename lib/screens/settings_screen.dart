@@ -358,7 +358,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget _controls() {
     final language = _settings.language;
     final help = [
-      ('H12', t('help_h12')),
+      ('G12', t('help_h12')),
       ('L stick', t('help_left')),
       ('R stick', t('help_right')),
       ('B', t('help_b')),

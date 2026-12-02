@@ -16,7 +16,7 @@ class Discovery extends ChangeNotifier {
   Timer? _timer;
   bool _wanted = false;
   int _port = 9870;
-  String _directHost = '';
+  List<String> _directHosts = const [];
   final _robots = <String, Beacon>{};
 
   /// Robots heard recently, by name.
@@ -26,11 +26,15 @@ class Discovery extends ChangeNotifier {
 
   bool get scanning => _timer != null;
 
-  /// Probes every 2 s; [directHost] also gets a unicast probe (networks that drop broadcasts).
-  Future<void> start({required int port, String directHost = ''}) async {
+  /// Probes every 2 s; each of [directHosts] also gets a unicast probe (networks that drop
+  /// broadcasts, robots on another subnet). On a desktop the dummy robot on this computer too.
+  Future<void> start({required int port, List<String> directHosts = const []}) async {
     _wanted = true;
     _port = port;
-    _directHost = directHost;
+    _directHosts = [
+      ...directHosts,
+      if (Platform.isMacOS || Platform.isLinux || Platform.isWindows) '127.0.0.1',
+    ];
     await (_binding ??= _bind());
     if (!_wanted || _socket == null) return; // stopped while binding, or no network
     _timer?.cancel();
@@ -69,8 +73,10 @@ class Discovery extends ChangeNotifier {
     if (socket == null) return;
     final probe = utf8.encode(jsonEncode({'t': 'discover'}));
     final targets = [InternetAddress('255.255.255.255', type: InternetAddressType.IPv4)];
-    final direct = InternetAddress.tryParse(_directHost);
-    if (direct != null) targets.add(direct);
+    for (final host in _directHosts.toSet()) {
+      final direct = InternetAddress.tryParse(host);
+      if (direct != null) targets.add(direct);
+    }
     for (final target in targets) {
       try {
         socket.send(probe, target, _port);

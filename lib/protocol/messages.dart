@@ -69,6 +69,7 @@ class Beacon {
     required this.seen,
     this.mode,
     this.battery,
+    this.robot = '',
   });
 
   factory Beacon.fromJson(Map<String, dynamic> json, String host) => Beacon(
@@ -78,6 +79,7 @@ class Beacon {
     inUseBy: _str(json['in_use_by']),
     mode: json['mode'] is String ? json['mode'] as String : null,
     battery: _num(json['battery']),
+    robot: _str(json['robot']),
     seen: DateTime.now(),
   );
 
@@ -87,6 +89,9 @@ class Beacon {
   final String inUseBy;
   final String? mode;
   final double? battery;
+
+  /// The robot's model (l1w, go2, lite3, s10) when it says; empty otherwise.
+  final String robot;
   final DateTime seen;
 }
 
