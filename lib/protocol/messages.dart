@@ -2,6 +2,8 @@
 /// x30_bridge/PROTOCOL.md).
 library;
 
+import 'dart:math' as math;
+
 /// Commands that belong to Pashupati itself; everything else in `welcome.commands` is the robot's.
 const pashupatiCommands = {
   'set_mode',
@@ -17,6 +19,7 @@ const pashupatiCommands = {
   'load_route',
   'get_route',
   'list_routes',
+  'route_info',
   'localize',
   'record_tags',
   'inspection_set',
@@ -185,12 +188,15 @@ class Pose {
 }
 
 class Battery {
-  const Battery({this.percent, this.voltage, this.current, this.temperature});
+  const Battery({this.percent, this.voltage, this.current, this.temperature, this.minutes});
 
   final double? percent;
   final double? voltage;
   final double? current;
   final double? temperature;
+
+  /// Minutes left, when the robot says (`battery.min`).
+  final double? minutes;
 }
 
 /// One `state` telemetry message (10 Hz).
@@ -248,6 +254,7 @@ class RobotState {
               voltage: _num(battery['v']),
               current: _num(battery['a']),
               temperature: _num(battery['temp']),
+              minutes: _num(battery['min']),
             )
           : null,
       driverLevel: driver is Map && driver['level'] is int ? driver['level'] as int : null,
@@ -914,4 +921,76 @@ class PtzStatus {
   final double tilt;
   final double zoom;
   final int poses;
+}
+
+/// A recorded route as `list_routes` or `route_info` describe it: its file, and when the robot
+/// says, its points (map frame, dwell seconds at stop points) and when it was recorded. An older
+/// robot lists only the files.
+class RouteInfo {
+  const RouteInfo({required this.file, this.name = '', this.points, this.created});
+
+  /// From a file name, or an object {file, name, points: [[x, y, dwell], ...], created}.
+  static RouteInfo? fromJson(Object? json) {
+    if (json is String && json.isNotEmpty) return RouteInfo(file: json);
+    if (json is! Map || json['file'] is! String) return null;
+    final raw = json['points'];
+    List<RoutePoint>? points;
+    if (raw is List) {
+      points = [
+        for (final p in raw)
+          if (p is List && p.length >= 2 && _num(p[0]) != null && _num(p[1]) != null)
+            RoutePoint(_num(p[0])!, _num(p[1])!, p.length > 2 ? _num(p[2]) ?? 0 : 0),
+      ];
+    }
+    final created = _num(json['created']);
+    return RouteInfo(
+      file: json['file'] as String,
+      name: _str(json['name']),
+      points: points,
+      created: created != null && created > 0
+          ? DateTime.fromMillisecondsSinceEpoch((created * 1000).round())
+          : null,
+    );
+  }
+
+  final String file;
+
+  /// A name of its own, when it was given one.
+  final String name;
+
+  /// Null until the robot described it.
+  final List<RoutePoint>? points;
+  final DateTime? created;
+
+  /// When it was recorded: as the robot says, else from its path (`2026-10-15/093012_path.csv`).
+  DateTime? get recorded {
+    if (created != null) return created;
+    final m = RegExp(r'(\d{4})-(\d{2})-(\d{2})/(\d{2})(\d{2})(\d{2})').firstMatch(file);
+    if (m == null) return null;
+    final v = [for (var i = 1; i <= 6; i++) int.parse(m.group(i)!)];
+    return DateTime(v[0], v[1], v[2], v[3], v[4], v[5]);
+  }
+
+  /// The file's own name, without its folder and the `_path.csv` ending.
+  String get baseName => file.split('/').last.replaceAll(RegExp(r'(_path)?\.csv$'), '');
+
+  /// Metres along it.
+  double get length {
+    final p = points;
+    if (p == null || p.length < 2) return 0;
+    var sum = 0.0;
+    for (var i = 1; i < p.length; i++) {
+      final dx = p[i].x - p[i - 1].x, dy = p[i].y - p[i - 1].y;
+      sum += math.sqrt(dx * dx + dy * dy);
+    }
+    return sum;
+  }
+
+  int get stops => points?.where((p) => p.isStop).length ?? 0;
+
+  /// Seconds spent at its stop points.
+  double get dwell => points?.fold<double>(0, (sum, p) => sum + p.dwell) ?? 0;
+
+  RouteInfo withPoints(List<RoutePoint> points, {DateTime? created}) =>
+      RouteInfo(file: file, name: name, points: points, created: created ?? this.created);
 }

@@ -83,8 +83,12 @@ class _PatrolScreenState extends State<PatrolScreen> {
   @override
   void initState() {
     super.initState();
-    _fetchModels();
-    _fetchTypes();
+    // after the first frame: asking the robot marks the screen below busy, which rebuilds it
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _fetchModels();
+      _fetchTypes();
+    });
   }
 
   @override

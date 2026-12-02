@@ -777,7 +777,7 @@ class _MapPainter extends CustomPainter {
       if (m * scale >= 60) break;
     }
     final length = metres * scale;
-    final left = Offset(size.width - 12 - length - 34, size.height - 44); // above the lidar figures
+    final left = Offset(area.right - length - 34, area.bottom - 8); // the corner of what shows
     final paint = Paint()
       ..color = Palette.text.withValues(alpha: 0.8)
       ..strokeWidth = 2;

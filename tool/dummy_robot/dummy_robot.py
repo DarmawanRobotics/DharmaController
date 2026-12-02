@@ -57,6 +57,7 @@ def profile(kind: str) -> tuple[list[dict], list[str]]:
 
 
 PASHUPATI_COMMANDS = [
+    "route_info",
     "set_mode", "estop", "estop_release", "nav_start", "nav_stop", "nav_pause", "nav_resume",
     "record_start", "record_stop", "mark_stop", "load_route", "get_route", "list_routes",
     "localize", "record_tags", "inspection_set", "inspection_models", "inspection_categories",
@@ -161,6 +162,40 @@ def default_route() -> list[list[float]]:
     return points
 
 
+def zigzag_route() -> list[list[float]]:
+    """Up and down the aisles between the pillars and the shelves, two stop points."""
+    points: list[list[float]] = []
+    lanes = [(0.0, 2.0), (16.0, 2.0), (16.0, 6.0), (0.0, 6.0), (0.0, 8.0), (16.0, 8.0)]
+    for (x0, y0), (x1, y1) in zip(lanes, lanes[1:]):
+        n = max(1, round(math.hypot(x1 - x0, y1 - y0) / 0.3))
+        points.extend([[x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n, 0.0] for i in range(n)])
+    points.append([16.0, 8.0, 0.0])
+    points[40][2], points[120][2] = 10, 6
+    return points
+
+
+# the routes the dummy has, as the robot keeps them: a folder per day, a file per recording
+ROUTES = {
+    "/home/robot/routes/2026-11-28/081530_path.csv": ("hall_loop", default_route),
+    "/home/robot/routes/2026-12-01/142205_path.csv": ("aisles", zigzag_route),
+}
+
+
+def route_entry(file: str, points: list[list[float]], created: float | None = None) -> dict:
+    """How list_routes and route_info describe a route: its points thinned to about 200."""
+    step = max(1, len(points) // 200)
+    thin = points[::step]
+    if thin[-1] is not points[-1]:
+        thin.append(points[-1])
+    # keep every stop point
+    thin = sorted({id(p): p for p in thin + [p for p in points if p[2] > 0]}.values(),
+                  key=points.index)
+    entry = {"file": file, "points": [[round(x, 2), round(y, 2), d] for x, y, d in thin]}
+    if created:
+        entry["created"] = created
+    return entry
+
+
 # ---------------------------------------------------------------------------- the robot
 
 
@@ -209,6 +244,7 @@ class DummyRobot:
         self.dwell_left = 0.0
         self.patrol_speed = 0.6
         self.recording, self.recorded = False, []
+        self.recorded_file, self.recorded_at = "", 0.0
         self.route = default_route()
         self.localization = 'apriltag "base_map" (auto start)'
         self.battery = 87.0
@@ -393,13 +429,31 @@ class DummyRobot:
             self.recording = False
             if len(self.recorded) > 1:
                 self.route = list(self.recorded)
+                self.recorded_at = time.time()
+                self.recorded_file = time.strftime("/home/robot/routes/%Y-%m-%d/%H%M%S_path.csv")
                 self.send_route()
             answer(True, f"saved {len(self.recorded)} points")
         elif name == "list_routes":
-            answer(True, "", ["/home/robot/routes/hall_loop.csv", "/home/robot/routes/recorded.csv"])
+            entries = [route_entry(f, make()) for f, (_, make) in ROUTES.items()]
+            if self.recorded_file:
+                entries.append(route_entry(self.recorded_file, self.recorded, self.recorded_at))
+            answer(True, "", entries)
+        elif name == "route_info":
+            file = str(args.get("file"))
+            if file == self.recorded_file:
+                answer(True, "", route_entry(file, self.recorded, self.recorded_at))
+            elif file in ROUTES:
+                answer(True, "", route_entry(file, ROUTES[file][1]()))
+            else:
+                answer(False, "no such route")
         elif name == "load_route":
-            recorded = "recorded" in str(args.get("file")) and len(self.recorded) > 1
-            self.route = list(self.recorded) if recorded else default_route()
+            file = str(args.get("file"))
+            if file == self.recorded_file and len(self.recorded) > 1:
+                self.route = list(self.recorded)
+            elif file in ROUTES:
+                self.route = ROUTES[file][1]()
+            else:
+                return answer(False, "no such route")
             self.send_route()
             answer(True)
         elif name == "get_route":
@@ -553,7 +607,8 @@ class DummyRobot:
             **({"ptz": {"pan": self.ptz_pan, "tilt": self.ptz_tilt, "zoom": self.ptz_zoom,
                         "poses": len(self.ptz_poses)}} if self.has_ptz else {}),
             "battery": {"pct": self.battery, "v": 44 + self.battery / 25,
-                        "a": -2.5 - speed * 6, "temp": 34.5},
+                        "a": -2.5 - speed * 6, "temp": 34.5,
+                        "min": round(self.battery / (0.12 + speed * 0.6))},
             "driver": {"level": 0, "msg": ""},
             "cmd": [self.vx, self.vy, self.wz],
             "health": {"ok": self.battery > 15, "issues": [] if self.battery > 15 else ["battery low"],

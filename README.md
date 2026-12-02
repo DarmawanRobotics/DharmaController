@@ -215,6 +215,12 @@ features it lacks.
 The robot only takes the joystick in REMOTE; in AUTO, navigation drives. After a STOP, nothing
 but zero reaches the robot until *Hold to release* is held for a second.
 
+**Routes.** The Routes page lists the routes newest first by the day and time they were
+recorded, with their length, stop points and how long a patrol takes, and draws the picked one
+(start, direction, stop points) before it is loaded. The robot describes them in `list_routes`
+(objects `{file, points: [[x, y, dwell], ...], created}`) or, per route, in `route_info {file}`;
+a robot that lists only the file names still works, without the preview.
+
 **Teach and patrol.**
 1. Switch to REMOTE and tap Record.
 2. Drive the route. Tap Point wherever the robot should stop and inspect.

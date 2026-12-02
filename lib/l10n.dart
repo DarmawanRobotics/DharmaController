@@ -372,6 +372,15 @@ const _en = <String, String>{
   'stick_zoom': 'Zoom',
   'ptz_visible': 'Visible',
   'ptz_thermal': 'Thermal',
+  'panel_opacity': 'Panels over the picture: {p}% solid',
+  'left_h': '{h}h {m}m',
+  'left_m': '{m}m',
+  'route_stops': '{n} stops',
+  'route_no_preview': 'No preview: this robot lists only the file names',
+  'route_length': 'Length',
+  'route_stop_points': 'Stop points',
+  'route_takes': 'Takes',
+  'route_load': 'Load route',
 };
 
 const _id = <String, String>{
@@ -723,4 +732,13 @@ const _id = <String, String>{
   'stick_zoom': 'Zoom',
   'ptz_visible': 'Biasa',
   'ptz_thermal': 'Termal',
+  'panel_opacity': 'Panel di atas gambar: {p}% pekat',
+  'left_h': '{h}j {m}m',
+  'left_m': '{m}m',
+  'route_stops': '{n} titik stop',
+  'route_no_preview': 'Tanpa pratinjau: robot ini hanya memberi nama file',
+  'route_length': 'Panjang',
+  'route_stop_points': 'Titik stop',
+  'route_takes': 'Durasi',
+  'route_load': 'Muat rute',
 };

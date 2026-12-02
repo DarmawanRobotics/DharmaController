@@ -8,7 +8,7 @@ import 'package:gamepads/gamepads.dart';
 import '../input/skydroid_input.dart';
 import '../l10n.dart' show categoryLabel;
 import '../net/teleop_client.dart';
-import '../protocol/messages.dart' show RobotState, formatDistance, formatDuration;
+import '../protocol/messages.dart' show Battery, RobotState, formatDistance, formatDuration;
 import '../robot_actions.dart';
 import '../robots.dart';
 import '../settings.dart';
@@ -58,6 +58,9 @@ class _DriveScreenState extends State<DriveScreen> {
 
   /// The drawer with every action of the robot is open.
   bool _actionsOpen = false;
+
+  /// Battery readings of the last minutes, for the time left.
+  final _batterySeen = <(DateTime, double)>[];
 
   /// The sticks move the PTZ camera (JOY), the robot stands still meanwhile.
   bool _ptzJoy = false;
@@ -642,9 +645,19 @@ class _DriveScreenState extends State<DriveScreen> {
 
   // ---------------------------------------------------------------- layout
 
-  static const _topHeight = 38.0;
-  static const _bottomHeight = 52.0;
-  static const _railWidth = 70.0;
+  /// Room the floating status bar, the bottom bar and the rail take at the edges.
+  static const _topHeight = 52.0;
+  static const _bottomHeight = 62.0;
+  static const _railWidth = 80.0;
+
+  /// The panels' see-through dark, as solid as the settings say.
+  Color get _glass => const Color(0xFF0B1216).withValues(alpha: s.settings.panelOpacity);
+
+  BoxDecoration _glassBox([double radius = 18]) => BoxDecoration(
+    color: _glass,
+    borderRadius: BorderRadius.circular(radius),
+    border: Border.all(color: const Color(0x1AFFFFFF)),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -664,17 +677,15 @@ class _DriveScreenState extends State<DriveScreen> {
     );
   }
 
-  /// A status bar on top, the bottom bar (mode, speed, tools), the rail on the right (STOP and
-  /// the robot's actions); between them the big view, the small view and the telemetry on the
-  /// left, the camera choice and the notices on top of the view.
+  /// The big view fills the screen; over it float the status bar (middle top), the bottom bar
+  /// (mode left, the tools that apply now in the middle, speed right), the rail (STOP and the
+  /// robot's actions), the small view, the figures and the notices, all see-through.
   Widget _layout(Size size) {
     final state = client.state;
     final mapMain = s.settings.mainView == 'map';
     final side = (size.width * 0.27).clamp(168.0, 250.0);
     final insetHeight = side * 0.6;
     const viewTop = _topHeight;
-    final viewBottom = size.height - _bottomHeight;
-    final viewRight = size.width - _railWidth;
     final overlay = _linkOverlay();
     final camera = _camera;
 
@@ -709,19 +720,20 @@ class _DriveScreenState extends State<DriveScreen> {
       compact: !mapMain,
       colorMode: s.settings.lidarColor,
       afterglow: s.settings.lidarTrail,
-      insets: EdgeInsets.only(left: side + 16, top: 44, bottom: 34, right: 8),
+      insets: EdgeInsets.only(
+        left: side + 16,
+        top: viewTop + 40,
+        bottom: _bottomHeight + 36,
+        right: _railWidth + 8,
+      ),
     );
 
     return Stack(
       children: [
-        // the big view between the bars; both views keep their key when they swap, so the video
+        // the big view, the whole screen; both views keep their key when they swap, so the video
         // keeps playing
-        Positioned(
+        Positioned.fill(
           key: ValueKey(mapMain ? 'map' : 'camera'),
-          left: 0,
-          top: viewTop,
-          right: _railWidth,
-          bottom: _bottomHeight,
           child: _ViewBox(child: mapMain ? map : cameraView),
         ),
 
@@ -729,7 +741,7 @@ class _DriveScreenState extends State<DriveScreen> {
         Positioned(
           key: ValueKey(mapMain ? 'camera' : 'map'),
           left: 8,
-          top: viewTop + 8,
+          top: viewTop,
           width: side,
           height: insetHeight,
           child: _ViewBox(onTap: _swapViews, child: mapMain ? cameraView : map),
@@ -737,7 +749,7 @@ class _DriveScreenState extends State<DriveScreen> {
         Positioned(
           key: const ValueKey('view-buttons'),
           left: 8,
-          top: viewTop + 8 + insetHeight + 6,
+          top: viewTop + insetHeight + 6,
           width: side,
           // the map listens to the viewport itself: a pinch does not rebuild the whole screen
           child: ListenableBuilder(listenable: _viewport, builder: (context, _) => _viewButtons()),
@@ -745,30 +757,26 @@ class _DriveScreenState extends State<DriveScreen> {
         // trip, lidar and the robot's computer in one line along the bottom of the view
         Positioned(
           key: const ValueKey('info'),
-          left: 0,
-          right: _railWidth,
+          left: side + 16,
+          right: _railWidth + 8,
           bottom: _bottomHeight,
-          height: 30,
-          child: _infoStrip(mapMain),
+          height: 28,
+          child: Center(child: _infoStrip(mapMain)),
         ),
 
         // the camera choice and the notices, over the middle of the view
         Positioned(
           key: const ValueKey('notices'),
           left: side + 18,
-          right: _railWidth + 10,
-          top: viewTop + 8,
+          right: _railWidth + 4,
+          top: viewTop,
           child: _notices(mapMain),
         ),
 
         if (_ptzShown) ...[
           // drag the picture to pan and tilt, pinch to zoom
-          Positioned(
+          Positioned.fill(
             key: const ValueKey('ptz-touch'),
-            left: 0,
-            top: viewTop,
-            right: _railWidth,
-            bottom: _bottomHeight,
             child: GestureDetector(
               behavior: HitTestBehavior.translucent,
               onScaleStart: (d) => _ptzTouchFrom = d.localFocalPoint,
@@ -790,8 +798,8 @@ class _DriveScreenState extends State<DriveScreen> {
           if (s.settings.controller != Controller.retroid)
             Positioned(
               key: const ValueKey('ptz-joy'),
-              right: _railWidth + 10,
-              bottom: _bottomHeight + (_touchSticks ? 34 + 132 : 36),
+              right: _railWidth + 4,
+              bottom: _bottomHeight + (_touchSticks ? 36 + 132 : 36),
               child: PtzJoyChip(on: _ptzJoy, onTap: _togglePtzJoy),
             ),
         ],
@@ -808,7 +816,7 @@ class _DriveScreenState extends State<DriveScreen> {
           ),
           Positioned(
             key: const ValueKey('stick-right'),
-            right: _railWidth + 12,
+            right: _railWidth + 6,
             bottom: _bottomHeight + 34,
             child: TouchStick(
               horizontalOnly: true,
@@ -825,8 +833,8 @@ class _DriveScreenState extends State<DriveScreen> {
           curve: Curves.easeOutCubic,
           top: viewTop,
           bottom: _bottomHeight,
-          right: _actionsOpen ? _railWidth : _railWidth - 320,
-          width: 320,
+          right: _actionsOpen ? _railWidth : -320,
+          width: 300,
           child: IgnorePointer(
             ignoring: !_actionsOpen,
             child: AnimatedOpacity(
@@ -839,26 +847,26 @@ class _DriveScreenState extends State<DriveScreen> {
 
         Positioned(
           key: const ValueKey('top'),
-          left: 0,
-          right: 0,
-          top: 0,
-          height: _topHeight,
+          left: 8,
+          right: 8,
+          top: 6,
+          height: 40,
           child: _statusBar(),
         ),
         Positioned(
           key: const ValueKey('rail'),
           top: viewTop,
           bottom: _bottomHeight,
-          left: viewRight,
-          right: 0,
+          right: 8,
+          width: 64,
           child: _rail(),
         ),
         Positioned(
           key: const ValueKey('bottom'),
-          left: 0,
-          right: 0,
-          top: viewBottom,
-          bottom: 0,
+          left: 8,
+          right: 8,
+          bottom: 8,
+          height: 48,
           child: _bottomBar(),
         ),
 
@@ -872,8 +880,9 @@ class _DriveScreenState extends State<DriveScreen> {
 
   // ---------------------------------------------------------------- the status bar
 
-  /// Link, signal and ping, localization, protective field, health, the robot's internet and
-  /// its battery, as instrument cells; disconnect on the left, settings on the right.
+  /// Disconnect on the left, settings on the right, and between them, in the middle, link,
+  /// signal and ping, localization, protective field, health, the robot's internet and its
+  /// battery (what is left of it, its temperature).
   Widget _statusBar() {
     final state = client.state;
     final status = client.status;
@@ -893,6 +902,7 @@ class _DriveScreenState extends State<DriveScreen> {
     final batteryColor = pct == null
         ? Palette.muted
         : (pct < 20 ? Palette.stop : (pct < 35 ? Palette.caution : Palette.text));
+    final left = _batteryLeft(battery);
 
     final cells = <Widget>[
       StatusCell(
@@ -925,62 +935,92 @@ class _DriveScreenState extends State<DriveScreen> {
               icon: Icons.health_and_safety_rounded,
             ),
           ),
-          value: CellValue(
-            icon: Icons.health_and_safety_rounded,
-            text: s.t('health_issues'),
-            color: Palette.caution,
-          ),
+          value: CellValue(text: s.t('health_issues'), color: Palette.caution),
         ),
       if (net != null)
         StatusCell(
           label: s.t('bar_net'),
           value: CellValue(
-            icon: net.online ? Icons.public_rounded : Icons.public_off_rounded,
             text: net.online ? '${(net.ms ?? 0).round()} ms' : 'OFFLINE',
             color: !net.online ? Palette.stop : (net.poor ? Palette.caution : Palette.text),
           ),
         ),
+      StatusCell(
+        label: s.t('bar_battery'),
+        value: CellValue(
+          text: [
+            pct == null ? '--%' : '${pct.round()}%',
+            ?left,
+            if (battery?.temperature != null) '${battery!.temperature!.round()}°C',
+          ].join(' · '),
+          color: batteryColor,
+        ),
+      ),
     ];
 
-    return DecoratedBox(
-      decoration: const BoxDecoration(
-        color: Palette.bar,
-        border: Border(bottom: BorderSide(color: Palette.edge)),
-      ),
-      child: Row(
-        children: [
-          BarButton(icon: Icons.close_rounded, tooltip: s.t('disconnect'), onPressed: _leave),
-          const BarDivider(),
-          Expanded(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              physics: const ClampingScrollPhysics(),
-              child: Row(
-                children: [
-                  for (final (i, cell) in cells.indexed) ...[if (i > 0) const BarDivider(), cell],
-                ],
+    return Row(
+      children: [
+        _roundButton(Icons.close_rounded, s.t('disconnect'), _leave),
+        Expanded(
+          child: Center(
+            child: Container(
+              height: 40,
+              decoration: _glassBox(20),
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (final (i, cell) in cells.indexed) ...[
+                      if (i > 0) Container(width: 1, height: 20, color: Palette.line),
+                      cell,
+                    ],
+                  ],
+                ),
               ),
             ),
           ),
-          const BarDivider(),
-          StatusCell(
-            label: s.t('bar_battery'),
-            value: CellValue(
-              icon: pct == null
-                  ? Icons.battery_unknown_rounded
-                  : (pct < 20 ? Icons.battery_alert_rounded : Icons.battery_full_rounded),
-              text: [
-                pct == null ? '--%' : '${pct.round()}%',
-                if (battery?.voltage != null) '${battery!.voltage!.toStringAsFixed(1)} V',
-              ].join('  '),
-              color: batteryColor,
-            ),
-          ),
-          const BarDivider(),
-          BarButton(icon: Icons.tune_rounded, tooltip: s.t('settings'), onPressed: _openSettings),
-        ],
-      ),
+        ),
+        _roundButton(Icons.settings_rounded, s.t('settings'), _openSettings),
+      ],
     );
+  }
+
+  /// A round see-through button at the ends of the status bar.
+  Widget _roundButton(IconData icon, String label, VoidCallback onTap) => Tooltip(
+    message: label,
+    child: Material(
+      color: _glass,
+      shape: const CircleBorder(side: BorderSide(color: Color(0x1AFFFFFF))),
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: onTap,
+        child: SizedBox.square(dimension: 40, child: Icon(icon, size: 20, color: Palette.text)),
+      ),
+    ),
+  );
+
+  /// What is left of the battery as time: the robot's own figure, else from how fast the
+  /// percentage falls.
+  String? _batteryLeft(Battery? battery) {
+    final pct = battery?.percent;
+    if (battery == null || pct == null) return null;
+    var minutes = battery.minutes;
+    final now = DateTime.now();
+    _batterySeen.add((now, pct));
+    _batterySeen.removeWhere((e) => now.difference(e.$1) > const Duration(minutes: 10));
+    if (minutes == null && _batterySeen.length > 1) {
+      final (t0, p0) = _batterySeen.first;
+      final span = now.difference(t0).inSeconds / 60;
+      final drop = p0 - pct;
+      if (span >= 2 && drop > 0.3) minutes = pct / (drop / span);
+    }
+    if (minutes == null || !minutes.isFinite || minutes <= 0) return null;
+    final m = minutes.round();
+    return m >= 60
+        ? s.t('left_h', {'h': m ~/ 60, 'm': (m % 60).toString().padLeft(2, '0')})
+        : s.t('left_m', {'m': m});
   }
 
   /// Localization source: start pose (identity), AprilTag, RViz pose or none; tap for details.
@@ -1002,7 +1042,7 @@ class _DriveScreenState extends State<DriveScreen> {
       onTap: () => _show(
         Toast(kind == 'none' ? s.t('not_localized') : state.localization, color: color, icon: icon),
       ),
-      value: CellValue(icon: icon, text: label, color: color),
+      value: CellValue(text: label, color: color),
     );
   }
 
@@ -1018,7 +1058,7 @@ class _DriveScreenState extends State<DriveScreen> {
     return StatusCell(
       label: s.t('bar_field'),
       onTap: () => _show(Toast(s.t(key), color: color, icon: Icons.shield_rounded)),
-      value: CellValue(icon: Icons.shield_rounded, text: s.t(key), color: color),
+      value: CellValue(text: s.t(key), color: color),
     );
   }
 
@@ -1044,15 +1084,13 @@ class _DriveScreenState extends State<DriveScreen> {
       child: Tooltip(
         message: label,
         child: Material(
-          color: on
-              ? Color.alphaBlend(Palette.auto.withValues(alpha: 0.18), Palette.plate)
-              : Palette.plate,
+          color: on ? Palette.auto.withValues(alpha: 0.28) : _glass,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(5),
-            side: BorderSide(color: on ? Palette.auto : Palette.edge),
+            borderRadius: BorderRadius.circular(12),
+            side: BorderSide(color: on ? Palette.auto : const Color(0x1AFFFFFF)),
           ),
           child: InkWell(
-            borderRadius: BorderRadius.circular(5),
+            borderRadius: BorderRadius.circular(12),
             onTap: () {
               HapticFeedback.selectionClick();
               onTap();
@@ -1199,27 +1237,18 @@ class _DriveScreenState extends State<DriveScreen> {
           color: (load.temp ?? 0) >= 80 || (load.cpu ?? 0) >= 90 ? Palette.caution : Palette.muted,
         ),
     ];
-    return IgnorePointer(
-      ignoring: items.isEmpty,
-      child: DecoratedBox(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.bottomCenter,
-            end: Alignment.topCenter,
-            colors: [Color(0xE6000000), Color(0x00000000)],
-          ),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 6, 12, 4),
-          child: Row(
-            children: [
-              for (final (i, item) in items.indexed) ...[
-                if (i > 0) const SizedBox(width: 18),
-                Flexible(child: item),
-              ],
-            ],
-          ),
-        ),
+    if (items.isEmpty) return const SizedBox.shrink();
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+      decoration: _glassBox(14),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final (i, item) in items.indexed) ...[
+            if (i > 0) const SizedBox(width: 16),
+            Flexible(child: item),
+          ],
+        ],
       ),
     );
   }
@@ -1317,48 +1346,44 @@ class _DriveScreenState extends State<DriveScreen> {
 
   // ---------------------------------------------------------------- the rail and its drawer
 
-  /// STOP, the robot's four basic actions and More.
+  /// STOP, the robot's four basic actions and More, in a see-through column.
   Widget _rail() {
     final basic = _basicActions;
     final more = _moreActions;
     final language = s.settings.language;
-    return DecoratedBox(
-      decoration: const BoxDecoration(
-        color: Palette.bar,
-        border: Border(left: BorderSide(color: Palette.edge)),
-      ),
+    final connected = client.status == LinkStatus.connected;
+    return Container(
+      decoration: _glassBox(20),
       child: LayoutBuilder(
         builder: (context, box) {
-          // the tiles share what STOP leaves, between 32 and 50 px each
-          const stop = 54.0, pad = 7.0, gap = 6.0;
+          // the tiles share what STOP leaves, 30 to 46 px each
+          const stop = 50.0, pad = 7.0, gap = 5.0;
           final count = basic.length + (more.isEmpty ? 0 : 1);
           final room = box.maxHeight - 2 * pad - stop - 8 - gap * math.max(0, count - 1);
-          final tile = count == 0 ? 46.0 : (room / count).clamp(32.0, 50.0);
+          final tile = count == 0 ? 40.0 : (room / count).clamp(30.0, 46.0);
           return SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(vertical: 7),
+            padding: const EdgeInsets.symmetric(vertical: pad),
             child: Column(
               children: [
-                EStopButton(engaged: client.state.estop, onPressed: _estop, size: 54),
+                EStopButton(engaged: client.state.estop, onPressed: _estop, size: stop),
                 const SizedBox(height: 8),
                 for (final (i, action) in basic.indexed) ...[
-                  if (i > 0) const SizedBox(height: 6),
+                  if (i > 0) const SizedBox(height: gap),
                   Tile(
                     icon: action.icon,
                     label: action.label(language),
-                    width: 60,
+                    width: 54,
                     height: tile,
                     busy: _busy.contains(action.name),
-                    onPressed: client.status == LinkStatus.connected
-                        ? () => _runAction(action)
-                        : null,
+                    onPressed: connected ? () => _runAction(action) : null,
                   ),
                 ],
                 if (more.isNotEmpty) ...[
-                  if (basic.isNotEmpty) const SizedBox(height: 6),
+                  if (basic.isNotEmpty) const SizedBox(height: gap),
                   Tile(
                     icon: _actionsOpen ? Icons.close_rounded : Icons.apps_rounded,
                     label: s.t(_actionsOpen ? 'close' : 'actions_more'),
-                    width: 60,
+                    width: 54,
                     height: tile,
                     active: _actionsOpen,
                     tint: Palette.auto,
@@ -1399,11 +1424,11 @@ class _DriveScreenState extends State<DriveScreen> {
           ),
       ],
     );
-    return DecoratedBox(
-      decoration: const BoxDecoration(
-        color: Palette.bar,
-        border: Border(left: BorderSide(color: Palette.edge)),
+    return Container(
+      decoration: _glassBox(20).copyWith(
+        color: const Color(0xFF0B1216).withValues(alpha: math.max(0.85, s.settings.panelOpacity)),
       ),
+      clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1457,153 +1482,158 @@ class _DriveScreenState extends State<DriveScreen> {
 
   // ---------------------------------------------------------------- the bottom bar
 
-  /// AUTO / REMOTE, the speed level, then mapping (record, stop point, tags), patrol (localize,
-  /// routes, start / pause, end) and the inspection page.
+  /// AUTO / REMOTE on the left, the speed on the right, and in the middle only the tools that
+  /// apply now: recording a route (finish, stop point, PTZ pose, tags), a patrol under way (pause
+  /// or resume, end), else record, tags, localize, routes, start; and the inspection page.
   Widget _bottomBar() {
     final state = client.state;
     final welcome = client.welcome;
     bool has(String command) => welcome?.has(command) ?? false;
     bool busy(String command) => _busy.contains(command);
     final recording = state.recording;
-    final running = !_idleNav.contains(state.nav);
+    final paused = state.navPaused;
+    final patrolling = !_idleNav.contains(state.nav) || paused;
     final inspection = inspectionLook(state.inspection);
-    const w = 44.0, h = 46.0;
-    Widget tool({
-      required IconData icon,
-      required String label,
-      required VoidCallback? onPressed,
+    Widget tool(
+      IconData icon,
+      String label,
+      VoidCallback onPressed, {
       Color tint = Palette.text,
       bool active = false,
       bool isBusy = false,
-    }) => Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 1),
-      child: Tile(
-        icon: icon,
-        label: label,
-        onPressed: onPressed,
-        tint: tint,
-        active: active,
-        busy: isBusy,
-        width: w,
-        height: h,
-        framed: false,
-      ),
+    }) => Tile(
+      icon: icon,
+      label: label,
+      onPressed: onPressed,
+      tint: tint,
+      active: active,
+      busy: isBusy,
+      width: 50,
+      height: 42,
+      framed: false,
     );
 
-    return DecoratedBox(
-      decoration: const BoxDecoration(
-        color: Palette.bar,
-        border: Border(top: BorderSide(color: Palette.edge)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8),
-        child: Row(
-          children: [
-            ModeButton(
-              remote: state.remote,
-              label: s.t(state.remote ? 'mode_remote' : 'mode_auto'),
-              busy: _busy.contains('set_mode'),
-              onPressed: client.status == LinkStatus.connected
-                  ? () => _setMode(state.remote ? 'auto' : 'remote')
-                  : null,
-            ),
-            const SizedBox(width: 6),
-            Expanded(
-              child: Center(
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      tool(
-                        icon: recording
-                            ? Icons.stop_circle_rounded
-                            : Icons.fiber_manual_record_rounded,
-                        label: s.t(recording ? 'act_finish' : 'act_record'),
-                        tint: Palette.stop,
-                        active: recording,
-                        isBusy: busy('record_start') || busy('record_stop'),
-                        onPressed: has('record_start') ? _toggleRecording : null,
-                      ),
-                      tool(
-                        icon: Icons.add_location_alt_rounded,
-                        label: s.t('act_stop_point'),
-                        tint: Palette.caution,
-                        isBusy: busy('mark_stop'),
-                        onPressed: has('mark_stop') && recording ? _markStop : null,
-                      ),
-                      if (_profile.hasPtz)
-                        tool(
-                          icon: Icons.add_a_photo_rounded,
-                          label: s.t('act_ptz_pose'),
-                          tint: Palette.auto,
-                          isBusy: busy('ptz_add_pose'),
-                          onPressed: has('ptz_add_pose') && recording ? _addPtzPose : null,
-                        ),
-                      tool(
-                        icon: Icons.qr_code_2_rounded,
-                        label: s.t('act_tags'),
-                        isBusy: busy('record_tags'),
-                        onPressed: has('record_tags')
-                            ? () => _run('record_tags', label: s.t('tags_recorded'))
-                            : null,
-                      ),
-                      const BarDivider(),
-                      tool(
-                        icon: Icons.my_location_rounded,
-                        label: s.t('act_localize'),
-                        isBusy: busy('localize'),
-                        onPressed: has('localize')
-                            ? () => _run('localize', label: s.t('localized'))
-                            : null,
-                      ),
-                      tool(
-                        icon: Icons.route_rounded,
-                        label: s.t('act_routes'),
-                        onPressed: has('list_routes') && has('load_route') ? _openRoutes : null,
-                      ),
-                      tool(
-                        icon: running ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                        label: s.t(
-                          state.navPaused ? 'act_resume' : (running ? 'act_pause' : 'act_start'),
-                        ),
-                        tint: Palette.auto,
-                        active: running,
-                        isBusy: busy('nav_start') || busy('nav_pause') || busy('nav_resume'),
-                        onPressed: has('nav_start') && has('nav_pause') ? _navPrimary : null,
-                      ),
-                      tool(
-                        icon: Icons.stop_rounded,
-                        label: s.t('act_end'),
-                        isBusy: busy('nav_stop'),
-                        onPressed: has('nav_stop') && state.nav != 'NAV_INACTIVE'
-                            ? () => _run('nav_stop', label: s.t('nav_ended'))
-                            : null,
-                      ),
-                      const BarDivider(),
-                      tool(
-                        icon: inspection.icon,
-                        label: s.t('act_inspection'),
-                        tint: inspection.color,
-                        active: state.inspection?.state == 'running',
-                        onPressed: has('inspection_set') || has('people_set') || has('nav_speed')
-                            ? _openPatrol
-                            : null,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 6),
-            SpeedButton(
-              level: s.settings.gear,
-              label: s.t('bar_speed'),
-              onPressed: () => _setGear(s.settings.gear % 3 + 1),
-            ),
-          ],
+    final tools = <Widget>[
+      if (recording) ...[
+        if (has('record_stop'))
+          tool(
+            Icons.stop_circle_rounded,
+            s.t('act_finish'),
+            _toggleRecording,
+            tint: Palette.stop,
+            active: true,
+            isBusy: busy('record_stop'),
+          ),
+        if (has('mark_stop'))
+          tool(
+            Icons.add_location_alt_rounded,
+            s.t('act_stop_point'),
+            _markStop,
+            tint: Palette.caution,
+            isBusy: busy('mark_stop'),
+          ),
+        if (_profile.hasPtz && has('ptz_add_pose'))
+          tool(
+            Icons.add_a_photo_rounded,
+            s.t('act_ptz_pose'),
+            _addPtzPose,
+            tint: Palette.auto,
+            isBusy: busy('ptz_add_pose'),
+          ),
+        if (has('record_tags'))
+          tool(
+            Icons.qr_code_2_rounded,
+            s.t('act_tags'),
+            () => _run('record_tags', label: s.t('tags_recorded')),
+            isBusy: busy('record_tags'),
+          ),
+      ] else if (patrolling) ...[
+        if (has('nav_pause'))
+          tool(
+            paused ? Icons.play_arrow_rounded : Icons.pause_rounded,
+            s.t(paused ? 'act_resume' : 'act_pause'),
+            _navPrimary,
+            tint: Palette.auto,
+            active: !paused,
+            isBusy: busy('nav_pause') || busy('nav_resume'),
+          ),
+        if (has('nav_stop'))
+          tool(
+            Icons.stop_rounded,
+            s.t('act_end'),
+            () => _run('nav_stop', label: s.t('nav_ended')),
+            isBusy: busy('nav_stop'),
+          ),
+      ] else ...[
+        if (has('record_start'))
+          tool(
+            Icons.fiber_manual_record_rounded,
+            s.t('act_record'),
+            _toggleRecording,
+            tint: Palette.stop,
+            isBusy: busy('record_start'),
+          ),
+        if (has('record_tags'))
+          tool(
+            Icons.qr_code_2_rounded,
+            s.t('act_tags'),
+            () => _run('record_tags', label: s.t('tags_recorded')),
+            isBusy: busy('record_tags'),
+          ),
+        if (has('localize'))
+          tool(
+            Icons.my_location_rounded,
+            s.t('act_localize'),
+            () => _run('localize', label: s.t('localized')),
+            isBusy: busy('localize'),
+          ),
+        if (has('list_routes') && has('load_route'))
+          tool(Icons.route_rounded, s.t('act_routes'), _openRoutes),
+        if (has('nav_start'))
+          tool(
+            Icons.play_arrow_rounded,
+            s.t('act_start'),
+            _navPrimary,
+            tint: Palette.auto,
+            isBusy: busy('nav_start'),
+          ),
+      ],
+      if (!recording && (has('inspection_set') || has('people_set') || has('nav_speed')))
+        tool(inspection.icon, s.t('act_inspection'), _openPatrol, tint: inspection.color),
+    ];
+
+    return Row(
+      children: [
+        ModeButton(
+          remote: state.remote,
+          label: s.t(state.remote ? 'mode_remote' : 'mode_auto'),
+          busy: _busy.contains('set_mode'),
+          onPressed: client.status == LinkStatus.connected
+              ? () => _setMode(state.remote ? 'auto' : 'remote')
+              : null,
         ),
-      ),
+        Expanded(
+          child: Center(
+            child: tools.isEmpty
+                ? const SizedBox.shrink()
+                : Container(
+                    height: 48,
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    decoration: _glassBox(24),
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(mainAxisSize: MainAxisSize.min, children: tools),
+                    ),
+                  ),
+          ),
+        ),
+        SpeedButton(
+          level: s.settings.gear,
+          label: s.t('bar_speed'),
+          color: _glass,
+          onPressed: () => _setGear(s.settings.gear % 3 + 1),
+        ),
+      ],
     );
   }
 
@@ -1772,7 +1802,7 @@ class _ViewBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final small = onTap != null;
-    final radius = BorderRadius.circular(small ? 6 : 0);
+    final radius = BorderRadius.circular(small ? 14 : 0);
     final frame = Border.all(color: Colors.white.withValues(alpha: 0.35));
     return GestureDetector(
       onTap: onTap,

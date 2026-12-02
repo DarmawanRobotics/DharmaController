@@ -90,7 +90,7 @@ class StatusCell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cell = Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 10),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -513,7 +513,8 @@ class InfoBadge extends StatelessWidget {
   }
 }
 
-/// AUTO / REMOTE as one button in the colour of who drives: a tap hands over to the other.
+/// AUTO / REMOTE as one square button in the colour of who drives (a robot or a gamepad on
+/// it); a tap hands over to the other.
 class ModeButton extends StatelessWidget {
   const ModeButton({
     super.key,
@@ -531,37 +532,31 @@ class ModeButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = remote ? Palette.remote : Palette.auto;
-    return Semantics(
-      button: true,
-      label: label,
+    return Tooltip(
+      message: label,
       child: Material(
         color: onPressed == null ? color.withValues(alpha: 0.4) : color,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(16),
         child: InkWell(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(16),
           onTap: busy || onPressed == null
               ? null
               : () {
                   HapticFeedback.mediumImpact();
                   onPressed!();
                 },
-          child: SizedBox(
-            width: 116,
-            height: 40,
+          child: SizedBox.square(
+            dimension: 48,
             child: Center(
               child: busy
                   ? const SizedBox.square(
-                      dimension: 16,
+                      dimension: 18,
                       child: CircularProgressIndicator(strokeWidth: 2, color: Palette.night),
                     )
-                  : Text(
-                      label,
-                      style: Txt.label.copyWith(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 2,
-                        color: Palette.night,
-                      ),
+                  : Icon(
+                      remote ? Icons.sports_esports_rounded : Icons.smart_toy_rounded,
+                      size: 24,
+                      color: Palette.night,
                     ),
             ),
           ),
@@ -571,59 +566,59 @@ class ModeButton extends StatelessWidget {
   }
 }
 
-/// The speed level as one button: three bars, the lit ones are the level; a tap goes up and
-/// wraps round to 1.
+/// The speed level as one square button: three bars, the lit ones are the level and its number;
+/// a tap goes up and wraps round to 1.
 class SpeedButton extends StatelessWidget {
-  const SpeedButton({super.key, required this.level, required this.label, required this.onPressed});
+  const SpeedButton({
+    super.key,
+    required this.level,
+    required this.label,
+    required this.onPressed,
+    this.color = Palette.raised,
+  });
 
   final int level;
   final String label;
   final VoidCallback onPressed;
+  final Color color;
 
   @override
   Widget build(BuildContext context) {
-    final color = switch (level) {
+    final lit = switch (level) {
       1 => Palette.ok,
       2 => Palette.caution,
       _ => Palette.remote,
     };
-    return Semantics(
-      button: true,
-      label: '$label $level',
+    return Tooltip(
+      message: '$label $level',
       child: Material(
-        color: Palette.raised,
-        borderRadius: BorderRadius.circular(12),
+        color: color,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: const BorderSide(color: Color(0x1AFFFFFF)),
+        ),
         child: InkWell(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(16),
           onTap: () {
             HapticFeedback.selectionClick();
             onPressed();
           },
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(11, 8, 11, 8),
+          child: SizedBox.square(
+            dimension: 48,
             child: Row(
-              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    for (var i = 1; i <= 3; i++)
-                      Container(
-                        width: 5,
-                        height: 8.0 + i * 5,
-                        margin: const EdgeInsets.only(right: 3),
-                        decoration: BoxDecoration(
-                          color: i <= level ? color : Palette.line,
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(width: 4),
-                Text(
-                  '$level',
-                  style: Txt.label.copyWith(fontSize: 16, fontWeight: FontWeight.w700),
-                ),
+                for (var i = 1; i <= 3; i++)
+                  Container(
+                    width: 5,
+                    height: 7.0 + i * 5,
+                    margin: const EdgeInsets.only(right: 3, bottom: 14),
+                    decoration: BoxDecoration(
+                      color: i <= level ? lit : Palette.line,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
               ],
             ),
           ),

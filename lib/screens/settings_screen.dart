@@ -193,6 +193,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
             (value) => _settings.update(lidarTrail: value),
           ),
         ],
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text(
+            t('panel_opacity', {'p': (_settings.panelOpacity * 100).round()}),
+            style: Txt.body,
+          ),
+        ),
+        Slider(
+          value: _settings.panelOpacity,
+          min: 0.3,
+          max: 1,
+          divisions: 7,
+          onChanged: (value) => _settings.update(panelOpacity: value),
+        ),
         _switch(t('show_load'), _settings.showLoad, (value) => _settings.update(showLoad: value)),
         _switch(t('show_trip'), _settings.showTrip, (value) => _settings.update(showTrip: value)),
         _choice(

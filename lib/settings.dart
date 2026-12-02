@@ -96,6 +96,9 @@ class AppSettings extends ChangeNotifier {
   bool get video => _prefs.getBool('camera') ?? true;
   double get cameraFps => _prefs.getDouble('camera_fps') ?? 12;
 
+  /// How solid the panels over the picture are: 0.3 (see through) .. 1 (solid).
+  double get panelOpacity => (_prefs.getDouble('panel_opacity') ?? 0.65).clamp(0.3, 1.0);
+
   /// Lidar returns drawn on the map.
   bool get lidar => _prefs.getBool('map') ?? true;
 
@@ -149,6 +152,7 @@ class AppSettings extends ChangeNotifier {
     Controller? controller,
     bool autoController = false,
     String? lidarColor,
+    double? panelOpacity,
     bool? lidarTrail,
     int? port,
     String? token,
@@ -177,6 +181,7 @@ class AppSettings extends ChangeNotifier {
       if (controller != null) _prefs.setString('controller', controller.name),
       if (autoController) _prefs.remove('controller'),
       if (lidarColor != null) _prefs.setString('lidar_color', lidarColor),
+      if (panelOpacity != null) _prefs.setDouble('panel_opacity', panelOpacity.clamp(0.3, 1.0)),
       if (lidarTrail != null) _prefs.setBool('lidar_trail', lidarTrail),
       if (port != null) _prefs.setInt('port', port),
       if (token != null) _prefs.setString('token', token),
