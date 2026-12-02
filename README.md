@@ -38,9 +38,9 @@ them in the admin settings.
 
 | Robot | Default address | Usual handheld |
 |---|---|---|
-| Genisom L1W EDU | `192.168.234.235` | any |
+| Genisom L1W EDU | `192.168.234.234` | any |
 | Unitree Go2 EDU | `192.168.123.18` | any |
-| DEEP Robotics Lite3 | `192.168.234.234` | Retroid Pocket |
+| DEEP Robotics Lite3 | `192.168.1.103` | Retroid Pocket |
 | DEEP Robotics Lynx S10 | `192.168.1.110` | Skydroid G12 |
 
 Change an address in the admin settings (tap the version three times), or the defaults in
@@ -154,9 +154,9 @@ APKs built locally are signed with your debug key, releases and CI ones with the
 Android only updates an app in place with the same key, so when you switch between the two,
 uninstall first. Uninstalling clears the app's settings.
 
-**First connection.** On the start screen, tap the version three times to open the connection
-settings. Enter the robot address (default `192.168.234.234:9870`) and its token. Robots on the
-same network also show up in the list by themselves.
+**First connection.** Join the robot's Wi-Fi; the app picks that robot and connects by itself.
+Unless the token is built in, tap the version three times once and enter it (the same for every
+robot); the robots' addresses can be changed there too.
 
 ## Robot side
 

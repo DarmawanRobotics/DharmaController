@@ -16,11 +16,16 @@ void main() {
   });
 
   test('of two robots on one network, the one answering, else the last driven', () {
-    final on = robotsOnNetwork(['192.168.234.17'], hostOf);
-    expect(on.map((r) => r.id), ['l1w', 'lite3']);
+    final on = robotsOnNetwork(['192.168.1.17'], hostOf);
+    expect(on.map((r) => r.id), ['lite3', 's10']);
     final last = robotById('lite3');
-    expect(pickRobot(chosen: null, onNetwork: on, answering: {'l1w'}, last: last).id, 'l1w');
+    expect(pickRobot(chosen: null, onNetwork: on, answering: {'s10'}, last: last).id, 's10');
     expect(pickRobot(chosen: null, onNetwork: on, answering: const {}, last: last).id, 'lite3');
+  });
+
+  test('the L1W on its own network', () {
+    final on = robotsOnNetwork(['192.168.234.50'], hostOf);
+    expect(on.map((r) => r.id), ['l1w']);
   });
 
   test('a robot set in the settings wins; off every network the last one stays', () {

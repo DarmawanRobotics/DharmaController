@@ -87,7 +87,7 @@ void main() {
     expect(settings.robot.id, 's10');
     expect(settings.host, robotById('s10').host);
     expect(settings.hostOf(robotById('go2')), '10.0.0.7');
-    expect(settings.hostOf(robotById('lite3')), '192.168.234.234');
+    expect(settings.hostOf(robotById('lite3')), '192.168.1.103');
     await settings.update(hosts: {'go2': ''}, token: 'secret');
     expect(settings.hostOf(robotById('go2')), robotById('go2').host);
     expect(settings.token, 'secret');
