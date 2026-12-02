@@ -922,9 +922,8 @@ class _DriveScreenState extends State<DriveScreen> {
       StatusCell(
         label: s.t('bar_link'),
         value: CellValue(
-          lead: StatusLight(color: linkColor),
+          lead: StatusLight(color: linkColor, size: 7),
           text: linkText,
-          color: linkColor,
         ),
       ),
       StatusCell(
@@ -949,25 +948,34 @@ class _DriveScreenState extends State<DriveScreen> {
               icon: Icons.health_and_safety_rounded,
             ),
           ),
-          value: CellValue(text: s.t('health_issues'), color: Palette.caution),
+          value: CellValue(
+            lead: const StatusLight(color: Palette.caution, size: 7),
+            text: s.t('health_issues'),
+          ),
         ),
       if (net != null)
         StatusCell(
           label: s.t('bar_net'),
           value: CellValue(
+            lead: StatusLight(
+              color: !net.online ? Palette.stop : (net.poor ? Palette.caution : Palette.ok),
+              size: 7,
+            ),
             text: net.online ? '${(net.ms ?? 0).round()} ms' : 'OFFLINE',
-            color: !net.online ? Palette.stop : (net.poor ? Palette.caution : Palette.text),
           ),
         ),
       StatusCell(
         label: s.t('bar_battery'),
         value: CellValue(
+          lead: StatusLight(
+            color: batteryColor == Palette.text ? Palette.ok : batteryColor,
+            size: 7,
+          ),
           text: [
             pct == null ? '--%' : '${pct.round()}%',
-            ?left,
+            left ?? '--',
             if (battery?.temperature != null) '${battery!.temperature!.round()}°C',
           ].join(' · '),
-          color: batteryColor,
         ),
       ),
     ];
@@ -981,13 +989,10 @@ class _DriveScreenState extends State<DriveScreen> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              _barIcon(Icons.close_rounded, s.t('disconnect'), _leave),
-              for (final cell in cells) ...[
-                Container(width: 1, height: 20, color: Palette.line),
+              for (final (i, cell) in cells.indexed) ...[
+                if (i > 0) Container(width: 1, height: 20, color: Palette.line),
                 cell,
               ],
-              Container(width: 1, height: 20, color: Palette.line),
-              _barIcon(Icons.settings_rounded, s.t('settings'), _openSettings),
             ],
           ),
         ),
@@ -995,13 +1000,23 @@ class _DriveScreenState extends State<DriveScreen> {
     );
   }
 
-  /// An icon to press at an end of the status bar.
-  Widget _barIcon(IconData icon, String label, VoidCallback onTap) => Tooltip(
+  /// A square see-through button of the bottom bar (disconnect, settings).
+  Widget _cornerButton(IconData icon, String label, VoidCallback onTap, {Color? tint}) => Tooltip(
     message: label,
-    child: InkWell(
-      borderRadius: BorderRadius.circular(20),
-      onTap: onTap,
-      child: SizedBox(width: 44, height: 40, child: Icon(icon, size: 20, color: Palette.text)),
+    child: Material(
+      color: tint == null ? _glass : Color.alphaBlend(tint.withValues(alpha: 0.22), _glass),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: (tint ?? Colors.white).withValues(alpha: tint == null ? 0.1 : 0.5)),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onTap,
+        child: SizedBox.square(
+          dimension: 48,
+          child: Icon(icon, size: 22, color: tint ?? Palette.text),
+        ),
+      ),
     ),
   );
 
@@ -1018,7 +1033,7 @@ class _DriveScreenState extends State<DriveScreen> {
       final (t0, p0) = _batterySeen.first;
       final span = now.difference(t0).inSeconds / 60;
       final drop = p0 - pct;
-      if (span >= 2 && drop > 0.3) minutes = pct / (drop / span);
+      if (span >= 0.5 && drop > 0.02) minutes = pct / (drop / span);
     }
     if (minutes == null || !minutes.isFinite || minutes <= 0) return null;
     final m = minutes.round();
@@ -1037,16 +1052,16 @@ class _DriveScreenState extends State<DriveScreen> {
       'other' => (Palette.ok, Icons.my_location_rounded),
       _ => (Palette.stop, Icons.location_disabled_rounded),
     };
-    final tag = state.localizationTag;
-    final label = kind == 'tag' && tag != null
-        ? s.t('loc_tag_named', {'tag': tag})
-        : s.t('loc_$kind');
+    final label = s.t('loc_$kind');
     return StatusCell(
       label: s.t('bar_loc'),
       onTap: () => _show(
         Toast(kind == 'none' ? s.t('not_localized') : state.localization, color: color, icon: icon),
       ),
-      value: CellValue(text: label, color: color),
+      value: CellValue(
+        lead: StatusLight(color: color, size: 7),
+        text: label,
+      ),
     );
   }
 
@@ -1062,7 +1077,10 @@ class _DriveScreenState extends State<DriveScreen> {
     return StatusCell(
       label: s.t('bar_field'),
       onTap: () => _show(Toast(s.t(key), color: color, icon: Icons.shield_rounded)),
-      value: CellValue(text: s.t(key), color: color),
+      value: CellValue(
+        lead: StatusLight(color: color, size: 7),
+        text: s.t(key),
+      ),
     );
   }
 
@@ -1612,6 +1630,8 @@ class _DriveScreenState extends State<DriveScreen> {
 
     return Row(
       children: [
+        _cornerButton(Icons.close_rounded, s.t('disconnect'), _leave, tint: Palette.stop),
+        const SizedBox(width: 8),
         ModeButton(
           remote: state.remote,
           label: s.t(state.remote ? 'mode_remote' : 'mode_auto'),
@@ -1641,6 +1661,8 @@ class _DriveScreenState extends State<DriveScreen> {
           color: _glass,
           onPressed: () => _setGear(s.settings.gear % 3 + 1),
         ),
+        const SizedBox(width: 8),
+        _cornerButton(Icons.settings_rounded, s.t('settings'), _openSettings),
       ],
     );
   }
