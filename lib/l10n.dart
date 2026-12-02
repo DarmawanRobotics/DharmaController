@@ -245,7 +245,7 @@ const _en = <String, String>{
   'help_b': 'STOP (e-stop), on every page',
   'help_start': 'AUTO / REMOTE',
   'help_select': 'Swap camera / map',
-  'help_dpad': 'Speed up / down',
+  'help_dpad': 'Speed up / down; on the PTZ picture: pan and tilt',
   'help_r1': 'Hold to drive, when enabled',
   // X30
   'act_rec': 'Record',
@@ -381,6 +381,8 @@ const _en = <String, String>{
   'route_stop_points': 'Stop points',
   'route_takes': 'Takes',
   'route_load': 'Load route',
+  'help_ptz_zoom': 'PTZ zoom out / in',
+  'help_ptz_joy': 'JOY PTZ: the sticks move the PTZ camera',
 };
 
 const _id = <String, String>{
@@ -606,7 +608,7 @@ const _id = <String, String>{
   'help_b': 'STOP (e-stop), di semua halaman',
   'help_start': 'AUTO / REMOTE',
   'help_select': 'Tukar kamera / peta',
-  'help_dpad': 'Kecepatan naik / turun',
+  'help_dpad': 'Kecepatan naik / turun; di gambar PTZ: pan dan tilt',
   'help_r1': 'Tahan untuk mengemudi, bila aktif',
   // X30
   'act_rec': 'Rekam',
@@ -741,4 +743,6 @@ const _id = <String, String>{
   'route_stop_points': 'Titik stop',
   'route_takes': 'Durasi',
   'route_load': 'Muat rute',
+  'help_ptz_zoom': 'Zoom PTZ keluar / masuk',
+  'help_ptz_joy': 'JOY PTZ: stik menggerakkan kamera PTZ',
 };

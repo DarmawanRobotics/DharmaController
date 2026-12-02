@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -1329,7 +1330,17 @@ class _DriveScreenState extends State<DriveScreen> {
         IgnorePointer(
           key: const ValueKey('toast'),
           child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 180),
+            duration: const Duration(milliseconds: 220),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
+            // in from above, out the same way
+            transitionBuilder: (child, animation) => FadeTransition(
+              opacity: animation,
+              child: SlideTransition(
+                position: Tween(begin: const Offset(0, -0.4), end: Offset.zero).animate(animation),
+                child: child,
+              ),
+            ),
             child: _toast == null
                 ? const SizedBox.shrink()
                 : ToastView(key: ValueKey(_toast), toast: _toast!),
@@ -1664,10 +1675,10 @@ class _DriveScreenState extends State<DriveScreen> {
       return null;
     }
     return Glass(
-      color: Palette.glassHigh,
-      border: color.withValues(alpha: 0.6),
-      radius: 16,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      color: const Color(0xE60B1216),
+      border: color.withValues(alpha: 0.5),
+      radius: 22,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -1682,11 +1693,13 @@ class _DriveScreenState extends State<DriveScreen> {
   }
 
   Widget _estopBanner() {
-    return Glass(
-      color: Palette.stop.withValues(alpha: 0.9),
-      border: Colors.white.withValues(alpha: 0.55),
-      radius: 14,
-      padding: const EdgeInsets.fromLTRB(12, 6, 6, 6),
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(24),
+        gradient: const LinearGradient(colors: [Color(0xF2D7262B), Color(0xF2FF4D4F)]),
+        boxShadow: [BoxShadow(color: Palette.stop.withValues(alpha: 0.45), blurRadius: 18)],
+      ),
       child: Row(
         children: [
           const Icon(Icons.pan_tool_rounded, color: Colors.white, size: 18),
@@ -1723,9 +1736,9 @@ class _DriveScreenState extends State<DriveScreen> {
         return IgnorePointer(
           child: Center(
             child: Glass(
-              color: Palette.glassHigh,
-              radius: 16,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              color: const Color(0xE60B1216),
+              radius: 24,
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -1748,34 +1761,44 @@ class _DriveScreenState extends State<DriveScreen> {
           LinkStatus.busy => (s.t('busy'), client.statusDetail),
           _ => (s.t('unreachable'), s.t('unreachable_hint', {'host': client.host})),
         };
-        return ColoredBox(
-          color: const Color(0xB3000000),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 380),
-              child: Glass(
-                color: Palette.glassHigh,
-                radius: 16,
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title, style: Txt.title),
-                    if (hint.isNotEmpty) ...[
-                      const SizedBox(height: 6),
-                      Text(hint, style: Txt.body.copyWith(color: Palette.muted)),
-                    ],
-                    const SizedBox(height: 14),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        TextButton(onPressed: _exit, child: Text(s.t('disconnect'))),
-                        const SizedBox(width: 8),
-                        FilledButton(onPressed: client.retry, child: Text(s.t('retry'))),
+        // the picture blurred behind, the reason and the way on in front
+        return BackdropFilter(
+          filter: ui.ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+          child: ColoredBox(
+            color: const Color(0x99000000),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 400),
+                child: Glass(
+                  color: const Color(0xF20B1216),
+                  radius: 22,
+                  padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(Icons.wifi_off_rounded, color: Palette.caution, size: 26),
+                      const SizedBox(height: 10),
+                      Text(title, style: Txt.title),
+                      if (hint.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Text(hint, style: Txt.body.copyWith(color: Palette.muted)),
                       ],
-                    ),
-                  ],
+                      const SizedBox(height: 16),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          TextButton(onPressed: _exit, child: Text(s.t('disconnect'))),
+                          const SizedBox(width: 8),
+                          FilledButton(
+                            style: FilledButton.styleFrom(shape: const StadiumBorder()),
+                            onPressed: client.retry,
+                            child: Text(s.t('retry')),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),

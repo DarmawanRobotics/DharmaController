@@ -107,7 +107,7 @@ ThemeData buildTheme() {
     surface: Palette.panel,
     onSurface: Palette.text,
   );
-  const corner = RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(6)));
+  const corner = RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(12)));
   const edge = BorderSide(color: Palette.edge);
   return ThemeData(
     useMaterial3: true,
@@ -151,9 +151,9 @@ ThemeData buildTheme() {
       isDense: true,
       filled: true,
       fillColor: Palette.night,
-      border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(6))),
+      border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.all(Radius.circular(6)),
+        borderRadius: BorderRadius.all(Radius.circular(12)),
         borderSide: edge,
       ),
     ),

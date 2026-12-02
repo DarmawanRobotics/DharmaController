@@ -6,7 +6,6 @@ import '../robot_actions.dart';
 import '../robots.dart';
 import '../settings.dart';
 import '../theme.dart';
-import '../widgets/hud.dart';
 
 /// Settings. Control, display and patrol apply at once (the gear while driving); the robot
 /// connection and the gamepad test only in [admin] mode (three taps on the version).
@@ -33,6 +32,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final _pin = TextEditingController();
   late double _fps = _settings.cameraFps;
   bool _showToken = false;
+
+  /// The section shown: connection (admin only), control, display, patrol or help.
+  late String _tab = widget.admin ? 'connection' : 'control';
 
   String t(String key, [Map<String, Object> args = const {}]) => widget.services.t(key, args);
 
@@ -79,6 +81,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final tabs = [
+      if (widget.admin) ('connection', Icons.lan_rounded, t('section_connection')),
+      ('control', Icons.tune_rounded, t('section_control')),
+      ('display', Icons.monitor_rounded, t('section_display')),
+      ('patrol', Icons.route_rounded, t('section_patrol')),
+      ('help', Icons.sports_esports_rounded, t('controls')),
+    ];
     return PopScope<Object?>(
       onPopInvokedWithResult: (didPop, result) {
         if (didPop && widget.admin) _saveConnection();
@@ -89,28 +98,40 @@ class _SettingsScreenState extends State<SettingsScreen> {
           child: ListenableBuilder(
             listenable: _settings,
             builder: (context, _) => Padding(
-              padding: const EdgeInsets.fromLTRB(8, 4, 16, 8),
-              child: Column(
+              padding: const EdgeInsets.fromLTRB(8, 8, 16, 12),
+              child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Row(
-                    children: [
-                      IconButton(
-                        onPressed: () => Navigator.of(context).pop(),
-                        icon: const Icon(Icons.arrow_back_rounded),
-                      ),
-                      Expanded(child: Text(t('settings'), style: Txt.title)),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Expanded(
-                    child: Row(
+                  SizedBox(
+                    width: 188,
+                    child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Expanded(flex: 6, child: _form()),
-                        const SizedBox(width: 16),
-                        Expanded(flex: 5, child: _controls()),
+                        Row(
+                          children: [
+                            IconButton(
+                              onPressed: () => Navigator.of(context).pop(),
+                              icon: const Icon(Icons.arrow_back_rounded),
+                            ),
+                            Expanded(child: Text(t('settings'), style: Txt.title)),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        for (final (id, icon, label) in tabs)
+                          _TabTile(
+                            icon: icon,
+                            label: label,
+                            selected: _tab == id,
+                            onTap: () => setState(() => _tab = id),
+                          ),
                       ],
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 180),
+                      child: KeyedSubtree(key: ValueKey(_tab), child: _page(tabs)),
                     ),
                   ),
                 ],
@@ -122,131 +143,151 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  Widget _form() {
+  /// The card of the section shown.
+  Widget _page(List<(String, IconData, String)> tabs) {
+    final title = tabs.firstWhere((tab) => tab.$1 == _tab).$3;
+    final List<Widget> items = switch (_tab) {
+      'connection' => _connection(),
+      'display' => _displayItems(),
+      'patrol' => _patrolItems(),
+      'help' => [_controls()],
+      _ => _controlItems(),
+    };
+    return Material(
+      color: Palette.panel,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: const BorderSide(color: Palette.line),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+        children: [
+          Text(title, style: Txt.title.copyWith(fontSize: 20)),
+          const SizedBox(height: 12),
+          ...items,
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _controlItems() {
     final gear = _settings.gear;
     final share = AppSettings.speedScale[gear - 1];
     final limits = widget.services.client.welcome?.limits;
+    return [
+      _choice(
+        t('speed'),
+        SegmentedButton<int>(
+          segments: [
+            for (var level = 1; level <= 3; level++)
+              ButtonSegment(value: level, label: Text('$level  ${t('speed_$level')}')),
+          ],
+          selected: {gear},
+          showSelectedIcon: false,
+          expandedInsets: EdgeInsets.zero,
+          onSelectionChanged: (selection) => _settings.update(gear: selection.first),
+        ),
+        hint: limits == null
+            ? t('speed_share', {'p': (share * 100).round()})
+            : t('speed_max', {'v': (limits[0] * share).toStringAsFixed(2)}),
+      ),
+      _switch(t('deadman'), _settings.deadman, (value) => _settings.update(deadman: value)),
+      if (_settings.controller == Controller.g12) ...[_section(t('h12_sticks')), _h12Mapping()],
+    ];
+  }
+
+  List<Widget> _displayItems() => [
+    _switch(t('video'), _settings.video, (value) => _settings.update(video: value)),
+    _videoStatus(),
+    Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Text(
+        t('camera_rate', {'n': _fps.round()}),
+        style: Txt.body.copyWith(color: _settings.video ? Palette.text : Palette.muted),
+      ),
+    ),
+    Slider(
+      value: _fps,
+      min: 2,
+      max: 15,
+      divisions: 13,
+      label: '${_fps.round()}',
+      onChanged: _settings.video ? (value) => setState(() => _fps = value) : null,
+      onChangeEnd: (value) => _settings.update(cameraFps: value),
+    ),
+    Text(t('panel_opacity', {'p': (_settings.panelOpacity * 100).round()}), style: Txt.body),
+    Slider(
+      value: _settings.panelOpacity,
+      min: 0.3,
+      max: 1,
+      divisions: 7,
+      onChanged: (value) => _settings.update(panelOpacity: value),
+    ),
+    _switch(t('lidar_on_map'), _settings.lidar, (value) => _settings.update(lidar: value)),
+    if (_settings.lidar) ...[
+      _choice(
+        t('lidar_color'),
+        SegmentedButton<String>(
+          segments: [
+            for (final mode in const ['height', 'range', 'mono'])
+              ButtonSegment(value: mode, label: Text(t('lidar_color_$mode'))),
+          ],
+          selected: {_settings.lidarColor},
+          showSelectedIcon: false,
+          expandedInsets: EdgeInsets.zero,
+          onSelectionChanged: (selection) => _settings.update(lidarColor: selection.first),
+        ),
+      ),
+      _switch(
+        t('lidar_trail'),
+        _settings.lidarTrail,
+        (value) => _settings.update(lidarTrail: value),
+      ),
+    ],
+    _switch(t('show_load'), _settings.showLoad, (value) => _settings.update(showLoad: value)),
+    _switch(t('show_trip'), _settings.showTrip, (value) => _settings.update(showTrip: value)),
+    _choice(
+      t('language'),
+      SegmentedButton<String>(
+        segments: const [
+          ButtonSegment(value: 'id', label: Text('Indonesia')),
+          ButtonSegment(value: 'en', label: Text('English')),
+        ],
+        selected: {_settings.language},
+        showSelectedIcon: false,
+        expandedInsets: EdgeInsets.zero,
+        onSelectionChanged: (selection) => _settings.update(language: selection.first),
+      ),
+    ),
+  ];
+
+  List<Widget> _patrolItems() {
     final dwell = _dwells.reduce(
       (a, b) => (a - _settings.stopDwell).abs() <= (b - _settings.stopDwell).abs() ? a : b,
     );
-    return ListView(
-      padding: const EdgeInsets.only(left: 8, right: 4, bottom: 16),
-      children: [
-        if (widget.admin) ..._connection(),
-        _section(t('section_control')),
-        _choice(
-          t('speed'),
-          SegmentedButton<int>(
-            segments: [
-              for (var level = 1; level <= 3; level++)
-                ButtonSegment(value: level, label: Text('$level  ${t('speed_$level')}')),
-            ],
-            selected: {gear},
-            showSelectedIcon: false,
-            expandedInsets: EdgeInsets.zero,
-            onSelectionChanged: (selection) => _settings.update(gear: selection.first),
-          ),
-          hint: limits == null
-              ? t('speed_share', {'p': (share * 100).round()})
-              : t('speed_max', {'v': (limits[0] * share).toStringAsFixed(2)}),
+    return [
+      _choice(
+        t('stop_dwell'),
+        SegmentedButton<double>(
+          segments: [
+            for (final value in _dwells)
+              ButtonSegment(value: value, label: Text('${value.round()} s')),
+          ],
+          selected: {dwell},
+          showSelectedIcon: false,
+          expandedInsets: EdgeInsets.zero,
+          onSelectionChanged: (selection) => _settings.update(stopDwell: selection.first),
         ),
-        _switch(t('deadman'), _settings.deadman, (value) => _settings.update(deadman: value)),
-        if (_settings.controller == Controller.g12) ...[_section(t('h12_sticks')), _h12Mapping()],
-
-        _section(t('section_display')),
-        _switch(t('video'), _settings.video, (value) => _settings.update(video: value)),
-        _videoStatus(),
-        Padding(
-          padding: const EdgeInsets.only(top: 4),
-          child: Text(
-            t('camera_rate', {'n': _fps.round()}),
-            style: Txt.body.copyWith(color: _settings.video ? Palette.text : Palette.muted),
-          ),
-        ),
-        Slider(
-          value: _fps,
-          min: 2,
-          max: 15,
-          divisions: 13,
-          label: '${_fps.round()}',
-          onChanged: _settings.video ? (value) => setState(() => _fps = value) : null,
-          onChangeEnd: (value) => _settings.update(cameraFps: value),
-        ),
-        _switch(t('lidar_on_map'), _settings.lidar, (value) => _settings.update(lidar: value)),
-        if (_settings.lidar) ...[
-          _choice(
-            t('lidar_color'),
-            SegmentedButton<String>(
-              segments: [
-                for (final mode in const ['height', 'range', 'mono'])
-                  ButtonSegment(value: mode, label: Text(t('lidar_color_$mode'))),
-              ],
-              selected: {_settings.lidarColor},
-              showSelectedIcon: false,
-              expandedInsets: EdgeInsets.zero,
-              onSelectionChanged: (selection) => _settings.update(lidarColor: selection.first),
-            ),
-          ),
-          _switch(
-            t('lidar_trail'),
-            _settings.lidarTrail,
-            (value) => _settings.update(lidarTrail: value),
-          ),
-        ],
-        Padding(
-          padding: const EdgeInsets.only(top: 4),
-          child: Text(
-            t('panel_opacity', {'p': (_settings.panelOpacity * 100).round()}),
-            style: Txt.body,
-          ),
-        ),
-        Slider(
-          value: _settings.panelOpacity,
-          min: 0.3,
-          max: 1,
-          divisions: 7,
-          onChanged: (value) => _settings.update(panelOpacity: value),
-        ),
-        _switch(t('show_load'), _settings.showLoad, (value) => _settings.update(showLoad: value)),
-        _switch(t('show_trip'), _settings.showTrip, (value) => _settings.update(showTrip: value)),
-        _choice(
-          t('language'),
-          SegmentedButton<String>(
-            segments: const [
-              ButtonSegment(value: 'id', label: Text('Indonesia')),
-              ButtonSegment(value: 'en', label: Text('English')),
-            ],
-            selected: {_settings.language},
-            showSelectedIcon: false,
-            expandedInsets: EdgeInsets.zero,
-            onSelectionChanged: (selection) => _settings.update(language: selection.first),
-          ),
-        ),
-
-        _section(t('section_patrol')),
-        _choice(
-          t('stop_dwell'),
-          SegmentedButton<double>(
-            segments: [
-              for (final value in _dwells)
-                ButtonSegment(value: value, label: Text('${value.round()} s')),
-            ],
-            selected: {dwell},
-            showSelectedIcon: false,
-            expandedInsets: EdgeInsets.zero,
-            onSelectionChanged: (selection) => _settings.update(stopDwell: selection.first),
-          ),
-          hint: t('stop_dwell_hint'),
-        ),
-      ],
-    );
+        hint: t('stop_dwell_hint'),
+      ),
+    ];
   }
 
   List<Widget> _connection() {
     InputDecoration field(String label, {Widget? suffix}) =>
         InputDecoration(labelText: label, isDense: true, suffixIcon: suffix);
     return [
-      _section(t('section_connection')),
       _choice(
         t('robot_choice'),
         SegmentedButton<String>(
@@ -408,32 +449,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ('Start', t('help_start')),
       ('Select', t('help_select')),
       ('D-pad', t('help_dpad')),
+      ('L2 / R2', t('help_ptz_zoom')),
+      ('Y', t('help_ptz_joy')),
       ('L1 + A', robotAction('stand_up').label(language)),
       ('L1 + Y', robotAction('sit_down').label(language)),
       ('R1', t('help_r1')),
     ];
-    return Glass(
-      color: Palette.panel,
-      radius: 14,
-      padding: const EdgeInsets.all(12),
-      child: ListView(
-        children: [
-          if (widget.services.skydroid.available) ...[_h12Test(), const SizedBox(height: 14)],
-          if (widget.admin) ...[_gamepadTest(), const SizedBox(height: 14)],
-          Text(t('controls'), style: Txt.title),
-          const SizedBox(height: 8),
-          for (final (control, meaning) in help)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 5),
-              child: Row(
-                children: [
-                  SizedBox(width: 64, child: Text(control, style: Txt.label)),
-                  Expanded(child: Text(meaning, style: Txt.small)),
-                ],
-              ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (widget.services.skydroid.available) ...[_h12Test(), const SizedBox(height: 14)],
+        if (widget.admin) ...[_gamepadTest(), const SizedBox(height: 14)],
+        for (final (control, meaning) in help)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 5),
+            child: Row(
+              children: [
+                SizedBox(width: 72, child: Text(control, style: Txt.label)),
+                Expanded(child: Text(meaning, style: Txt.small)),
+              ],
             ),
-        ],
-      ),
+          ),
+      ],
     );
   }
 
@@ -598,4 +635,52 @@ class _StickDotPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_StickDotPainter oldDelegate) => oldDelegate.x != x || oldDelegate.y != y;
+}
+
+/// A section in the column on the left: its icon and name, lit when shown.
+class _TabTile extends StatelessWidget {
+  const _TabTile({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Material(
+        color: selected ? Palette.auto.withValues(alpha: 0.14) : Colors.transparent,
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+            child: Row(
+              children: [
+                Icon(icon, size: 19, color: selected ? Palette.auto : Palette.muted),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    label,
+                    style: Txt.label.copyWith(
+                      fontSize: 14,
+                      color: selected ? Palette.text : Palette.muted,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

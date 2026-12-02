@@ -26,8 +26,7 @@ class Glass extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         color: color,
-        // square-ish everywhere: the industrial look of the driving screen
-        borderRadius: BorderRadius.circular(radius > 8 ? 8 : radius),
+        borderRadius: BorderRadius.circular(radius),
         border: Border.all(color: border),
       ),
       child: Padding(padding: padding, child: child),
@@ -335,17 +334,30 @@ class ToastView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Glass(
-      color: Palette.glassHigh,
-      border: toast.color.withValues(alpha: 0.6),
-      radius: 18,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+    return Container(
+      padding: const EdgeInsets.fromLTRB(10, 7, 14, 7),
+      decoration: BoxDecoration(
+        color: const Color(0xE60B1216),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: toast.color.withValues(alpha: 0.35)),
+        boxShadow: const [
+          BoxShadow(color: Color(0x66000000), blurRadius: 16, offset: Offset(0, 4)),
+        ],
+      ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           if (toast.icon != null) ...[
-            Icon(toast.icon, size: 16, color: toast.color),
-            const SizedBox(width: 6),
+            Container(
+              width: 24,
+              height: 24,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: toast.color.withValues(alpha: 0.18),
+              ),
+              child: Icon(toast.icon, size: 14, color: toast.color),
+            ),
+            const SizedBox(width: 8),
           ],
           Flexible(
             child: Text(toast.text, style: Txt.label, maxLines: 2, overflow: TextOverflow.ellipsis),
