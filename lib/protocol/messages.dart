@@ -136,6 +136,8 @@ class Welcome {
     this.video,
     this.robot = '',
     this.cameras = const [],
+    this.serial = '',
+    this.version = '',
   });
 
   factory Welcome.fromJson(Map<String, dynamic> json) {
@@ -155,6 +157,8 @@ class Welcome {
       video: VideoOffer.fromJson(json['video']),
       robot: _str(json['robot']),
       cameras: _strings(json['cameras']),
+      serial: _str(json['serial']),
+      version: _str(json['version']),
     );
   }
 
@@ -175,6 +179,10 @@ class Welcome {
 
   /// The cameras the robot streams as JPEG frames (X30: visible, thermal), the first by default.
   final List<String> cameras;
+
+  /// The robot's serial number and its software's version, when it says.
+  final String serial;
+  final String version;
 
   bool has(String command) => commands.contains(command);
 }

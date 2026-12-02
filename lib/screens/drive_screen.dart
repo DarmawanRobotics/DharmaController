@@ -204,13 +204,21 @@ class _DriveScreenState extends State<DriveScreen> {
     );
 
     final pushing = sticks.strongest > 0.4;
+    final state = client.state;
     if (pushing &&
         !_hinted &&
         client.status == LinkStatus.connected &&
-        !client.state.remote &&
-        !client.state.estop) {
+        !state.remote &&
+        !state.estop) {
       _hinted = true;
-      _show(Toast(s.t('auto_hint'), color: Palette.auto, icon: Icons.info_outline_rounded));
+      final patrolling = !_idleNav.contains(state.nav) && !state.navPaused;
+      if (patrolling) {
+        // a patrol under way keeps the robot: pause it first
+        _show(Toast(s.t('patrol_hint'), color: Palette.auto, icon: Icons.info_outline_rounded));
+      } else if (!_busy.contains('set_mode')) {
+        // standing or paused: the sticks take it over
+        _setMode('remote');
+      }
     }
     if (!pushing) _hinted = false;
   }
@@ -538,20 +546,21 @@ class _DriveScreenState extends State<DriveScreen> {
     if (result.ok && pose != null && mounted) setState(() => _marks.add(Offset(pose.x, pose.y)));
   }
 
-  /// Start, pause or resume the patrol; in REMOTE the robot only follows it once in AUTO.
+  /// Start, pause or resume the patrol; starting or resuming hands the robot to AUTO first.
   Future<void> _navPrimary() async {
     final state = client.state;
-    final CommandResult result;
+    final starting = state.navPaused || _idleNav.contains(state.nav);
+    if (starting && state.remote) {
+      // the patrol drives: hand the robot to the navigation first
+      final handed = await _run('set_mode', args: {'mode': 'auto'}, label: 'AUTO', quiet: true);
+      if (!handed.ok || !mounted) return;
+    }
     if (state.navPaused) {
-      result = await _run('nav_resume', label: s.t('nav_resumed'), quiet: state.remote);
+      await _run('nav_resume', label: s.t('nav_resumed'));
     } else if (!_idleNav.contains(state.nav)) {
       await _run('nav_pause', label: s.t('nav_paused'));
-      return;
     } else {
-      result = await _run('nav_start', label: s.t('nav_started'), quiet: state.remote);
-    }
-    if (result.ok && mounted && client.state.remote) {
-      _show(Toast(s.t('remote_nav_hint'), color: Palette.auto, icon: Icons.info_outline_rounded));
+      await _run('nav_start', label: s.t('nav_started'));
     }
   }
 
@@ -1346,28 +1355,17 @@ class _DriveScreenState extends State<DriveScreen> {
       decoration: _glassBox(20),
       child: LayoutBuilder(
         builder: (context, box) {
-          // the tiles share what STOP and the mode leave, 28 to 46 px each
-          const stop = 46.0, mode = 36.0, pad = 6.0, gap = 3.0;
+          // the tiles share what STOP leaves, 30 to 46 px each
+          const stop = 50.0, pad = 7.0, gap = 4.0;
           final count = basic.length + (more.isEmpty ? 0 : 1);
-          final room =
-              box.maxHeight - 2 * pad - 2 - stop - 6 - mode - 6 - gap * math.max(0, count - 1);
-          final tile = count == 0 ? 40.0 : (room / count).clamp(28.0, 46.0);
+          final room = box.maxHeight - 2 * pad - 2 - stop - 8 - gap * math.max(0, count - 1);
+          final tile = count == 0 ? 40.0 : (room / count).clamp(30.0, 46.0);
           return SingleChildScrollView(
             padding: const EdgeInsets.symmetric(vertical: pad),
             child: Column(
               children: [
                 EStopButton(engaged: client.state.estop, onPressed: _estop, size: stop),
-                const SizedBox(height: 6),
-                ModeButton(
-                  size: mode,
-                  remote: client.state.remote,
-                  label: s.t(client.state.remote ? 'mode_remote' : 'mode_auto'),
-                  busy: _busy.contains('set_mode'),
-                  onPressed: connected
-                      ? () => _setMode(client.state.remote ? 'auto' : 'remote')
-                      : null,
-                ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 8),
                 for (final (i, action) in basic.indexed) ...[
                   if (i > 0) const SizedBox(height: gap),
                   Tile(

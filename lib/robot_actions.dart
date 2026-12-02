@@ -87,6 +87,15 @@ const _known = <RobotAction>[
   RobotAction('gait_silent', Icons.volume_off_rounded, 'Senyap', 'Silent'),
   RobotAction('height_normal', Icons.height_rounded, 'Tinggi normal', 'Normal height'),
   RobotAction('height_crawl', Icons.vertical_align_bottom_rounded, 'Rendah', 'Crawl height'),
+  // to the charging dock and off it again (the robot walks by itself)
+  RobotAction('charge', Icons.ev_station_rounded, 'Ke charger', 'Go charge', confirm: true),
+  RobotAction(
+    'exit_charge',
+    Icons.logout_rounded,
+    'Keluar charger',
+    'Leave charger',
+    confirm: true,
+  ),
   RobotAction('emergency_stop', Icons.dangerous_rounded, 'Stop motor', 'Motor stop', confirm: true),
 ];
 

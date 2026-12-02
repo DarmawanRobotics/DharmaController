@@ -31,7 +31,8 @@
         "more": [
           { "group": "gait", "items": ["slow_speed", "normal_speed", "fast_speed"] },
           { "group": "posture", "items": ["lock_mode", "lie_down", "recovery_stand"] },
-          { "group": "system", "items": ["sdk_control_right", "emergency_stop"] }
+          { "group": "system", "items": ["sdk_control_right", "emergency_stop"] },
+          { "group": "charge", "items": ["charge", "exit_charge"] }
         ]
       }
     },
@@ -50,7 +51,8 @@
         "more": [
           { "group": "gait", "items": ["slow_speed", "normal_speed", "fast_speed"] },
           { "group": "tricks", "items": ["hello", "stretch", "dance"] },
-          { "group": "system", "items": ["damp", "emergency_stop"] }
+          { "group": "system", "items": ["damp", "emergency_stop"] },
+          { "group": "charge", "items": ["charge", "exit_charge"] }
         ]
       }
     },
@@ -92,7 +94,8 @@
         "more": [
           { "group": "gait", "items": ["gait_stair", "gait_slope", "gait_silent"] },
           { "group": "posture", "items": ["height_normal", "height_crawl"] },
-          { "group": "system", "items": ["emergency_stop"] }
+          { "group": "system", "items": ["emergency_stop"] },
+          { "group": "charge", "items": ["charge", "exit_charge"] }
         ]
       }
     }

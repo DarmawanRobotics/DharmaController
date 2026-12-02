@@ -306,7 +306,9 @@ class DummyRobot:
                        "commands": PASHUPATI_COMMANDS + self.actions
                        + (["ptz_home", "ptz_add_pose"] if self.has_ptz else []),
                        "robot_commands": self.actions, "limits": self.limits,
-                       "cameras": self.camera_ids}, addr)
+                       "cameras": self.camera_ids,
+                       "serial": f"{self.kind.upper()}-2026-{abs(hash(self.kind)) % 9000 + 1000}",
+                       "version": "pashupati 3.0 (dummy)"}, addr)
             if not same:
                 self.send_route()
             return

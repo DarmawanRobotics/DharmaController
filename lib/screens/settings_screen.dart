@@ -6,6 +6,7 @@ import 'package:gamepads/gamepads.dart';
 import '../net/webrtc_video.dart';
 import '../robot_actions.dart';
 import '../robots.dart';
+import 'connect_screen.dart' show appVersion;
 import '../settings.dart';
 import '../theme.dart';
 
@@ -39,7 +40,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// The patrol speed while the slider moves (the robot's own once it lets go).
   double? _patrolSpeed;
 
-  /// The section shown: connection (admin only), control, display, patrol or help.
+  /// The section shown: the admin page is the connection alone; while driving control,
+  /// display, patrol, system and about.
   late String _tab = widget.admin ? 'connection' : 'control';
 
   String t(String key, [Map<String, Object> args = const {}]) => widget.services.t(key, args);
@@ -87,13 +89,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final tabs = [
-      if (widget.admin) ('connection', Icons.lan_rounded, t('section_connection')),
-      ('control', Icons.tune_rounded, t('section_control')),
-      ('display', Icons.monitor_rounded, t('section_display')),
-      ('patrol', Icons.route_rounded, t('section_patrol')),
-      ('help', Icons.sports_esports_rounded, t('controls')),
-    ];
+    final tabs = widget.admin
+        ? [('connection', Icons.lan_rounded, t('section_connection'))]
+        : [
+            ('control', Icons.sports_esports_rounded, t('section_control')),
+            ('display', Icons.monitor_rounded, t('section_display')),
+            ('patrol', Icons.route_rounded, t('section_patrol')),
+            ('system', Icons.settings_suggest_rounded, t('section_system')),
+            ('about', Icons.info_outline_rounded, t('section_about')),
+          ];
     return PopScope<Object?>(
       onPopInvokedWithResult: (didPop, result) {
         if (didPop && widget.admin) _saveConnection();
@@ -171,7 +175,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       'connection' => _connection(),
       'display' => _displayItems(),
       'patrol' => _patrolItems(),
-      'help' => [_controls()],
+      'system' => _systemItems(),
+      'about' => _aboutItems(),
       _ => _controlItems(),
     };
     return Material(
@@ -215,6 +220,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
       _switch(t('deadman'), _settings.deadman, (value) => _settings.update(deadman: value)),
       if (_settings.controller == Controller.g12) ...[_section(t('h12_sticks')), _h12Mapping()],
+      _section(t('controls')),
+      _controls(),
     ];
   }
 
@@ -268,6 +275,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ],
     _switch(t('show_load'), _settings.showLoad, (value) => _settings.update(showLoad: value)),
     _switch(t('show_trip'), _settings.showTrip, (value) => _settings.update(showTrip: value)),
+  ];
+
+  List<Widget> _systemItems() => [
     _choice(
       t('language'),
       SegmentedButton<String>(
@@ -282,6 +292,39 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
     ),
   ];
+
+  /// What this app and the robot are: versions, the robot's serial number, where it is.
+  List<Widget> _aboutItems() {
+    final client = widget.services.client;
+    final welcome = client.welcome;
+    final settings = _settings;
+    final robot = robotByKind(welcome?.robot ?? '') ?? settings.robot;
+    final skydroid = widget.services.skydroid;
+    String or(String v) => v.isEmpty ? '–' : v;
+    final rows = <(String, String)>[
+      (t('about_app'), 'Pashupati Controller $appVersion'),
+      (t('about_robot'), '${robot.maker} ${robot.name}'.trim()),
+      (t('about_robot_name'), or(welcome?.name ?? '')),
+      (t('about_serial'), or(welcome?.serial ?? '')),
+      (t('about_software'), or(welcome?.version ?? '')),
+      (t('about_address'), client.isLive ? '${client.host}:${settings.port}' : '–'),
+      (t('about_controller'), settings.controller.label),
+      (t('about_device'), or(skydroid.model)),
+      (t('about_handheld'), settings.handheldName),
+    ];
+    return [
+      for (final (label, value) in rows)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 7),
+          child: Row(
+            children: [
+              SizedBox(width: 150, child: Text(label, style: Txt.small)),
+              Expanded(child: Text(value, style: Txt.body)),
+            ],
+          ),
+        ),
+    ];
+  }
 
   List<Widget> _patrolItems() {
     final client = widget.services.client;
