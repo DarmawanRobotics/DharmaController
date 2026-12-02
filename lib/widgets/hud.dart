@@ -82,15 +82,16 @@ class HudButton extends StatelessWidget {
                 border: Border.all(color: active ? tint : Palette.line, width: active ? 1.5 : 1),
               ),
               child: Center(
-                child: busy
-                    ? SizedBox.square(
-                        dimension: size * 0.4,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: tint),
-                      )
-                    : Transform.rotate(
-                        angle: iconAngle,
-                        child: Icon(icon, size: size * 0.48, color: tint),
-                      ),
+                child:
+                    busy
+                        ? SizedBox.square(
+                          dimension: size * 0.4,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: tint),
+                        )
+                        : Transform.rotate(
+                          angle: iconAngle,
+                          child: Icon(icon, size: size * 0.48, color: tint),
+                        ),
               ),
             ),
           ),
@@ -157,18 +158,20 @@ class BatteryChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pct = battery?.percent;
-    final color = pct == null
-        ? Palette.muted
-        : pct < 20
-        ? Palette.stop
-        : pct < 35
-        ? Palette.caution
-        : Palette.text;
-    final icon = pct == null
-        ? Icons.battery_unknown_rounded
-        : pct < 20
-        ? Icons.battery_alert_rounded
-        : Icons.battery_full_rounded;
+    final color =
+        pct == null
+            ? Palette.muted
+            : pct < 20
+            ? Palette.stop
+            : pct < 35
+            ? Palette.caution
+            : Palette.text;
+    final icon =
+        pct == null
+            ? Icons.battery_unknown_rounded
+            : pct < 20
+            ? Icons.battery_alert_rounded
+            : Icons.battery_full_rounded;
     return HudChip(
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -226,10 +229,7 @@ class ModeSwitch extends StatelessWidget {
               ),
             ),
             Row(
-              children: [
-                _side('auto', autoLabel, !remote),
-                _side('remote', remoteLabel, remote),
-              ],
+              children: [_side('auto', autoLabel, !remote), _side('remote', remoteLabel, remote)],
             ),
             if (busy)
               const Positioned(
@@ -350,12 +350,7 @@ class ToastView extends StatelessWidget {
             const SizedBox(width: 6),
           ],
           Flexible(
-            child: Text(
-              toast.text,
-              style: Txt.label,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
+            child: Text(toast.text, style: Txt.label, maxLines: 2, overflow: TextOverflow.ellipsis),
           ),
         ],
       ),
@@ -415,12 +410,13 @@ class ActionButton extends StatelessWidget {
                         border: Border.all(color: active ? tint : Colors.transparent, width: 1.5),
                       ),
                       child: Center(
-                        child: busy
-                            ? SizedBox.square(
-                                dimension: 16,
-                                child: CircularProgressIndicator(strokeWidth: 2, color: tint),
-                              )
-                            : Icon(icon, size: 21, color: tint),
+                        child:
+                            busy
+                                ? SizedBox.square(
+                                  dimension: 16,
+                                  child: CircularProgressIndicator(strokeWidth: 2, color: tint),
+                                )
+                                : Icon(icon, size: 21, color: tint),
                       ),
                     ),
                     const SizedBox(height: 3),

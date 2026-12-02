@@ -254,10 +254,10 @@ class _DriveScreenState extends State<DriveScreen> {
         result.ok
             ? Toast(text, color: Palette.ok, icon: Icons.check_circle_rounded)
             : Toast(
-                '$text: ${result.message.isEmpty ? s.t('failed') : result.message}',
-                color: Palette.stop,
-                icon: Icons.error_rounded,
-              ),
+              '$text: ${result.message.isEmpty ? s.t('failed') : result.message}',
+              color: Palette.stop,
+              icon: Icons.error_rounded,
+            ),
       );
     }
     return result;
@@ -416,21 +416,19 @@ class _DriveScreenState extends State<DriveScreen> {
     final result = await _cover(
       () => showDialog<bool>(
         context: context,
-        builder: (context) => AlertDialog(
-          backgroundColor: Palette.panel,
-          title: Text(title, style: Txt.title),
-          content: Text(body, style: Txt.body),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: Text(s.t('cancel')),
+        builder:
+            (context) => AlertDialog(
+              backgroundColor: Palette.panel,
+              title: Text(title, style: Txt.title),
+              content: Text(body, style: Txt.body),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(false),
+                  child: Text(s.t('cancel')),
+                ),
+                FilledButton(onPressed: () => Navigator.of(context).pop(true), child: Text(action)),
+              ],
             ),
-            FilledButton(
-              onPressed: () => Navigator.of(context).pop(true),
-              child: Text(action),
-            ),
-          ],
-        ),
       ),
     );
     return result ?? false;
@@ -473,9 +471,9 @@ class _DriveScreenState extends State<DriveScreen> {
         backgroundColor: Palette.night,
         body: ListenableBuilder(
           listenable: Listenable.merge([client, s.settings, s.video]),
-          builder: (context, _) => LayoutBuilder(
-            builder: (context, constraints) => _layout(constraints.biggest),
-          ),
+          builder:
+              (context, _) =>
+                  LayoutBuilder(builder: (context, constraints) => _layout(constraints.biggest)),
         ),
       ),
     );
@@ -501,9 +499,10 @@ class _DriveScreenState extends State<DriveScreen> {
       offText: s.t('camera_off'),
       waitText: s.t('camera_wait'),
       tags: state.tags,
-      people: state.people?.on == true && state.people?.state == 'running'
-          ? state.people!.boxes
-          : const [],
+      people:
+          state.people?.on == true && state.people?.state == 'running'
+              ? state.people!.boxes
+              : const [],
       webrtc: s.video.renderer,
     );
     final map = MapView(
@@ -646,7 +645,7 @@ class _DriveScreenState extends State<DriveScreen> {
                     padding: const EdgeInsets.only(bottom: 8),
                     child: ToastView(
                       toast: Toast(
-                        s.t(s.settings.input == InputMode.h12 ? 'no_h12' : 'no_gamepad'),
+                        s.t(s.settings.controller == Controller.g12 ? 'no_h12' : 'no_gamepad'),
                         color: Palette.caution,
                         icon: Icons.videogame_asset_off_rounded,
                       ),
@@ -668,9 +667,10 @@ class _DriveScreenState extends State<DriveScreen> {
                 key: const ValueKey('toast'),
                 child: AnimatedSwitcher(
                   duration: const Duration(milliseconds: 180),
-                  child: _toast == null
-                      ? const SizedBox.shrink()
-                      : ToastView(key: ValueKey(_toast), toast: _toast!),
+                  child:
+                      _toast == null
+                          ? const SizedBox.shrink()
+                          : ToastView(key: ValueKey(_toast), toast: _toast!),
                 ),
               ),
             ],
@@ -777,15 +777,16 @@ class _DriveScreenState extends State<DriveScreen> {
                 if (state.healthOk == false) ...[
                   HudChip(
                     border: Palette.caution.withValues(alpha: 0.5),
-                    onTap: () => _show(
-                      Toast(
-                        state.healthIssues.isEmpty
-                            ? s.t('health_issues')
-                            : state.healthIssues.join(', '),
-                        color: Palette.caution,
-                        icon: Icons.health_and_safety_rounded,
-                      ),
-                    ),
+                    onTap:
+                        () => _show(
+                          Toast(
+                            state.healthIssues.isEmpty
+                                ? s.t('health_issues')
+                                : state.healthIssues.join(', '),
+                            color: Palette.caution,
+                            icon: Icons.health_and_safety_rounded,
+                          ),
+                        ),
                     child: const Icon(
                       Icons.health_and_safety_rounded,
                       size: 16,
@@ -796,10 +797,7 @@ class _DriveScreenState extends State<DriveScreen> {
                 ],
                 Flexible(child: loc),
                 const SizedBox(width: 6),
-                if (field != null) ...[
-                  Flexible(child: field),
-                  const SizedBox(width: 6),
-                ],
+                if (field != null) ...[Flexible(child: field), const SizedBox(width: 6)],
                 BatteryChip(battery: state.battery),
                 const SizedBox(width: 8),
                 HudButton(
@@ -827,18 +825,18 @@ class _DriveScreenState extends State<DriveScreen> {
       _ => (Palette.stop, Icons.location_disabled_rounded),
     };
     final tag = state.localizationTag;
-    final label = kind == 'tag' && tag != null
-        ? s.t('loc_tag_named', {'tag': tag})
-        : s.t('loc_$kind');
+    final label =
+        kind == 'tag' && tag != null ? s.t('loc_tag_named', {'tag': tag}) : s.t('loc_$kind');
     return HudChip(
       border: color.withValues(alpha: 0.5),
-      onTap: () => _show(
-        Toast(
-          kind == 'none' ? s.t('not_localized') : state.localization,
-          color: color,
-          icon: icon,
-        ),
-      ),
+      onTap:
+          () => _show(
+            Toast(
+              kind == 'none' ? s.t('not_localized') : state.localization,
+              color: color,
+              icon: icon,
+            ),
+          ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -911,9 +909,10 @@ class _DriveScreenState extends State<DriveScreen> {
         const SizedBox(width: 8),
         if ((client.welcome?.cameras.length ?? 0) > 1) ...[
           HudButton(
-            icon: client.state.camera == 'thermal'
-                ? Icons.local_fire_department_rounded
-                : Icons.photo_camera_rounded,
+            icon:
+                client.state.camera == 'thermal'
+                    ? Icons.local_fire_department_rounded
+                    : Icons.photo_camera_rounded,
             size: 36,
             label: s.t('camera_next'),
             tint: client.state.camera == 'thermal' ? Palette.remote : Palette.text,
@@ -996,9 +995,10 @@ class _DriveScreenState extends State<DriveScreen> {
               label: s.t('act_tags'),
               width: width,
               busy: busy('record_tags'),
-              onPressed: has('record_tags')
-                  ? () => _run('record_tags', label: s.t('tags_recorded'))
-                  : null,
+              onPressed:
+                  has('record_tags')
+                      ? () => _run('record_tags', label: s.t('tags_recorded'))
+                      : null,
             ),
             const _ToolbarDivider(),
             ActionButton(
@@ -1028,9 +1028,10 @@ class _DriveScreenState extends State<DriveScreen> {
               label: s.t('act_end'),
               width: width,
               busy: busy('nav_stop'),
-              onPressed: has('nav_stop') && state.nav != 'NAV_INACTIVE'
-                  ? () => _run('nav_stop', label: s.t('nav_ended'))
-                  : null,
+              onPressed:
+                  has('nav_stop') && state.nav != 'NAV_INACTIVE'
+                      ? () => _run('nav_stop', label: s.t('nav_ended'))
+                      : null,
             ),
             if (has('recorder_start') || has('inspect')) const _ToolbarDivider(),
             if (has('recorder_start'))
@@ -1061,9 +1062,10 @@ class _DriveScreenState extends State<DriveScreen> {
               tint: inspection.color,
               active: state.inspection?.state == 'running',
               width: width,
-              onPressed: has('inspection_set') || has('people_set') || has('nav_speed')
-                  ? _openPatrol
-                  : null,
+              onPressed:
+                  has('inspection_set') || has('people_set') || has('nav_speed')
+                      ? _openPatrol
+                      : null,
             ),
           ],
         ),
@@ -1191,9 +1193,10 @@ class _DriveScreenState extends State<DriveScreen> {
       case LinkStatus.lost:
       case LinkStatus.connecting:
       case LinkStatus.idle:
-        final text = client.status == LinkStatus.lost
-            ? s.t('link_lost')
-            : s.t('connecting_to', {'robot': name});
+        final text =
+            client.status == LinkStatus.lost
+                ? s.t('link_lost')
+                : s.t('connecting_to', {'robot': name});
         return IgnorePointer(
           child: Center(
             child: Glass(
@@ -1317,15 +1320,16 @@ class HoldButton extends StatefulWidget {
 }
 
 class _HoldButtonState extends State<HoldButton> with SingleTickerProviderStateMixin {
-  late final AnimationController _hold =
-      AnimationController(vsync: this, duration: const Duration(milliseconds: 900))
-        ..addStatusListener((status) {
-          if (status == AnimationStatus.completed) {
-            HapticFeedback.mediumImpact();
-            widget.onHeld();
-            _hold.value = 0;
-          }
-        });
+  late final AnimationController _hold = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 900),
+  )..addStatusListener((status) {
+    if (status == AnimationStatus.completed) {
+      HapticFeedback.mediumImpact();
+      widget.onHeld();
+      _hold.value = 0;
+    }
+  });
 
   @override
   void dispose() {
@@ -1341,30 +1345,32 @@ class _HoldButtonState extends State<HoldButton> with SingleTickerProviderStateM
       onTapCancel: () => _hold.reverse(),
       child: AnimatedBuilder(
         animation: _hold,
-        builder: (context, child) => Container(
-          height: 34,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(17),
-            gradient: LinearGradient(
-              colors: const [Colors.white, Colors.white, Color(0x33FFFFFF), Color(0x33FFFFFF)],
-              stops: [0, _hold.value, _hold.value, 1],
-            ),
-            border: Border.all(color: Colors.white),
-          ),
-          child: widget.busy
-              ? const SizedBox.square(
-                  dimension: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2, color: Palette.stop),
-                )
-              : Text(
-                  widget.label,
-                  style: Txt.label.copyWith(
-                    color: _hold.value > 0.5 ? Palette.stop : Colors.white,
-                  ),
+        builder:
+            (context, child) => Container(
+              height: 34,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(17),
+                gradient: LinearGradient(
+                  colors: const [Colors.white, Colors.white, Color(0x33FFFFFF), Color(0x33FFFFFF)],
+                  stops: [0, _hold.value, _hold.value, 1],
                 ),
-        ),
+                border: Border.all(color: Colors.white),
+              ),
+              child:
+                  widget.busy
+                      ? const SizedBox.square(
+                        dimension: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: Palette.stop),
+                      )
+                      : Text(
+                        widget.label,
+                        style: Txt.label.copyWith(
+                          color: _hold.value > 0.5 ? Palette.stop : Colors.white,
+                        ),
+                      ),
+            ),
       ),
     );
   }

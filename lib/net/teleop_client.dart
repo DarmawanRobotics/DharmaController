@@ -70,6 +70,7 @@ class TeleopClient extends ChangeNotifier {
   static const _helloLost = Duration(seconds: 1);
   static const _connectTimeout = Duration(seconds: 6);
   static const _stateTimeout = Duration(milliseconds: 1500);
+
   /// No answer at all; once the robot answered `pending`, slow actions get [_runTimeout].
   static const _commandTimeout = Duration(seconds: 8);
   static const _runTimeout = Duration(seconds: 90);
@@ -141,11 +142,7 @@ class TeleopClient extends ChangeNotifier {
   }
 
   /// Starts a session with the robot at host:port (IP address or name).
-  Future<void> connect({
-    required String host,
-    required int port,
-    required String token,
-  }) async {
+  Future<void> connect({required String host, required int port, required String token}) async {
     disconnect();
     final attempt = ++_attempt;
     _host = host;
@@ -286,10 +283,7 @@ class TeleopClient extends ChangeNotifier {
     if (ip != null) return ip;
     final found = await InternetAddress.lookup(host);
     if (found.isEmpty) throw SocketException('cannot resolve $host');
-    return found.firstWhere(
-      (a) => a.type == InternetAddressType.IPv4,
-      orElse: () => found.first,
-    );
+    return found.firstWhere((a) => a.type == InternetAddressType.IPv4, orElse: () => found.first);
   }
 
   void _setStatus(LinkStatus value, {String detail = ''}) {
@@ -368,9 +362,8 @@ class TeleopClient extends ChangeNotifier {
         pending.completer.complete(const CommandResult(false, 'timeout'));
         continue;
       }
-      final every = pending.accepted
-          ? const Duration(seconds: 1)
-          : const Duration(milliseconds: 250);
+      final every =
+          pending.accepted ? const Duration(seconds: 1) : const Duration(milliseconds: 250);
       if (now.difference(pending.lastSent) >= every) _sendCommand(pending);
     }
   }

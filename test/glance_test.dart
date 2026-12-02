@@ -69,7 +69,9 @@ void main() {
     expect(find.text('CPU 95%  GPU –'), findsOneWidget);
     expect(find.text('RAM 40%'), findsOneWidget);
 
-    await show(tester, {'health': {'ok': true, 'cpu': 10.0}}, showLoad: false);
+    await show(tester, {
+      'health': {'ok': true, 'cpu': 10.0},
+    }, showLoad: false);
     expect(find.byType(GlancePanel), findsOneWidget);
     expect(find.textContaining('CPU'), findsNothing);
   });

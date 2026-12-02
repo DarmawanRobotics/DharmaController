@@ -8,17 +8,15 @@ import 'l10n.dart';
 import 'net/discovery.dart';
 import 'net/teleop_client.dart';
 import 'net/webrtc_video.dart';
+import 'robots.dart';
 
-/// Which sticks drive the robot: the first live of the H12's, a gamepad and the touch sticks, or
-/// only one of them (a phone or tablet: [touch]).
-enum InputMode { auto, h12, gamepad, touch }
+export 'robots.dart' show Controller, ControllerInfo, RobotProfile;
 
 /// Handheld settings, kept on the device. The connection part is hidden behind three taps on
 /// the version; the rest is under the gear while driving.
 class AppSettings extends ChangeNotifier {
   AppSettings._(this._prefs);
 
-  static const defaultHost = '192.168.1.106'; // the X30's navigation host on its Wi-Fi
   static const defaultPort = 9870;
 
   /// Share of the robot's speed limits per speed level.
@@ -33,18 +31,52 @@ class AppSettings extends ChangeNotifier {
     return AppSettings._(prefs);
   }
 
-  String get host => _prefs.getString('host') ?? defaultHost;
+  /// The robot picked last on the start screen.
+  RobotProfile get robot => robotById(_prefs.getString('robot') ?? 'lite3');
+
+  /// The address of [robot].
+  String get host => hostOf(robot);
+
+  /// The address of a robot model: its own from the admin settings, else its default.
+  String hostOf(RobotProfile robot) {
+    final own = _prefs.getString('host_${robot.id}') ?? '';
+    return own.isEmpty ? robot.host : own;
+  }
+
   int get port => _prefs.getInt('port') ?? defaultPort;
-  String get token => _prefs.getString('token') ?? '';
-  String get handheldName => _prefs.getString('name') ?? 'H12';
+
+  /// One token for every robot: the admin settings', else the one built in.
+  String get token {
+    final own = _prefs.getString('token') ?? '';
+    return own.isEmpty ? builtInToken : own;
+  }
+
+  /// The handheld in use: phone, Retroid Pocket or Skydroid G12.
+  Controller get controller => Controller.values.firstWhere(
+    (c) => c.name == _prefs.getString('controller'),
+    orElse: () => Controller.phone,
+  );
+
+  /// The name the robot shows for this handheld (busy messages, logs).
+  String get handheldName {
+    final own = _prefs.getString('name') ?? '';
+    return own.isEmpty ? controller.shortName : own;
+  }
+
   String get language => _prefs.getString('language') ?? 'id';
 
-  /// Camera video from the robot, and its rate.
+  /// Camera video from the robot, and the rate of the JPEG fallback.
   bool get video => _prefs.getBool('camera') ?? true;
-  double get cameraFps => _prefs.getDouble('camera_fps') ?? 8;
+  double get cameraFps => _prefs.getDouble('camera_fps') ?? 12;
 
   /// Lidar returns drawn on the map.
   bool get lidar => _prefs.getBool('map') ?? true;
+
+  /// How the lidar points are coloured: height, range or mono.
+  String get lidarColor => _prefs.getString('lidar_color') ?? 'height';
+
+  /// Older scans fade out behind the newest (a trail of the last few).
+  bool get lidarTrail => _prefs.getBool('lidar_trail') ?? true;
 
   /// The big view: 'camera' or 'map'; the other one is the small box.
   String get mainView => _prefs.getString('main_view') ?? 'camera';
@@ -64,30 +96,30 @@ class AppSettings extends ChangeNotifier {
   /// Speed level 1..3, see [speedScale].
   int get gear => _gear(_prefs.getInt('gear') ?? 1);
 
-  /// Which sticks drive: [InputMode.auto] takes the H12's, else a gamepad, else the touch sticks.
-  InputMode get input => InputMode.values.firstWhere(
-    (mode) => mode.name == _prefs.getString('input'),
-    orElse: () => InputMode.auto,
-  );
-
-  /// The H12 channels (1-based) of forward, right and turn right; the H12's left stick drives
-  /// and strafes, its right stick turns.
-  List<int> get h12Channels {
+  /// The Skydroid channels (1-based) of forward, right and turn right; the left stick drives
+  /// and strafes, the right stick turns.
+  List<int> get skydroidChannels {
     final parts = (_prefs.getString('h12_channels') ?? '2,1,3').split(',');
     final values = parts.map(int.tryParse).whereType<int>().toList();
     return values.length == 3 && values.every((c) => c >= 1 && c <= 16) ? values : const [2, 1, 3];
   }
 
-  /// Whether each of [h12Channels] is reversed.
-  List<bool> get h12Invert {
+  /// Whether each of [skydroidChannels] is reversed.
+  List<bool> get skydroidInvert {
     final text = _prefs.getString('h12_invert') ?? '000';
-    return text.length == 3 ? [for (final c in text.split('')) c == '1'] : const [false, false, false];
+    return text.length == 3
+        ? [for (final c in text.split('')) c == '1']
+        : const [false, false, false];
   }
 
   static int _gear(int value) => value < 1 ? 1 : (value > 3 ? 3 : value);
 
   Future<void> update({
-    String? host,
+    String? robot,
+    Map<String, String>? hosts,
+    Controller? controller,
+    String? lidarColor,
+    bool? lidarTrail,
     int? port,
     String? token,
     String? handheldName,
@@ -101,12 +133,17 @@ class AppSettings extends ChangeNotifier {
     bool? showTrip,
     double? stopDwell,
     int? gear,
-    InputMode? input,
-    List<int>? h12Channels,
-    List<bool>? h12Invert,
+    List<int>? skydroidChannels,
+    List<bool>? skydroidInvert,
   }) async {
     final writes = <Future<void>>[
-      if (host != null) _prefs.setString('host', host.trim()),
+      if (robot != null) _prefs.setString('robot', robot),
+      if (hosts != null)
+        for (final MapEntry(key: id, value: host) in hosts.entries)
+          _prefs.setString('host_$id', host.trim()),
+      if (controller != null) _prefs.setString('controller', controller.name),
+      if (lidarColor != null) _prefs.setString('lidar_color', lidarColor),
+      if (lidarTrail != null) _prefs.setBool('lidar_trail', lidarTrail),
       if (port != null) _prefs.setInt('port', port),
       if (token != null) _prefs.setString('token', token),
       if (handheldName != null) _prefs.setString('name', handheldName.trim()),
@@ -120,11 +157,10 @@ class AppSettings extends ChangeNotifier {
       if (showTrip != null) _prefs.setBool('show_trip', showTrip),
       if (stopDwell != null) _prefs.setDouble('dwell', stopDwell),
       if (gear != null) _prefs.setInt('gear', _gear(gear)),
-      if (input != null) _prefs.setString('input', input.name),
-      if (h12Channels != null && h12Channels.length == 3)
-        _prefs.setString('h12_channels', h12Channels.join(',')),
-      if (h12Invert != null && h12Invert.length == 3)
-        _prefs.setString('h12_invert', h12Invert.map((b) => b ? '1' : '0').join()),
+      if (skydroidChannels != null && skydroidChannels.length == 3)
+        _prefs.setString('h12_channels', skydroidChannels.join(',')),
+      if (skydroidInvert != null && skydroidInvert.length == 3)
+        _prefs.setString('h12_invert', skydroidInvert.map((b) => b ? '1' : '0').join()),
     ];
     // the cache holds the new values already: apply them now, the disk catches up
     notifyListeners();
@@ -150,17 +186,16 @@ class Services {
   final Discovery discovery;
   final GamepadInput gamepad;
 
-  /// The Skydroid H12's own sticks and keys (its SDK in the build).
+  /// The Skydroid G12's own sticks and keys (its SDK in the build).
   final SkydroidInput skydroid;
 
-  /// The drive sticks: the H12's, a gamepad's or the touch screen's.
+  /// The drive sticks: the G12's, a gamepad's, the touch screen's or the keyboard's.
   late final Sticks sticks;
 
   /// The robot camera over WebRTC, when the robot offers it.
   final WebRtcVideo video;
 
-  String t(String key, [Map<String, Object> args = const {}]) =>
-      tr(settings.language, key, args);
+  String t(String key, [Map<String, Object> args = const {}]) => tr(settings.language, key, args);
 
   /// Label of a navigation state (falls back to the state name).
   String navLabel(String nav) {

@@ -1,6 +1,6 @@
-import 'dart:ui' show Offset;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:gamepads/gamepads.dart';
 
 import '../settings.dart';
@@ -8,7 +8,7 @@ import 'gamepad_input.dart';
 import 'skydroid_input.dart';
 
 /// Where a drive command came from.
-enum StickSource { none, skydroid, gamepad, touch }
+enum StickSource { none, skydroid, gamepad, touch, keyboard }
 
 /// One reading of the sticks: forward (+ ahead), right (+ to the right), turn (+ clockwise), each
 /// -1..1 after the dead zone; [hold] false when the gamepad's deadman is not held.
@@ -26,9 +26,9 @@ class StickReading {
   double get strongest => [forward.abs(), right.abs(), turn.abs()].reduce((a, b) => a > b ? a : b);
 }
 
-/// The drive sticks of the handheld: the Skydroid H12's own (through its SDK), a gamepad (a
-/// Retroid, any Bluetooth pad), or the touch sticks on the screen. In [InputMode.auto] the first
-/// that is live drives, in that order; otherwise only the one chosen in the settings.
+/// The drive sticks of the handheld chosen in the settings: the Skydroid G12's own (through its
+/// SDK), a gamepad (the Retroid Pocket's controls, any Bluetooth pad), or the touch sticks on a
+/// phone. A keyboard drives too (W A S D, Q E or the arrows), for a desktop or a dummy robot.
 class Sticks extends ChangeNotifier {
   Sticks({required this.skydroid, required this.gamepad});
 
@@ -48,22 +48,39 @@ class Sticks extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// The source that drives now, under the input chosen in [settings]; none when the chosen
-  /// sticks are not there.
+  /// Keys held now as forward, right, turn right (each -1, 0 or 1); null when none is held.
+  static (double, double, double)? keys() {
+    final held = HardwareKeyboard.instance.logicalKeysPressed;
+    if (held.isEmpty) return null;
+    double axis(Set<LogicalKeyboardKey> plus, Set<LogicalKeyboardKey> minus) =>
+        (held.any(plus.contains) ? 1.0 : 0.0) - (held.any(minus.contains) ? 1.0 : 0.0);
+    final forward = axis(
+      {LogicalKeyboardKey.keyW, LogicalKeyboardKey.arrowUp},
+      {LogicalKeyboardKey.keyS, LogicalKeyboardKey.arrowDown},
+    );
+    final right = axis({LogicalKeyboardKey.keyD}, {LogicalKeyboardKey.keyA});
+    final turn = axis(
+      {LogicalKeyboardKey.keyE, LogicalKeyboardKey.arrowRight},
+      {LogicalKeyboardKey.keyQ, LogicalKeyboardKey.arrowLeft},
+    );
+    return forward == 0 && right == 0 && turn == 0 ? null : (forward, right, turn);
+  }
+
+  /// The source that drives now for the chosen controller; none when its sticks are not there.
   StickSource source(AppSettings settings) {
-    switch (settings.input) {
-      case InputMode.h12:
+    switch (settings.controller) {
+      case Controller.g12:
         return skydroid.live ? StickSource.skydroid : StickSource.none;
-      case InputMode.gamepad:
+      case Controller.retroid:
         return gamepad.connected ? StickSource.gamepad : StickSource.none;
-      case InputMode.touch:
-        return StickSource.touch;
-      case InputMode.auto:
-        if (skydroid.live) return StickSource.skydroid;
-        if (gamepad.connected) return StickSource.gamepad;
-        return StickSource.touch;
+      case Controller.phone:
+        // a phone with a Bluetooth pad drives with the pad, else with the touch sticks
+        return gamepad.connected && !kIsWeb && _padMoved ? StickSource.gamepad : StickSource.touch;
     }
   }
+
+  /// The gamepad's sticks moved recently (a phone keeps its touch sticks until then).
+  bool get _padMoved => gamepad.lastEvent.isNotEmpty;
 
   /// Something can drive.
   bool any(AppSettings settings) => source(settings) != StickSource.none;
@@ -75,8 +92,8 @@ class Sticks extends ChangeNotifier {
   StickReading read(AppSettings settings) {
     final from = source(settings);
     if (from == StickSource.skydroid) {
-      final map = settings.h12Channels;
-      final invert = settings.h12Invert;
+      final map = settings.skydroidChannels;
+      final invert = settings.skydroidInvert;
       return StickReading(
         StickSource.skydroid,
         GamepadInput.shaped(skydroid.axis(map[0], invert: invert[0])),
@@ -94,6 +111,11 @@ class Sticks extends ChangeNotifier {
       );
     }
     if (from == StickSource.touch) {
+      final keyed = keys();
+      if (keyed != null) {
+        final (forward, right, turn) = keyed;
+        return StickReading(StickSource.keyboard, forward, right, turn);
+      }
       return StickReading(
         StickSource.touch,
         GamepadInput.shaped(_left.dy, 0.08),

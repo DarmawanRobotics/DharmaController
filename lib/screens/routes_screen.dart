@@ -44,11 +44,7 @@ class _RoutesScreenState extends State<RoutesScreen> {
 
   Future<void> _load(String path) async {
     setState(() => _loading = path);
-    final result = await widget.onRun(
-      'load_route',
-      args: {'file': path},
-      label: t('route_loaded'),
-    );
+    final result = await widget.onRun('load_route', args: {'file': path}, label: t('route_loaded'));
     if (!mounted) return;
     setState(() => _loading = null);
     if (result.ok) {
@@ -80,11 +76,12 @@ class _RoutesScreenState extends State<RoutesScreen> {
           mainAxisSpacing: 10,
         ),
         itemCount: routes.length,
-        itemBuilder: (context, index) => _RouteTile(
-          path: routes[index],
-          loading: _loading == routes[index],
-          onTap: _loading == null ? () => _load(routes[index]) : null,
-        ),
+        itemBuilder:
+            (context, index) => _RouteTile(
+              path: routes[index],
+              loading: _loading == routes[index],
+              onTap: _loading == null ? () => _load(routes[index]) : null,
+            ),
       );
     }
     return Scaffold(

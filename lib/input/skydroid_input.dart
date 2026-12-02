@@ -75,13 +75,15 @@ class SkydroidInput extends ChangeNotifier {
     if (_subscription != null && (_forced || !force)) return;
     await _subscription?.cancel();
     _forced = force;
-    _subscription = _events.receiveBroadcastStream({'force': force}).listen(
-      onEvent,
-      onError: (Object error) {
-        state = 'error: $error';
-        notifyListeners();
-      },
-    );
+    _subscription = _events
+        .receiveBroadcastStream({'force': force})
+        .listen(
+          onEvent,
+          onError: (Object error) {
+            state = 'error: $error';
+            notifyListeners();
+          },
+        );
   }
 
   /// One event of the Android side: the channel values, or the link state as text.

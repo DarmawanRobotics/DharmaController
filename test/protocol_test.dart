@@ -10,16 +10,13 @@ import 'package:flutter_test/flutter_test.dart';
 
 /// One datagram as robot_bridge/protocol.py chunk() packs it.
 Uint8List datagram(int stream, int frame, int index, int count, List<int> payload) {
-  final header = ByteData(9)
-    ..setUint8(0, stream)
-    ..setUint32(1, frame, Endian.little)
-    ..setUint16(5, index, Endian.little)
-    ..setUint16(7, count, Endian.little);
-  return Uint8List.fromList([
-    ...ascii.encode('PSH1'),
-    ...header.buffer.asUint8List(),
-    ...payload,
-  ]);
+  final header =
+      ByteData(9)
+        ..setUint8(0, stream)
+        ..setUint32(1, frame, Endian.little)
+        ..setUint16(5, index, Endian.little)
+        ..setUint16(7, count, Endian.little);
+  return Uint8List.fromList([...ascii.encode('PSH1'), ...header.buffer.asUint8List(), ...payload]);
 }
 
 void main() {
@@ -56,13 +53,14 @@ void main() {
   });
 
   test('lidar points are int16 centimetres', () {
-    final bytes = ByteData(12)
-      ..setInt16(0, 150, Endian.little)
-      ..setInt16(2, -20, Endian.little)
-      ..setInt16(4, 5, Endian.little)
-      ..setInt16(6, -300, Endian.little)
-      ..setInt16(8, 0, Endian.little)
-      ..setInt16(10, 100, Endian.little);
+    final bytes =
+        ByteData(12)
+          ..setInt16(0, 150, Endian.little)
+          ..setInt16(2, -20, Endian.little)
+          ..setInt16(4, 5, Endian.little)
+          ..setInt16(6, -300, Endian.little)
+          ..setInt16(8, 0, Endian.little)
+          ..setInt16(10, 100, Endian.little);
     final points = decodePoints(bytes.buffer.asUint8List());
     expect(points.length, 6);
     expect(points[0], closeTo(1.5, 1e-6));
@@ -97,7 +95,10 @@ void main() {
       'mode': 'remote',
       'pose': [1.0, 2.0, 0.5],
       'battery': {'pct': 77.0, 'v': 25.1},
-      'health': {'ok': false, 'issues': ['odometry lost']},
+      'health': {
+        'ok': false,
+        'issues': ['odometry lost'],
+      },
       'cmd': [0.2, 'x', 0.1],
       'estop': true,
       'field': 'limited',
@@ -108,12 +109,13 @@ void main() {
     expect(state.cmd, [0.2, 0.0, 0.1]);
     expect(state.healthIssues, ['odometry lost']);
     expect(RobotState.fromJson({'pose': null}).pose, isNull);
-    final tags = RobotState.fromJson({
-      'tags': [
-        [3, 0.1, 0.2, 0.3, 0.2, 0.3, 0.4, 0.1, 0.4],
-        [4, 'x'],
-      ],
-    }).tags;
+    final tags =
+        RobotState.fromJson({
+          'tags': [
+            [3, 0.1, 0.2, 0.3, 0.2, 0.3, 0.4, 0.1, 0.4],
+            [4, 'x'],
+          ],
+        }).tags;
     expect(tags.length, 1);
     expect(tags.first.id, 3);
     expect(tags.first.corners[2], closeTo(0.3, 1e-9));
@@ -147,8 +149,18 @@ void main() {
     expect(inspection.last!.age, 3);
     expect(state.speed!.max, 0.6);
     expect(RobotState.fromJson({'inspection': null}).inspection, isNull);
-    expect(RobotState.fromJson({'speed': {'target': 'x', 'min': 0.1, 'max': 0.6}}).speed, isNull);
-    expect(RobotState.fromJson({'speed': {'target': 0.4, 'min': 0.7, 'max': 0.6}}).speed, isNull);
+    expect(
+      RobotState.fromJson({
+        'speed': {'target': 'x', 'min': 0.1, 'max': 0.6},
+      }).speed,
+      isNull,
+    );
+    expect(
+      RobotState.fromJson({
+        'speed': {'target': 0.4, 'min': 0.7, 'max': 0.6},
+      }).speed,
+      isNull,
+    );
     expect(InspectionStatus.fromJson({'interval': -1})!.pace, 'stops');
     expect(InspectionStatus.fromJson({'interval': 5})!.pace, 'interval');
     expect(InspectionStatus.fromJson({})!.state, 'offline');
@@ -172,22 +184,34 @@ void main() {
   });
 
   test('the inspection queue and how long a frame waited', () {
-    final status = InspectionStatus.fromJson({
-      'on': true,
-      'state': 'running',
-      'interval': 5,
-      'queue': 4,
-      'queue_max': 50,
-      'last': {'cat': 'none', 'waited': 12},
-    })!;
+    final status =
+        InspectionStatus.fromJson({
+          'on': true,
+          'state': 'running',
+          'interval': 5,
+          'queue': 4,
+          'queue_max': 50,
+          'last': {'cat': 'none', 'waited': 12},
+        })!;
     expect((status.queue, status.queueMax, status.last!.waited), (4, 50, 12));
     expect(InspectionStatus.fromJson({'on': true})!.queue, 0);
   });
 
   test('people and the robot load in the state', () {
     final state = RobotState.fromJson({
-      'people': {'on': true, 'state': 'running', 'count': 2, 'ms': 90, 'age': 1, 'backend': 'cpu',
-        'boxes': [[0.1, 0.2, 0.3, 0.9, 0.87], [1, 2], 'x']},
+      'people': {
+        'on': true,
+        'state': 'running',
+        'count': 2,
+        'ms': 90,
+        'age': 1,
+        'backend': 'cpu',
+        'boxes': [
+          [0.1, 0.2, 0.3, 0.9, 0.87],
+          [1, 2],
+          'x',
+        ],
+      },
       'health': {'ok': true, 'issues': [], 'cpu': 12.0, 'gpu': null, 'ram_used': 4.2},
     });
     expect(state.people!.count, 2);
@@ -198,29 +222,48 @@ void main() {
     expect(state.load!.gpu, isNull);
     expect(state.load!.ramUsed, 4.2);
     expect(state.healthOk, isTrue);
-    expect(RobotState.fromJson({'health': {'ok': true, 'issues': []}}).load, isNull);
+    expect(
+      RobotState.fromJson({
+        'health': {'ok': true, 'issues': []},
+      }).load,
+      isNull,
+    );
     expect(PeopleStatus.fromJson({})!.state, 'offline');
     expect(PeopleStatus.fromJson({'state': 'loading'})!.count, isNull);
   });
 
   test('the internet check in the state', () {
-    final net = RobotState.fromJson({
-      'net': {'online': true, 'ms': 38.4, 'loss': 8, 'target': '8.8.8.8', 'age': 2.0},
-    }).net!;
+    final net =
+        RobotState.fromJson({
+          'net': {'online': true, 'ms': 38.4, 'loss': 8, 'target': '8.8.8.8', 'age': 2.0},
+        }).net!;
     expect(net.online, isTrue);
     expect(net.ms, 38.4);
     expect(net.loss, 8);
     expect(net.poor, isFalse);
     expect(RobotState.fromJson({'net': null}).net, isNull);
     expect(RobotState.fromJson({}).net, isNull);
-    expect(RobotState.fromJson({'net': {'ms': 3}}).net, isNull);
+    expect(
+      RobotState.fromJson({
+        'net': {'ms': 3},
+      }).net,
+      isNull,
+    );
     expect(NetStatus.fromJson({'online': true, 'ms': 450})!.poor, isTrue);
   });
 
   test('the trip meter in the state', () {
-    final trip = RobotState.fromJson({
-      'trip': {'m': 1234.5, 's': 3725, 'v': 0.41, 'avg': 0.38, 'max': 0.92, 'since': 1794550000},
-    }).trip!;
+    final trip =
+        RobotState.fromJson({
+          'trip': {
+            'm': 1234.5,
+            's': 3725,
+            'v': 0.41,
+            'avg': 0.38,
+            'max': 0.92,
+            'since': 1794550000,
+          },
+        }).trip!;
     expect(trip.distance, 1234.5);
     expect(trip.movingSeconds, 3725);
     expect(trip.speed, 0.41);

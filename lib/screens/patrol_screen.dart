@@ -44,8 +44,23 @@ class PatrolScreen extends StatefulWidget {
 class _PatrolScreenState extends State<PatrolScreen> {
   /// Seconds between interval frames the slider steps through.
   static const _intervals = [
-    0.1, 0.2, 0.5, 1.0, 2.0, 3.0, 5.0, 10.0, 15.0, 20.0, 30.0, 45.0, 60.0, 90.0, 120.0,
-    180.0, 300.0,
+    0.1,
+    0.2,
+    0.5,
+    1.0,
+    2.0,
+    3.0,
+    5.0,
+    10.0,
+    15.0,
+    20.0,
+    30.0,
+    45.0,
+    60.0,
+    90.0,
+    120.0,
+    180.0,
+    300.0,
   ];
   static const _maxTypes = 12;
 
@@ -114,17 +129,21 @@ class _PatrolScreenState extends State<PatrolScreen> {
     final types = _types ?? const <InspectionCategory>[];
     final edited = await showDialog<_TypeEdit>(
       context: context,
-      builder: (context) => _TypeDialog(
-        type: type,
-        taken: {for (final other in types) other.name},
-        canDelete: type != null && types.length > 1,
-        t: t,
-        language: widget.language,
-      ),
+      builder:
+          (context) => _TypeDialog(
+            type: type,
+            taken: {for (final other in types) other.name},
+            canDelete: type != null && types.length > 1,
+            t: t,
+            language: widget.language,
+          ),
     );
     if (edited == null) return;
     if (edited.delete) {
-      await _saveTypes([for (final other in types) if (other.name != type!.name) other]);
+      await _saveTypes([
+        for (final other in types)
+          if (other.name != type!.name) other,
+      ]);
       return;
     }
     final changed = InspectionCategory(
@@ -226,49 +245,50 @@ class _PatrolScreenState extends State<PatrolScreen> {
       body: SafeArea(
         child: ListenableBuilder(
           listenable: client,
-          builder: (context, _) => Padding(
-            padding: const EdgeInsets.fromLTRB(8, 4, 16, 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
+          builder:
+              (context, _) => Padding(
+                padding: const EdgeInsets.fromLTRB(8, 4, 16, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    IconButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      icon: const Icon(Icons.arrow_back_rounded),
+                    Row(
+                      children: [
+                        IconButton(
+                          onPressed: () => Navigator.of(context).pop(),
+                          icon: const Icon(Icons.arrow_back_rounded),
+                        ),
+                        Expanded(child: Text(t('patrol_page'), style: Txt.title)),
+                        IconButton(
+                          onPressed: _models == null ? null : _fetchModels,
+                          tooltip: t('refresh'),
+                          icon: const Icon(Icons.refresh_rounded),
+                        ),
+                      ],
                     ),
-                    Expanded(child: Text(t('patrol_page'), style: Txt.title)),
-                    IconButton(
-                      onPressed: _models == null ? null : _fetchModels,
-                      tooltip: t('refresh'),
-                      icon: const Icon(Icons.refresh_rounded),
+                    const SizedBox(height: 4),
+                    Expanded(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(flex: 6, child: _inspection(client.state.inspection)),
+                          const SizedBox(width: 16),
+                          Expanded(
+                            flex: 5,
+                            child: ListView(
+                              padding: const EdgeInsets.only(bottom: 16),
+                              children: [
+                                _people(client.state.people),
+                                const SizedBox(height: 12),
+                                _speed(client.state.speed),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 4),
-                Expanded(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(flex: 6, child: _inspection(client.state.inspection)),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        flex: 5,
-                        child: ListView(
-                          padding: const EdgeInsets.only(bottom: 16),
-                          children: [
-                            _people(client.state.people),
-                            const SizedBox(height: 12),
-                            _speed(client.state.speed),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
+              ),
         ),
       ),
     );
@@ -304,9 +324,10 @@ class _PatrolScreenState extends State<PatrolScreen> {
             selected: {pace},
             showSelectedIcon: false,
             expandedInsets: EdgeInsets.zero,
-            onSelectionChanged: live && !_busy.contains('pace')
-                ? (selection) => _setPace(selection.first, current)
-                : null,
+            onSelectionChanged:
+                live && !_busy.contains('pace')
+                    ? (selection) => _setPace(selection.first, current)
+                    : null,
           ),
           hint: t('pace_hint_$pace'),
         ),
@@ -357,12 +378,13 @@ class _PatrolScreenState extends State<PatrolScreen> {
                 ),
                 trailing: Switch(
                   value: type.report,
-                  onChanged: editable
-                      ? (report) => _saveTypes([
-                          for (final other in types)
-                            other.name == type.name ? other.copyWith(report: report) : other,
-                        ])
-                      : null,
+                  onChanged:
+                      editable
+                          ? (report) => _saveTypes([
+                            for (final other in types)
+                              other.name == type.name ? other.copyWith(report: report) : other,
+                          ])
+                          : null,
                 ),
                 onTap: editable ? () => _editType(type) : null,
               ),
@@ -429,9 +451,7 @@ class _PatrolScreenState extends State<PatrolScreen> {
             children: [
               Icon(look.icon, size: 18, color: look.color),
               const SizedBox(width: 8),
-              Expanded(
-                child: Text(t(look.key), style: Txt.title.copyWith(color: look.color)),
-              ),
+              Expanded(child: Text(t(look.key), style: Txt.title.copyWith(color: look.color))),
             ],
           ),
           for (final line in lines)
@@ -479,23 +499,24 @@ class _PatrolScreenState extends State<PatrolScreen> {
           padding: const EdgeInsets.only(bottom: 8),
           child: _ModelTile(
             name: model.name,
-            note: fullModelName(model.name) == current
-                ? t('model_active')
-                : switch (model.installed) {
-                    true => t('model_ready'),
-                    false => t('model_missing', {'name': model.name}),
-                    null => t('model_unknown'),
-                  },
+            note:
+                fullModelName(model.name) == current
+                    ? t('model_active')
+                    : switch (model.installed) {
+                      true => t('model_ready'),
+                      false => t('model_missing', {'name': model.name}),
+                      null => t('model_unknown'),
+                    },
             active: fullModelName(model.name) == current,
             working:
                 _switchingTo == model.name || (loading && fullModelName(model.name) == current),
             onTap:
                 live &&
-                    _switchingTo == null &&
-                    model.installed != false &&
-                    fullModelName(model.name) != current
-                ? () => _setModel(model.name)
-                : null,
+                        _switchingTo == null &&
+                        model.installed != false &&
+                        fullModelName(model.name) != current
+                    ? () => _setModel(model.name)
+                    : null,
           ),
         ),
     ];
@@ -503,10 +524,7 @@ class _PatrolScreenState extends State<PatrolScreen> {
 
   Widget _speed(PatrolSpeed? speed) {
     final supported = _has('nav_speed');
-    final children = <Widget>[
-      Text(t('patrol_speed'), style: Txt.title),
-      const SizedBox(height: 8),
-    ];
+    final children = <Widget>[Text(t('patrol_speed'), style: Txt.title), const SizedBox(height: 8)];
     if (!supported || speed == null || speed.max <= speed.min) {
       final why = t(supported ? 'speed_unavailable' : 'speed_unsupported');
       children.add(Text(why, style: Txt.small));
@@ -721,9 +739,10 @@ class _TypeDialog extends StatefulWidget {
 class _TypeDialogState extends State<_TypeDialog> {
   late final _name = TextEditingController(text: widget.type?.name ?? '');
   late final _desc = TextEditingController(
-    text: widget.type != null && (widget.type!.ownDesc || !widget.type!.builtin)
-        ? widget.type!.desc
-        : '',
+    text:
+        widget.type != null && (widget.type!.ownDesc || !widget.type!.builtin)
+            ? widget.type!.desc
+            : '',
   );
   late bool _report = widget.type?.report ?? true;
   String? _nameError;
@@ -743,12 +762,14 @@ class _TypeDialogState extends State<_TypeDialog> {
     final name = type?.name ?? findingTypeName(_name.text);
     final desc = _desc.text.trim().split(RegExp(r'\s+')).join(' ');
     setState(() {
-      _nameError = name == null
-          ? t('type_name_error')
-          : (type == null && widget.taken.contains(name) ? t('type_name_taken') : null);
-      _descError = desc.isEmpty && type == null && !builtinFindingTypes.contains(name)
-          ? t('type_desc_required')
-          : null;
+      _nameError =
+          name == null
+              ? t('type_name_error')
+              : (type == null && widget.taken.contains(name) ? t('type_name_taken') : null);
+      _descError =
+          desc.isEmpty && type == null && !builtinFindingTypes.contains(name)
+              ? t('type_desc_required')
+              : null;
     });
     if (_nameError != null || _descError != null) return;
     Navigator.pop(context, _TypeEdit(name: name!, desc: desc, report: _report));
@@ -817,11 +838,7 @@ class _TypeDialogState extends State<_TypeDialog> {
             child: Text(t('type_delete'), style: const TextStyle(color: Palette.stop)),
           ),
         TextButton(onPressed: () => Navigator.pop(context), child: Text(t('cancel'))),
-        FilledButton(
-          key: const ValueKey('type-save'),
-          onPressed: _save,
-          child: Text(t('save')),
-        ),
+        FilledButton(key: const ValueKey('type-save'), onPressed: _save, child: Text(t('save'))),
       ],
     );
   }

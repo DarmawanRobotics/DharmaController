@@ -33,17 +33,18 @@ class FakeRobot {
   }
 }
 
-TeleopClient robotClient(Map<String, dynamic> state) => TeleopClient()
-  ..welcome = Welcome.fromJson({
-    'commands': [
-      'inspection_set',
-      'inspection_models',
-      'inspection_categories',
-      'people_set',
-      'nav_speed',
-    ],
-  })
-  ..state = RobotState.fromJson(state);
+TeleopClient robotClient(Map<String, dynamic> state) =>
+    TeleopClient()
+      ..welcome = Welcome.fromJson({
+        'commands': [
+          'inspection_set',
+          'inspection_models',
+          'inspection_categories',
+          'people_set',
+          'nav_speed',
+        ],
+      })
+      ..state = RobotState.fromJson(state);
 
 /// The switch of the inspection (left column) or of the person detection (right column).
 Finder switchOf(String key) =>
@@ -193,10 +194,7 @@ void main() {
     expect(find.text('a dry mark'), findsOneWidget);
 
     await tester.tap(
-      find.descendant(
-        of: find.byKey(const ValueKey('type-stain')),
-        matching: find.byType(Switch),
-      ),
+      find.descendant(of: find.byKey(const ValueKey('type-stain')), matching: find.byType(Switch)),
     );
     await tester.pumpAndSettle();
     expect(robot.sent['inspection_set'], {

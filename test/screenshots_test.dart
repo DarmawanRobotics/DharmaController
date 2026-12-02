@@ -177,15 +177,16 @@ Future<Services> _services(WidgetTester tester, {String mainView = 'map'}) async
     'token': 'demo',
   });
   final settings = (await tester.runAsync(AppSettings.load))!;
-  final client = TeleopClient()
-    ..welcome = Welcome.fromJson({
-      'name': 'genisom-l1w-01',
-      'commands': pashupatiCommands.toList(),
-      'robot_commands': _l1wCommands,
-      'limits': [1.0, 0.5, 1.5],
-    })
-    ..status = LinkStatus.connected
-    ..rttMs = 18;
+  final client =
+      TeleopClient()
+        ..welcome = Welcome.fromJson({
+          'name': 'genisom-l1w-01',
+          'commands': pashupatiCommands.toList(),
+          'robot_commands': _l1wCommands,
+          'limits': [1.0, 0.5, 1.5],
+        })
+        ..status = LinkStatus.connected
+        ..rttMs = 18;
   final route = _route();
   client.routePoints.value = route;
   client.trail.addAll([
@@ -197,9 +198,10 @@ Future<Services> _services(WidgetTester tester, {String mainView = 'map'}) async
     settings: settings,
     client: client,
     discovery: Discovery(),
-    gamepad: GamepadInput()
-      ..connected = true
-      ..name = 'Retroid Pocket Controller',
+    gamepad:
+        GamepadInput()
+          ..connected = true
+          ..name = 'Retroid Pocket Controller',
     video: WebRtcVideo(),
   );
 }
@@ -296,10 +298,7 @@ void main() {
   testWidgets('inspection page and a new finding type', skip: !_enabled, (tester) async {
     final services = await _services(tester);
     services.client.state = RobotState.fromJson(_state());
-    await _show(
-      tester,
-      PatrolScreen(client: services.client, language: 'en', onRun: _robot),
-    );
+    await _show(tester, PatrolScreen(client: services.client, language: 'en', onRun: _robot));
     await _save(tester, '07_inspection');
     final add = find.byKey(const ValueKey('type-add'));
     await tester.scrollUntilVisible(add, 80, scrollable: find.byType(Scrollable).first);

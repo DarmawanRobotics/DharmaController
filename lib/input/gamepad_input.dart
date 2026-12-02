@@ -74,7 +74,8 @@ class GamepadInput extends ChangeNotifier {
     final wasDown = button != null && _state.isPressed(button);
     _state.update(event);
     if (button != null && event.value != 0 && !wasDown) _presses.add(button);
-    lastEvent = '${event.button?.name ?? event.axis?.name}  ${event.value.toStringAsFixed(2)}'
+    lastEvent =
+        '${event.button?.name ?? event.axis?.name}  ${event.value.toStringAsFixed(2)}'
         '  (${event.rawEvent.key})';
     notifyListeners();
   }

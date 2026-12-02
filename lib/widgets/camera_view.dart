@@ -173,11 +173,12 @@ class _TagPainter extends CustomPainter {
       shown.left + (fx * imageSize.width - source.left) * shown.width / source.width,
       shown.top + (fy * imageSize.height - source.top) * shown.height / source.height,
     );
-    final outline = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.5
-      ..strokeJoin = StrokeJoin.round
-      ..color = Palette.auto;
+    final outline =
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.5
+          ..strokeJoin = StrokeJoin.round
+          ..color = Palette.auto;
     for (final tag in tags) {
       final c = tag.corners;
       final corners = [for (var i = 0; i < 4; i++) toView(c[2 * i], c[2 * i + 1])];
@@ -186,10 +187,11 @@ class _TagPainter extends CustomPainter {
       final bottom = corners.reduce((a, b) => a.dy >= b.dy ? a : b);
       _label(canvas, 'ID ${tag.id}', top, bottom);
     }
-    final person = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.5
-      ..color = Palette.caution;
+    final person =
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.5
+          ..color = Palette.caution;
     for (final p in people) {
       final a = toView(p.x1, p.y1), b = toView(p.x2, p.y2);
       canvas.drawRRect(
@@ -203,13 +205,7 @@ class _TagPainter extends CustomPainter {
   }
 
   /// The id above the tag, or under it when the tag is at the top edge.
-  void _label(
-    Canvas canvas,
-    String text,
-    Offset top,
-    Offset bottom, [
-    Color color = Palette.auto,
-  ]) {
+  void _label(Canvas canvas, String text, Offset top, Offset bottom, [Color color = Palette.auto]) {
     final painter = TextPainter(
       text: TextSpan(text: text, style: Txt.label.copyWith(color: Palette.night)),
       textDirection: TextDirection.ltr,
@@ -258,9 +254,10 @@ class _GridPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     canvas.drawRect(Offset.zero & size, Paint()..color = Palette.night);
-    final line = Paint()
-      ..color = const Color(0x12FFFFFF)
-      ..strokeWidth = 1;
+    final line =
+        Paint()
+          ..color = const Color(0x12FFFFFF)
+          ..strokeWidth = 1;
     const step = 48.0;
     for (var x = size.width / 2 % step; x < size.width; x += step) {
       canvas.drawLine(Offset(x, 0), Offset(x, size.height), line);

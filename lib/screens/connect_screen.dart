@@ -60,9 +60,10 @@ class _ConnectScreenState extends State<ConnectScreen> with SingleTickerProvider
 
   void _connect(String host) {
     final settings = s.settings;
-    final client = s.client
-      ..handheldName = settings.handheldName
-      ..setStreams(camera: settings.video, lidar: settings.lidar, fps: settings.cameraFps);
+    final client =
+        s.client
+          ..handheldName = settings.handheldName
+          ..setStreams(camera: settings.video, lidar: settings.lidar, fps: settings.cameraFps);
     setState(() => _target = host);
     client.connect(host: host, port: settings.port, token: settings.token);
   }
@@ -78,8 +79,9 @@ class _ConnectScreenState extends State<ConnectScreen> with SingleTickerProvider
               PageRouteBuilder<void>(
                 transitionDuration: const Duration(milliseconds: 260),
                 pageBuilder: (context, animation, secondary) => DriveScreen(services: s),
-                transitionsBuilder: (context, animation, secondary, child) =>
-                    FadeTransition(opacity: animation, child: child),
+                transitionsBuilder:
+                    (context, animation, secondary, child) =>
+                        FadeTransition(opacity: animation, child: child),
               ),
             )
             .then((_) {
@@ -109,9 +111,7 @@ class _ConnectScreenState extends State<ConnectScreen> with SingleTickerProvider
     _stopScan();
     Navigator.of(context)
         .push(
-          MaterialPageRoute<void>(
-            builder: (context) => SettingsScreen(services: s, admin: true),
-          ),
+          MaterialPageRoute<void>(builder: (context) => SettingsScreen(services: s, admin: true)),
         )
         .then((_) {
           if (mounted) setState(_startScan);
@@ -125,17 +125,18 @@ class _ConnectScreenState extends State<ConnectScreen> with SingleTickerProvider
       body: SafeArea(
         child: ListenableBuilder(
           listenable: Listenable.merge([s.discovery, s.client, s.settings]),
-          builder: (context, _) => Padding(
-            padding: const EdgeInsets.fromLTRB(24, 16, 16, 12),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(flex: 5, child: _brand(context)),
-                const SizedBox(width: 20),
-                Expanded(flex: 6, child: _robots()),
-              ],
-            ),
-          ),
+          builder:
+              (context, _) => Padding(
+                padding: const EdgeInsets.fromLTRB(24, 16, 16, 12),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(flex: 5, child: _brand(context)),
+                    const SizedBox(width: 20),
+                    Expanded(flex: 6, child: _robots()),
+                  ],
+                ),
+              ),
         ),
       ),
     );
@@ -161,12 +162,13 @@ class _ConnectScreenState extends State<ConnectScreen> with SingleTickerProvider
               aspectRatio: 1,
               child: AnimatedBuilder(
                 animation: _sweep,
-                builder: (context, _) => CustomPaint(
-                  painter: _RadarPainter(
-                    angle: still ? null : _sweep.value * 2 * math.pi,
-                    blips: s.discovery.robots.length,
-                  ),
-                ),
+                builder:
+                    (context, _) => CustomPaint(
+                      painter: _RadarPainter(
+                        angle: still ? null : _sweep.value * 2 * math.pi,
+                        blips: s.discovery.robots.length,
+                      ),
+                    ),
               ),
             ),
           ),
@@ -376,10 +378,11 @@ class _RadarPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final center = size.center(Offset.zero);
     final radius = size.shortestSide / 2 * 0.92;
-    final ring = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1
-      ..color = Palette.line;
+    final ring =
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1
+          ..color = Palette.line;
     for (var i = 1; i <= 3; i++) {
       canvas.drawCircle(center, radius * i / 3, ring);
     }
@@ -388,13 +391,14 @@ class _RadarPainter extends CustomPainter {
 
     final angle = this.angle;
     if (angle != null) {
-      final beam = Paint()
-        ..shader = SweepGradient(
-          startAngle: 0,
-          endAngle: math.pi / 2,
-          colors: [Palette.auto.withValues(alpha: 0), Palette.auto.withValues(alpha: 0.35)],
-          transform: GradientRotation(angle - math.pi / 2),
-        ).createShader(Rect.fromCircle(center: center, radius: radius));
+      final beam =
+          Paint()
+            ..shader = SweepGradient(
+              startAngle: 0,
+              endAngle: math.pi / 2,
+              colors: [Palette.auto.withValues(alpha: 0), Palette.auto.withValues(alpha: 0.35)],
+              transform: GradientRotation(angle - math.pi / 2),
+            ).createShader(Rect.fromCircle(center: center, radius: radius));
       canvas.drawArc(
         Rect.fromCircle(center: center, radius: radius),
         angle - math.pi / 2,

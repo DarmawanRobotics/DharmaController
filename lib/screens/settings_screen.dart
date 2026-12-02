@@ -3,6 +3,7 @@ import 'package:gamepads/gamepads.dart';
 
 import '../net/webrtc_video.dart';
 import '../robot_actions.dart';
+import '../robots.dart';
 import '../settings.dart';
 import '../theme.dart';
 import '../widgets/hud.dart';
@@ -23,7 +24,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   static const _dwells = [5.0, 10.0, 30.0, 60.0];
 
   late final AppSettings _settings = widget.services.settings;
-  late final _host = TextEditingController(text: _settings.host);
+  late final _hosts = {
+    for (final robot in robots) robot.id: TextEditingController(text: _settings.hostOf(robot)),
+  };
   late final _port = TextEditingController(text: '${_settings.port}');
   late final _token = TextEditingController(text: _settings.token);
   late final _name = TextEditingController(text: _settings.handheldName);
@@ -34,7 +37,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   void dispose() {
-    _host.dispose();
+    for (final field in _hosts.values) {
+      field.dispose();
+    }
     _port.dispose();
     _token.dispose();
     _name.dispose();
@@ -43,18 +48,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   /// Keeps the connection fields: on Save and when leaving the page.
   Future<void> _saveConnection() async {
-    final host = _host.text.trim().isEmpty ? AppSettings.defaultHost : _host.text.trim();
+    final hosts = {
+      for (final robot in robots)
+        robot.id: _hosts[robot.id]!.text.trim() == robot.host ? '' : _hosts[robot.id]!.text.trim(),
+    };
     final parsed = int.tryParse(_port.text.trim());
     final port = parsed != null && parsed > 0 && parsed < 65536 ? parsed : AppSettings.defaultPort;
-    final name = _name.text.trim().isEmpty ? 'H12' : _name.text.trim();
+    final name = _name.text.trim();
     final token = _token.text;
-    if (host == _settings.host &&
+    if (robots.every(
+          (robot) =>
+              _settings.hostOf(robot) == (hosts[robot.id]!.isEmpty ? robot.host : hosts[robot.id]),
+        ) &&
         port == _settings.port &&
         token == _settings.token &&
         name == _settings.handheldName) {
       return;
     }
-    await _settings.update(host: host, port: port, token: token, handheldName: name);
+    await _settings.update(hosts: hosts, port: port, token: token, handheldName: name);
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t('saved'))));
   }
@@ -70,34 +81,35 @@ class _SettingsScreenState extends State<SettingsScreen> {
         body: SafeArea(
           child: ListenableBuilder(
             listenable: _settings,
-            builder: (context, _) => Padding(
-              padding: const EdgeInsets.fromLTRB(8, 4, 16, 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
+            builder:
+                (context, _) => Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 4, 16, 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      IconButton(
-                        onPressed: () => Navigator.of(context).pop(),
-                        icon: const Icon(Icons.arrow_back_rounded),
+                      Row(
+                        children: [
+                          IconButton(
+                            onPressed: () => Navigator.of(context).pop(),
+                            icon: const Icon(Icons.arrow_back_rounded),
+                          ),
+                          Expanded(child: Text(t('settings'), style: Txt.title)),
+                        ],
                       ),
-                      Expanded(child: Text(t('settings'), style: Txt.title)),
+                      const SizedBox(height: 4),
+                      Expanded(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(flex: 6, child: _form()),
+                            const SizedBox(width: 16),
+                            Expanded(flex: 5, child: _controls()),
+                          ],
+                        ),
+                      ),
                     ],
                   ),
-                  const SizedBox(height: 4),
-                  Expanded(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Expanded(flex: 6, child: _form()),
-                        const SizedBox(width: 16),
-                        Expanded(flex: 5, child: _controls()),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
+                ),
           ),
         ),
       ),
@@ -127,27 +139,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
             expandedInsets: EdgeInsets.zero,
             onSelectionChanged: (selection) => _settings.update(gear: selection.first),
           ),
-          hint: limits == null
-              ? t('speed_share', {'p': (share * 100).round()})
-              : t('speed_max', {'v': (limits[0] * share).toStringAsFixed(2)}),
+          hint:
+              limits == null
+                  ? t('speed_share', {'p': (share * 100).round()})
+                  : t('speed_max', {'v': (limits[0] * share).toStringAsFixed(2)}),
         ),
         _switch(t('deadman'), _settings.deadman, (value) => _settings.update(deadman: value)),
         _choice(
-          t('input'),
-          SegmentedButton<InputMode>(
+          t('controller'),
+          SegmentedButton<Controller>(
             segments: [
-              for (final mode in InputMode.values)
-                ButtonSegment(value: mode, label: Text(t('input_${mode.name}'))),
+              for (final c in Controller.values)
+                ButtonSegment(value: c, icon: Icon(c.icon, size: 18), label: Text(c.label)),
             ],
-            selected: {_settings.input},
+            selected: {_settings.controller},
             showSelectedIcon: false,
             expandedInsets: EdgeInsets.zero,
-            onSelectionChanged: (selection) => _settings.update(input: selection.first),
+            onSelectionChanged: (selection) => _settings.update(controller: selection.first),
           ),
-          hint: t('input_hint_${_settings.input.name}'),
+          hint: t('controller_hint_${_settings.controller.name}'),
         ),
-        _section(t('h12_sticks')),
-        _h12Mapping(),
+        if (_settings.controller == Controller.g12) ...[_section(t('h12_sticks')), _h12Mapping()],
 
         _section(t('section_display')),
         _switch(t('video'), _settings.video, (value) => _settings.update(video: value)),
@@ -169,6 +181,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
           onChangeEnd: (value) => _settings.update(cameraFps: value),
         ),
         _switch(t('lidar_on_map'), _settings.lidar, (value) => _settings.update(lidar: value)),
+        if (_settings.lidar) ...[
+          _choice(
+            t('lidar_color'),
+            SegmentedButton<String>(
+              segments: [
+                for (final mode in const ['height', 'range', 'mono'])
+                  ButtonSegment(value: mode, label: Text(t('lidar_color_$mode'))),
+              ],
+              selected: {_settings.lidarColor},
+              showSelectedIcon: false,
+              expandedInsets: EdgeInsets.zero,
+              onSelectionChanged: (selection) => _settings.update(lidarColor: selection.first),
+            ),
+          ),
+          _switch(
+            t('lidar_trail'),
+            _settings.lidarTrail,
+            (value) => _settings.update(lidarTrail: value),
+          ),
+        ],
         _switch(t('show_load'), _settings.showLoad, (value) => _settings.update(showLoad: value)),
         _switch(t('show_trip'), _settings.showTrip, (value) => _settings.update(showTrip: value)),
         _choice(
@@ -215,25 +247,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
     return [
       _section(t('section_connection')),
-      Row(
-        children: [
-          Expanded(
-            flex: 3,
-            child: TextField(
-              controller: _host,
-              keyboardType: TextInputType.url,
-              decoration: field(t('robot_address')),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: TextField(
-              controller: _port,
-              keyboardType: TextInputType.number,
-              decoration: field(t('port')),
-            ),
-          ),
-        ],
+      for (final robot in robots) ...[
+        TextField(
+          controller: _hosts[robot.id],
+          keyboardType: TextInputType.url,
+          decoration: field('${robot.maker} ${robot.name}  ·  ${t('robot_address')}'),
+        ),
+        const SizedBox(height: 10),
+      ],
+      TextField(
+        controller: _port,
+        keyboardType: TextInputType.number,
+        decoration: field(t('port')),
       ),
       const SizedBox(height: 12),
       TextField(
@@ -270,14 +295,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return ListenableBuilder(
       listenable: Listenable.merge([video, client]),
       builder: (context, _) {
-        final String? text = !_settings.video || !client.isLive
-            ? null
-            : switch (video.link) {
-                VideoLink.playing => t('video_webrtc'),
-                VideoLink.connecting => t('video_connecting'),
-                VideoLink.failed => t('video_failed', {'why': video.error}),
-                VideoLink.off => client.welcome?.video == null ? t('video_jpeg') : null,
-              };
+        final String? text =
+            !_settings.video || !client.isLive
+                ? null
+                : switch (video.link) {
+                  VideoLink.playing => t('video_webrtc'),
+                  VideoLink.connecting => t('video_connecting'),
+                  VideoLink.failed => t('video_failed', {'why': video.error}),
+                  VideoLink.off => client.welcome?.video == null ? t('video_jpeg') : null,
+                };
         if (text == null) return const SizedBox.shrink();
         final color = video.link == VideoLink.failed ? Palette.caution : Palette.muted;
         return Padding(
@@ -311,10 +337,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           Text(label, style: Txt.body),
           const SizedBox(height: 6),
           control,
-          if (hint != null) ...[
-            const SizedBox(height: 4),
-            Text(hint, style: Txt.small),
-          ],
+          if (hint != null) ...[const SizedBox(height: 4), Text(hint, style: Txt.small)],
         ],
       ),
     );
@@ -352,14 +375,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       padding: const EdgeInsets.all(12),
       child: ListView(
         children: [
-          if (widget.services.skydroid.available) ...[
-            _h12Test(),
-            const SizedBox(height: 14),
-          ],
-          if (widget.admin) ...[
-            _gamepadTest(),
-            const SizedBox(height: 14),
-          ],
+          if (widget.services.skydroid.available) ...[_h12Test(), const SizedBox(height: 14)],
+          if (widget.admin) ...[_gamepadTest(), const SizedBox(height: 14)],
           Text(t('controls'), style: Txt.title),
           const SizedBox(height: 8),
           for (final (control, meaning) in help)
@@ -380,8 +397,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// Which H12 channel drives, strafes and turns, and which are reversed.
   Widget _h12Mapping() {
     final skydroid = widget.services.skydroid;
-    final channels = _settings.h12Channels;
-    final invert = _settings.h12Invert;
+    final channels = _settings.skydroidChannels;
+    final invert = _settings.skydroidInvert;
     final rows = [('h12_forward', 0), ('h12_right', 1), ('h12_turn', 2)];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -404,15 +421,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ],
                 onChanged: (c) {
                   if (c == null) return;
-                  _settings.update(h12Channels: [...channels]..[i] = c);
+                  _settings.update(skydroidChannels: [...channels]..[i] = c);
                 },
               ),
               const SizedBox(width: 8),
               Text(t('h12_invert'), style: Txt.small),
               Checkbox(
                 value: invert[i],
-                onChanged: (value) =>
-                    _settings.update(h12Invert: [...invert]..[i] = value ?? false),
+                onChanged:
+                    (value) => _settings.update(skydroidInvert: [...invert]..[i] = value ?? false),
               ),
             ],
           ),
@@ -512,10 +529,7 @@ class _StickDot extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox.square(
-      dimension: 70,
-      child: CustomPaint(painter: _StickDotPainter(x, y)),
-    );
+    return SizedBox.square(dimension: 70, child: CustomPaint(painter: _StickDotPainter(x, y)));
   }
 }
 
@@ -536,11 +550,7 @@ class _StickDotPainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..color = Palette.line,
     );
-    canvas.drawCircle(
-      center + Offset(x * radius, -y * radius),
-      6,
-      Paint()..color = Palette.remote,
-    );
+    canvas.drawCircle(center + Offset(x * radius, -y * radius), 6, Paint()..color = Palette.remote);
   }
 
   @override

@@ -129,13 +129,15 @@ class Welcome {
 
   factory Welcome.fromJson(Map<String, dynamic> json) {
     final commands = _strings(json['commands']);
-    final robot = json.containsKey('robot_commands')
-        ? _strings(json['robot_commands'])
-        : commands.where((c) => !pashupatiCommands.contains(c)).toList();
+    final robot =
+        json.containsKey('robot_commands')
+            ? _strings(json['robot_commands'])
+            : commands.where((c) => !pashupatiCommands.contains(c)).toList();
     final raw = json['limits'];
-    final limits = raw is List && raw.length == 3 && raw.every((v) => _num(v) != null)
-        ? raw.map((v) => _num(v)!).toList()
-        : const [0.5, 0.3, 1.0];
+    final limits =
+        raw is List && raw.length == 3 && raw.every((v) => _num(v) != null)
+            ? raw.map((v) => _num(v)!).toList()
+            : const [0.5, 0.3, 1.0];
     return Welcome(
       name: _str(json['name']),
       commands: commands,
@@ -224,28 +226,31 @@ class RobotState {
     final cmd = json['cmd'];
     return RobotState(
       seq: json['seq'] is int ? json['seq'] as int : 0,
-      pose: pose is List && pose.length == 3 && pose.every((v) => _num(v) != null)
-          ? Pose(_num(pose[0])!, _num(pose[1])!, _num(pose[2])!)
-          : null,
+      pose:
+          pose is List && pose.length == 3 && pose.every((v) => _num(v) != null)
+              ? Pose(_num(pose[0])!, _num(pose[1])!, _num(pose[2])!)
+              : null,
       mode: _str(json['mode'], 'auto'),
       nav: _str(json['nav'], 'NAV_INACTIVE'),
       navMessage: _str(json['nav_msg']),
       mission: _str(json['mission']),
       localization: _str(json['localization'], 'none'),
       recording: json['recording'] == true,
-      battery: battery is Map
-          ? Battery(
-              percent: _num(battery['pct']),
-              voltage: _num(battery['v']),
-              current: _num(battery['a']),
-              temperature: _num(battery['temp']),
-            )
-          : null,
+      battery:
+          battery is Map
+              ? Battery(
+                percent: _num(battery['pct']),
+                voltage: _num(battery['v']),
+                current: _num(battery['a']),
+                temperature: _num(battery['temp']),
+              )
+              : null,
       driverLevel: driver is Map && driver['level'] is int ? driver['level'] as int : null,
       driverMessage: driver is Map ? _str(driver['msg']) : '',
-      cmd: cmd is List && cmd.length == 3
-          ? cmd.map((v) => _num(v) ?? 0.0).toList()
-          : const [0.0, 0.0, 0.0],
+      cmd:
+          cmd is List && cmd.length == 3
+              ? cmd.map((v) => _num(v) ?? 0.0).toList()
+              : const [0.0, 0.0, 0.0],
       healthOk: health is Map ? health['ok'] == true : null,
       healthIssues: health is Map ? _strings(health['issues']) : const [],
       estop: json['estop'] == true,
@@ -331,9 +336,10 @@ class RobotState {
 
   /// The tag frame of a tag localization ('base_map' from 'apriltag "base_map" (auto start)',
   /// 'gate' from the X30's 'tag:gate').
-  String? get localizationTag => localization.startsWith('tag:')
-      ? localization.substring(4)
-      : RegExp(r'"([^"]+)"').firstMatch(localization)?.group(1);
+  String? get localizationTag =>
+      localization.startsWith('tag:')
+          ? localization.substring(4)
+          : RegExp(r'"([^"]+)"').firstMatch(localization)?.group(1);
   bool get navPaused => nav == 'PAUSED';
   bool get navActive => !const {'NAV_INACTIVE', 'NO_PATH', 'PAUSED'}.contains(nav);
 }
@@ -537,9 +543,10 @@ class TripStatus {
       speed: speed,
       average: _num(json['avg']) ?? 0,
       top: _num(json['max']) ?? 0,
-      since: since != null && since > 0
-          ? DateTime.fromMillisecondsSinceEpoch((since * 1000).round())
-          : null,
+      since:
+          since != null && since > 0
+              ? DateTime.fromMillisecondsSinceEpoch((since * 1000).round())
+              : null,
     );
   }
 

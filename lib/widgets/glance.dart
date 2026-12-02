@@ -96,9 +96,10 @@ class GlancePanel extends StatelessWidget {
     switch (people.state) {
       case 'running':
         final count = people.count;
-        final text = count == null
-            ? t('people_waiting')
-            : (count == 1 ? t('person_one') : t('people_count', {'n': count}));
+        final text =
+            count == null
+                ? t('people_waiting')
+                : (count == 1 ? t('person_one') : t('people_count', {'n': count}));
         return _row(Icons.person_rounded, Palette.auto, text, strong: count != null);
       case 'loading':
         return _row(Icons.person_rounded, Palette.caution, t('people_loading'));
@@ -118,9 +119,10 @@ class GlancePanel extends StatelessWidget {
     final compute = [load.cpu, load.gpu].whereType<double>().fold<double>(0, math.max);
     final used = load.ramUsed;
     final total = load.ramTotal;
-    final ram = used != null && total != null
-        ? '${used.toStringAsFixed(1)}/${total.toStringAsFixed(1)} GB'
-        : percent(load.ram);
+    final ram =
+        used != null && total != null
+            ? '${used.toStringAsFixed(1)}/${total.toStringAsFixed(1)} GB'
+            : percent(load.ram);
     final temp = load.temp;
     final memory = math.max(level(load.ram, 80, 90), level(temp, 75, 85));
     return [

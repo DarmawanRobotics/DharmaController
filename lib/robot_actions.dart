@@ -68,12 +68,7 @@ const _known = <RobotAction>[
     'Keluar hiburan',
     'Fun mode off',
   ),
-  RobotAction(
-    'sdk_control_right',
-    Icons.sports_esports_rounded,
-    'Ambil kendali',
-    'Take control',
-  ),
+  RobotAction('sdk_control_right', Icons.sports_esports_rounded, 'Ambil kendali', 'Take control'),
   RobotAction(
     'remote_control_right',
     Icons.settings_remote_rounded,
@@ -92,13 +87,7 @@ const _known = <RobotAction>[
   RobotAction('gait_silent', Icons.volume_off_rounded, 'Gait senyap', 'Silent gait'),
   RobotAction('height_normal', Icons.height_rounded, 'Tinggi normal', 'Normal height'),
   RobotAction('height_crawl', Icons.vertical_align_bottom_rounded, 'Rendah', 'Crawl height'),
-  RobotAction(
-    'emergency_stop',
-    Icons.dangerous_rounded,
-    'Stop motor',
-    'Motor stop',
-    confirm: true,
-  ),
+  RobotAction('emergency_stop', Icons.dangerous_rounded, 'Stop motor', 'Motor stop', confirm: true),
 ];
 
 final _byName = {for (final action in _known) action.name: action};

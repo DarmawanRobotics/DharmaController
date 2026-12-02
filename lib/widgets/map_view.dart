@@ -435,9 +435,10 @@ class _MapPainter extends CustomPainter {
   /// Map grid lines over the whole view, however the map is turned.
   void _grid(Canvas canvas, Size size, Offset Function(double, double) toScreen) {
     final step = _step;
-    final paint = Paint()
-      ..color = const Color(0x14FFFFFF)
-      ..strokeWidth = 1;
+    final paint =
+        Paint()
+          ..color = const Color(0x14FFFFFF)
+          ..strokeWidth = 1;
     final reach = size.longestSide / scale; // more than half the diagonal, in metres
     final cx = center.dx, cy = center.dy;
     for (var x = ((cx - reach) / step).floor() * step; x <= cx + reach; x += step) {
@@ -503,12 +504,13 @@ class _MapPainter extends CustomPainter {
     final r = compact ? 7.0 : 10.0;
     // screen y points down, map yaw turns counter-clockwise
     Offset dir(double a, double len) => at + Offset(math.cos(a) * len, -math.sin(a) * len);
-    final body = Path()
-      ..moveTo(dir(yaw, r * 1.4).dx, dir(yaw, r * 1.4).dy)
-      ..lineTo(dir(yaw + 2.5, r).dx, dir(yaw + 2.5, r).dy)
-      ..lineTo(dir(yaw + math.pi, r * 0.35).dx, dir(yaw + math.pi, r * 0.35).dy)
-      ..lineTo(dir(yaw - 2.5, r).dx, dir(yaw - 2.5, r).dy)
-      ..close();
+    final body =
+        Path()
+          ..moveTo(dir(yaw, r * 1.4).dx, dir(yaw, r * 1.4).dy)
+          ..lineTo(dir(yaw + 2.5, r).dx, dir(yaw + 2.5, r).dy)
+          ..lineTo(dir(yaw + math.pi, r * 0.35).dx, dir(yaw + math.pi, r * 0.35).dy)
+          ..lineTo(dir(yaw - 2.5, r).dx, dir(yaw - 2.5, r).dy)
+          ..close();
     canvas.drawCircle(at, r * 2.2, Paint()..color = modeColor.withValues(alpha: 0.16));
     canvas.drawPath(body, Paint()..color = modeColor);
     canvas.drawPath(
@@ -528,9 +530,10 @@ class _MapPainter extends CustomPainter {
     }
     final length = metres * scale;
     final left = Offset(14, size.height - 86); // above the icons at the bottom
-    final paint = Paint()
-      ..color = Palette.text.withValues(alpha: 0.8)
-      ..strokeWidth = 2;
+    final paint =
+        Paint()
+          ..color = Palette.text.withValues(alpha: 0.8)
+          ..strokeWidth = 2;
     canvas.drawLine(left, left.translate(length, 0), paint);
     canvas.drawLine(left.translate(0, -4), left.translate(0, 4), paint);
     canvas.drawLine(left.translate(length, -4), left.translate(length, 4), paint);
@@ -549,9 +552,10 @@ class _MapPainter extends CustomPainter {
   /// Not localized: lidar around the robot, robot low in the middle looking up.
   void _robotCentric(Canvas canvas, Size size) {
     final at = Offset(size.width / 2, size.height * 0.62);
-    final ring = Paint()
-      ..style = PaintingStyle.stroke
-      ..color = Palette.line;
+    final ring =
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..color = Palette.line;
     final step = _step * 2;
     final reach = size.longestSide / scale;
     for (var r = step; r <= reach; r += step) {
