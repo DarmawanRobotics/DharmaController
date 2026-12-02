@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:gamepads/gamepads.dart';
 
@@ -10,18 +12,19 @@ import '../theme.dart';
 /// Settings. Control, display and patrol apply at once (the gear while driving); the robot
 /// connection and the gamepad test only in [admin] mode (three taps on the version).
 class SettingsScreen extends StatefulWidget {
-  const SettingsScreen({super.key, required this.services, this.admin = false});
+  const SettingsScreen({super.key, required this.services, this.admin = false, this.onLeave});
 
   final Services services;
   final bool admin;
+
+  /// Leave the robot (opened while driving): a button for it at the foot of the sections.
+  final VoidCallback? onLeave;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  static const _dwells = [5.0, 10.0, 30.0, 60.0];
-
   late final AppSettings _settings = widget.services.settings;
   late final _hosts = {
     for (final robot in robots) robot.id: TextEditingController(text: _settings.hostOf(robot)),
@@ -32,6 +35,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final _pin = TextEditingController();
   late double _fps = _settings.cameraFps;
   bool _showToken = false;
+
+  /// The patrol speed while the slider moves (the robot's own once it lets go).
+  double? _patrolSpeed;
 
   /// The section shown: connection (admin only), control, display, patrol or help.
   late String _tab = widget.admin ? 'connection' : 'control';
@@ -123,6 +129,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             label: label,
                             selected: _tab == id,
                             onTap: () => setState(() => _tab = id),
+                          ),
+                        const Spacer(),
+                        if (widget.onLeave != null)
+                          OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: Palette.stop,
+                              side: BorderSide(color: Palette.stop.withValues(alpha: 0.5)),
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                            ),
+                            onPressed: () {
+                              Navigator.of(context).pop();
+                              widget.onLeave!();
+                            },
+                            icon: const Icon(Icons.logout_rounded, size: 18),
+                            label: Text(t('leave_robot')),
                           ),
                       ],
                     ),
@@ -263,24 +284,55 @@ class _SettingsScreenState extends State<SettingsScreen> {
   ];
 
   List<Widget> _patrolItems() {
-    final dwell = _dwells.reduce(
-      (a, b) => (a - _settings.stopDwell).abs() <= (b - _settings.stopDwell).abs() ? a : b,
-    );
+    final client = widget.services.client;
     return [
-      _choice(
-        t('stop_dwell'),
-        SegmentedButton<double>(
-          segments: [
-            for (final value in _dwells)
-              ButtonSegment(value: value, label: Text('${value.round()} s')),
-          ],
-          selected: {dwell},
-          showSelectedIcon: false,
-          expandedInsets: EdgeInsets.zero,
-          onSelectionChanged: (selection) => _settings.update(stopDwell: selection.first),
-        ),
-        hint: t('stop_dwell_hint'),
+      // the patrol speed: the robot's own, within the range it allows
+      ListenableBuilder(
+        listenable: client,
+        builder: (context, _) {
+          final speed = client.state.speed;
+          final can = speed != null && (client.welcome?.has('nav_speed') ?? false);
+          final value = (_patrolSpeed ?? speed?.target ?? 0.5).clamp(
+            speed?.min ?? 0.1,
+            speed?.max ?? 1.0,
+          );
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                can ? t('patrol_speed_value', {'v': value.toStringAsFixed(2)}) : t('patrol_speed'),
+                style: Txt.body,
+              ),
+              if (can)
+                Slider(
+                  value: value,
+                  min: speed.min,
+                  max: speed.max,
+                  divisions: math.max(1, ((speed.max - speed.min) / 0.05).round()),
+                  onChanged: (v) => setState(() => _patrolSpeed = v),
+                  onChangeEnd: (v) async {
+                    await client.command('nav_speed', {'speed': v});
+                    if (mounted) setState(() => _patrolSpeed = null);
+                  },
+                )
+              else
+                Padding(
+                  padding: const EdgeInsets.only(top: 4, bottom: 12),
+                  child: Text(t('speed_unsupported'), style: Txt.small),
+                ),
+            ],
+          );
+        },
       ),
+      Text(t('stop_dwell_value', {'s': _settings.stopDwell.round()}), style: Txt.body),
+      Slider(
+        value: _settings.stopDwell.clamp(5, 120),
+        min: 5,
+        max: 120,
+        divisions: 23,
+        onChanged: (v) => _settings.update(stopDwell: v.roundToDouble()),
+      ),
+      Text(t('stop_dwell_hint'), style: Txt.small),
     ];
   }
 

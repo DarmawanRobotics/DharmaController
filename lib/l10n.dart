@@ -385,6 +385,9 @@ const _en = <String, String>{
   'help_ptz_joy': 'JOY PTZ: the sticks move the PTZ camera',
   'act_exit': 'Leave',
   'act_settings': 'Settings',
+  'leave_robot': 'Leave the robot',
+  'patrol_speed_value': 'Patrol speed: {v} m/s',
+  'stop_dwell_value': 'Time at a stop point: {s} s',
 };
 
 const _id = <String, String>{
@@ -749,4 +752,7 @@ const _id = <String, String>{
   'help_ptz_joy': 'JOY PTZ: stik menggerakkan kamera PTZ',
   'act_exit': 'Keluar',
   'act_settings': 'Setelan',
+  'leave_robot': 'Keluar dari robot',
+  'patrol_speed_value': 'Kecepatan patroli: {v} m/s',
+  'stop_dwell_value': 'Lama di titik stop: {s} dtk',
 };

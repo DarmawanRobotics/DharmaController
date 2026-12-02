@@ -93,7 +93,6 @@ class StatusCell extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 10),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(label.toUpperCase(), style: Txt.micro.copyWith(fontSize: 8.5)),
           const SizedBox(height: 3),
@@ -522,12 +521,14 @@ class ModeButton extends StatelessWidget {
     required this.label,
     required this.onPressed,
     this.busy = false,
+    this.size = 40,
   });
 
   final bool remote;
   final String label;
   final VoidCallback? onPressed;
   final bool busy;
+  final double size;
 
   @override
   Widget build(BuildContext context) {
@@ -546,7 +547,7 @@ class ModeButton extends StatelessWidget {
                   onPressed!();
                 },
           child: SizedBox.square(
-            dimension: 40,
+            dimension: size,
             child: Center(
               child: busy
                   ? const SizedBox.square(

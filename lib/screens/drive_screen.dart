@@ -595,7 +595,7 @@ class _DriveScreenState extends State<DriveScreen> {
   Future<void> _push(Widget page) =>
       _cover(() => Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => page)));
 
-  Future<void> _openSettings() => _push(SettingsScreen(services: s));
+  Future<void> _openSettings() => _push(SettingsScreen(services: s, onLeave: _leave));
 
   Future<void> _openRoutes() => _push(RoutesScreen(services: s, onRun: _run));
 
@@ -1346,17 +1346,28 @@ class _DriveScreenState extends State<DriveScreen> {
       decoration: _glassBox(20),
       child: LayoutBuilder(
         builder: (context, box) {
-          // the tiles share what STOP leaves, 30 to 46 px each
-          const stop = 50.0, pad = 7.0, gap = 5.0;
+          // the tiles share what STOP and the mode leave, 28 to 46 px each
+          const stop = 46.0, mode = 36.0, pad = 6.0, gap = 3.0;
           final count = basic.length + (more.isEmpty ? 0 : 1);
-          final room = box.maxHeight - 2 * pad - stop - 8 - gap * math.max(0, count - 1);
-          final tile = count == 0 ? 40.0 : (room / count).clamp(30.0, 46.0);
+          final room =
+              box.maxHeight - 2 * pad - 2 - stop - 6 - mode - 6 - gap * math.max(0, count - 1);
+          final tile = count == 0 ? 40.0 : (room / count).clamp(28.0, 46.0);
           return SingleChildScrollView(
             padding: const EdgeInsets.symmetric(vertical: pad),
             child: Column(
               children: [
                 EStopButton(engaged: client.state.estop, onPressed: _estop, size: stop),
-                const SizedBox(height: 8),
+                const SizedBox(height: 6),
+                ModeButton(
+                  size: mode,
+                  remote: client.state.remote,
+                  label: s.t(client.state.remote ? 'mode_remote' : 'mode_auto'),
+                  busy: _busy.contains('set_mode'),
+                  onPressed: connected
+                      ? () => _setMode(client.state.remote ? 'auto' : 'remote')
+                      : null,
+                ),
+                const SizedBox(height: 6),
                 for (final (i, action) in basic.indexed) ...[
                   if (i > 0) const SizedBox(height: gap),
                   Tile(
@@ -1396,25 +1407,31 @@ class _DriveScreenState extends State<DriveScreen> {
     final basic = _basicActions;
     final language = s.settings.language;
     final connected = client.status == LinkStatus.connected;
-    Widget grid(List<RobotAction> actions) => Wrap(
-      spacing: 6,
-      runSpacing: 6,
-      children: [
-        for (final action in actions)
-          Tile(
-            icon: action.icon,
-            label: action.label(language),
-            width: 90,
-            height: 52,
-            busy: _busy.contains(action.name),
-            onPressed: connected
-                ? () {
-                    setState(() => _actionsOpen = false);
-                    _runAction(action);
-                  }
-                : null,
-          ),
-      ],
+    // three to a row, filling the drawer
+    Widget grid(List<RobotAction> actions) => LayoutBuilder(
+      builder: (context, box) {
+        final tileWidth = ((box.maxWidth - 2 * 6) / 3).floorToDouble();
+        return Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (final action in actions)
+              Tile(
+                icon: action.icon,
+                label: action.label(language),
+                width: tileWidth,
+                height: 54,
+                busy: _busy.contains(action.name),
+                onPressed: connected
+                    ? () {
+                        setState(() => _actionsOpen = false);
+                        _runAction(action);
+                      }
+                    : null,
+              ),
+          ],
+        );
+      },
     );
     return Container(
       decoration: _glassBox(20).copyWith(
@@ -1425,39 +1442,27 @@ class _DriveScreenState extends State<DriveScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(14, 10, 6, 6),
+            padding: const EdgeInsets.fromLTRB(16, 6, 4, 0),
             child: Row(
               children: [
                 Expanded(
-                  child: Text(
-                    s.t('actions_title').toUpperCase(),
-                    style: Txt.micro.copyWith(fontSize: 11, color: Palette.text),
-                  ),
+                  child: Text(s.t('actions_title'), style: Txt.title.copyWith(fontSize: 16)),
                 ),
-                Text('${_profile.maker} ${_profile.name}'.trim(), style: Txt.small),
                 IconButton(
                   onPressed: () => setState(() => _actionsOpen = false),
-                  icon: const Icon(Icons.close_rounded, size: 18),
+                  icon: const Icon(Icons.close_rounded, size: 20),
                 ),
               ],
             ),
           ),
-          const BarDivider(vertical: false),
           Expanded(
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
+              padding: const EdgeInsets.fromLTRB(12, 2, 12, 12),
               children: [
-                if (basic.isNotEmpty) ...[
-                  Text(s.t('group_basic').toUpperCase(), style: Txt.micro),
-                  const SizedBox(height: 6),
-                  grid(basic),
-                  const SizedBox(height: 14),
-                ],
+                if (basic.isNotEmpty) ...[_groupTitle(s.t('group_basic')), grid(basic)],
                 for (final (id, actions) in groups) ...[
-                  Text(_groupLabel(id).toUpperCase(), style: Txt.micro),
-                  const SizedBox(height: 6),
+                  _groupTitle(_groupLabel(id)),
                   grid(actions),
-                  const SizedBox(height: 14),
                 ],
               ],
             ),
@@ -1466,6 +1471,11 @@ class _DriveScreenState extends State<DriveScreen> {
       ),
     );
   }
+
+  Widget _groupTitle(String text) => Padding(
+    padding: const EdgeInsets.fromLTRB(4, 8, 0, 6),
+    child: Text(text.toUpperCase(), style: Txt.micro),
+  );
 
   String _groupLabel(String id) {
     final label = s.t('group_$id');
@@ -1610,24 +1620,8 @@ class _DriveScreenState extends State<DriveScreen> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              tool(Icons.close_rounded, s.t('act_exit'), _leave, tint: Palette.stop),
-              const SizedBox(width: 4),
-              ModeButton(
-                remote: state.remote,
-                label: s.t(state.remote ? 'mode_remote' : 'mode_auto'),
-                busy: _busy.contains('set_mode'),
-                onPressed: client.status == LinkStatus.connected
-                    ? () => _setMode(state.remote ? 'auto' : 'remote')
-                    : null,
-              ),
-              if (tools.isNotEmpty) ...[divider(), ...tools],
-              divider(),
-              SpeedButton(
-                level: s.settings.gear,
-                label: s.t('bar_speed'),
-                color: Colors.transparent,
-                onPressed: () => _setGear(s.settings.gear % 3 + 1),
-              ),
+              ...tools,
+              if (tools.isNotEmpty) divider(),
               tool(Icons.settings_rounded, s.t('act_settings'), _openSettings),
             ],
           ),

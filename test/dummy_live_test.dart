@@ -140,7 +140,7 @@ void main() {
     await tester.tap(find.text('LAINNYA'));
     await live(const Duration(milliseconds: 600));
     await save('live_5_actions');
-    await tester.tap(find.text('TUTUP'));
+    await tester.tap(find.widgetWithIcon(IconButton, Icons.close_rounded));
     await live(const Duration(milliseconds: 400));
 
     // the routes on the robot, the newest picked, its shape
