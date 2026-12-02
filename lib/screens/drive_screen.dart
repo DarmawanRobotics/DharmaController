@@ -59,6 +59,9 @@ class _DriveScreenState extends State<DriveScreen> {
   /// The drawer with every action of the robot is open.
   bool _actionsOpen = false;
 
+  /// How far the big camera picture is pinched in (1: whole).
+  double _cameraZoom = 1;
+
   /// Battery readings of the last minutes, for the time left.
   final _batterySeen = <(DateTime, double)>[];
 
@@ -704,6 +707,9 @@ class _DriveScreenState extends State<DriveScreen> {
       // pinch zoom on the big picture of any camera but the PTZ (that one zooms itself)
       zoomable: !mapMain && camera?.ptz != true,
       zoomKey: camera?.id ?? '',
+      onZoom: (scale) {
+        if ((scale - _cameraZoom).abs() > 0.05) setState(() => _cameraZoom = scale);
+      },
       label: mapMain ? camera?.label(s.settings.language) : null,
       badges: mapMain ? _cameraBadges(compact: true) : const [],
     );
@@ -755,13 +761,20 @@ class _DriveScreenState extends State<DriveScreen> {
           child: ListenableBuilder(listenable: _viewport, builder: (context, _) => _viewButtons()),
         ),
         // trip, lidar and the robot's computer in one line along the bottom of the view
+        // what the robot reports, low on the left; how far the view is zoomed, low on the right
+        // (where the map draws its scale)
         Positioned(
           key: const ValueKey('info'),
-          left: side + 16,
-          right: _railWidth + 8,
-          bottom: _bottomHeight,
-          height: 28,
-          child: Center(child: _infoStrip(mapMain)),
+          left: 16,
+          right: size.width / 2,
+          bottom: _bottomHeight + 2,
+          child: Align(alignment: Alignment.centerLeft, child: _infoStrip(mapMain)),
+        ),
+        Positioned(
+          key: const ValueKey('zoom'),
+          right: _railWidth + 10,
+          bottom: _bottomHeight + 2,
+          child: _zoomFigures(mapMain),
         ),
 
         // the camera choice and the notices, over the middle of the view
@@ -958,46 +971,36 @@ class _DriveScreenState extends State<DriveScreen> {
       ),
     ];
 
-    return Row(
-      children: [
-        _roundButton(Icons.close_rounded, s.t('disconnect'), _leave),
-        Expanded(
-          child: Center(
-            child: Container(
-              height: 40,
-              decoration: _glassBox(20),
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    for (final (i, cell) in cells.indexed) ...[
-                      if (i > 0) Container(width: 1, height: 20, color: Palette.line),
-                      cell,
-                    ],
-                  ],
-                ),
-              ),
-            ),
+    return Center(
+      child: Container(
+        height: 40,
+        decoration: _glassBox(20),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _barIcon(Icons.close_rounded, s.t('disconnect'), _leave),
+              for (final cell in cells) ...[
+                Container(width: 1, height: 20, color: Palette.line),
+                cell,
+              ],
+              Container(width: 1, height: 20, color: Palette.line),
+              _barIcon(Icons.settings_rounded, s.t('settings'), _openSettings),
+            ],
           ),
         ),
-        _roundButton(Icons.settings_rounded, s.t('settings'), _openSettings),
-      ],
+      ),
     );
   }
 
-  /// A round see-through button at the ends of the status bar.
-  Widget _roundButton(IconData icon, String label, VoidCallback onTap) => Tooltip(
+  /// An icon to press at an end of the status bar.
+  Widget _barIcon(IconData icon, String label, VoidCallback onTap) => Tooltip(
     message: label,
-    child: Material(
-      color: _glass,
-      shape: const CircleBorder(side: BorderSide(color: Color(0x1AFFFFFF))),
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: onTap,
-        child: SizedBox.square(dimension: 40, child: Icon(icon, size: 20, color: Palette.text)),
-      ),
+    child: InkWell(
+      borderRadius: BorderRadius.circular(20),
+      onTap: onTap,
+      child: SizedBox(width: 44, height: 40, child: Icon(icon, size: 20, color: Palette.text)),
     ),
   );
 
@@ -1172,14 +1175,7 @@ class _DriveScreenState extends State<DriveScreen> {
     final last = inspection?.last;
     final language = s.settings.language;
     String pct(double? v) => v == null ? '–' : '${v.round()}%';
-    final ptz = state.ptz;
     final items = <Widget>[
-      if (_ptzShown)
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: Alignment.centerLeft,
-          child: PtzReadout(status: ptz, joystick: _ptzJoy),
-        ),
       if (mapMain && s.settings.showTrip && trip != null)
         GestureDetector(
           key: const ValueKey('trip'),
@@ -1224,7 +1220,7 @@ class _DriveScreenState extends State<DriveScreen> {
           people.count == null
               ? s.t('people_waiting')
               : (people.count == 1 ? s.t('person_one') : s.t('people_count', {'n': people.count!})),
-          color: (people.count ?? 0) > 0 ? Palette.caution : Palette.muted,
+          color: (people.count ?? 0) > 0 ? Palette.caution : Palette.text,
         ),
       if (s.settings.showLoad && load != null)
         _figure(
@@ -1234,35 +1230,34 @@ class _DriveScreenState extends State<DriveScreen> {
             if (load.gpu != null) 'GPU ${pct(load.gpu)}',
             if (load.temp != null) '${load.temp!.round()}°C',
           ].join(' · '),
-          color: (load.temp ?? 0) >= 80 || (load.cpu ?? 0) >= 90 ? Palette.caution : Palette.muted,
+          color: (load.temp ?? 0) >= 80 || (load.cpu ?? 0) >= 90 ? Palette.caution : Palette.text,
         ),
     ];
     if (items.isEmpty) return const SizedBox.shrink();
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-      decoration: _glassBox(14),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (final (i, item) in items.indexed) ...[
-            if (i > 0) const SizedBox(width: 16),
-            Flexible(child: item),
-          ],
-        ],
-      ),
-    );
+    return Wrap(spacing: 16, runSpacing: 2, children: items);
   }
 
-  Widget _figure(IconData icon, String text, {Color color = Palette.muted}) => Row(
+  /// The PTZ's pan, tilt and zoom, or how far the camera picture is pinched in.
+  Widget _zoomFigures(bool mapMain) {
+    if (mapMain) return const SizedBox.shrink();
+    if (_ptzShown) return PtzReadout(status: client.state.ptz, joystick: _ptzJoy);
+    if (_cameraZoom < 1.05) return const SizedBox.shrink();
+    return Text('${_cameraZoom.toStringAsFixed(1)}×', style: _figureStyle(Palette.text, 15));
+  }
+
+  /// Text straight on the picture: bright, with a shadow so it reads on any picture.
+  static TextStyle _figureStyle(Color color, [double size = 12.5]) => Txt.figure.copyWith(
+    fontSize: size,
+    color: color,
+    fontWeight: FontWeight.w700,
+    shadows: const [Shadow(color: Color(0xE6000000), blurRadius: 6)],
+  );
+
+  Widget _figure(IconData icon, String text, {Color color = Palette.text}) => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
       Flexible(
-        child: Text(
-          text,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: Txt.figure.copyWith(fontSize: 11.5, color: color),
-        ),
+        child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: _figureStyle(color)),
       ),
     ],
   );
@@ -1372,8 +1367,9 @@ class _DriveScreenState extends State<DriveScreen> {
                   Tile(
                     icon: action.icon,
                     label: action.label(language),
-                    width: 54,
+                    width: 56,
                     height: tile,
+                    framed: false,
                     busy: _busy.contains(action.name),
                     onPressed: connected ? () => _runAction(action) : null,
                   ),
@@ -1383,8 +1379,9 @@ class _DriveScreenState extends State<DriveScreen> {
                   Tile(
                     icon: _actionsOpen ? Icons.close_rounded : Icons.apps_rounded,
                     label: s.t(_actionsOpen ? 'close' : 'actions_more'),
-                    width: 54,
+                    width: 56,
                     height: tile,
+                    framed: false,
                     active: _actionsOpen,
                     tint: Palette.auto,
                     onPressed: () => setState(() => _actionsOpen = !_actionsOpen),

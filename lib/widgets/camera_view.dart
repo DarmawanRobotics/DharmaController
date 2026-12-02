@@ -29,6 +29,7 @@ class CameraView extends StatefulWidget {
     this.split,
     this.zoomable = false,
     this.zoomKey = '',
+    this.onZoom,
   });
 
   final ValueListenable<Uint8List?> frames;
@@ -64,6 +65,9 @@ class CameraView extends StatefulWidget {
   /// The picture's zoom starts over when this changes (another camera).
   final String zoomKey;
 
+  /// How far the picture is zoomed now (1: whole), as the fingers change it.
+  final ValueChanged<double>? onZoom;
+
   @override
   State<CameraView> createState() => _CameraViewState();
 }
@@ -89,6 +93,7 @@ class _CameraViewState extends State<CameraView> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.zoomKey != widget.zoomKey || (oldWidget.zoomable && !widget.zoomable)) {
       _zoom.value = Matrix4.identity();
+      WidgetsBinding.instance.addPostFrameCallback((_) => widget.onZoom?.call(1));
     }
     if (oldWidget.frames != widget.frames) {
       oldWidget.frames.removeListener(_onFrame);
@@ -177,7 +182,6 @@ class _CameraViewState extends State<CameraView> {
         if (widget.split != null) _SplitNames(names: widget.split!),
         ?_label(),
         ?_badges(),
-        ?_zoomLevel(),
       ],
     );
   }
@@ -207,7 +211,6 @@ class _CameraViewState extends State<CameraView> {
           ),
         ?_label(),
         ?_badges(),
-        ?_zoomLevel(),
       ],
     );
   }
@@ -216,35 +219,17 @@ class _CameraViewState extends State<CameraView> {
   Widget _zoomed(Widget picture) {
     if (!widget.zoomable) return picture;
     return GestureDetector(
-      onDoubleTap: () => _zoom.value = Matrix4.identity(),
+      onDoubleTap: () {
+        _zoom.value = Matrix4.identity();
+        widget.onZoom?.call(1);
+      },
       child: InteractiveViewer(
         transformationController: _zoom,
         minScale: 1,
         maxScale: 6,
         clipBehavior: Clip.hardEdge,
-        onInteractionUpdate: (_) => setState(() {}),
+        onInteractionUpdate: (_) => widget.onZoom?.call(_zoom.value.getMaxScaleOnAxis()),
         child: SizedBox.expand(child: picture),
-      ),
-    );
-  }
-
-  /// How far the picture is zoomed, while it is.
-  Widget? _zoomLevel() {
-    if (!widget.zoomable) return null;
-    final scale = _zoom.value.getMaxScaleOnAxis();
-    if (scale < 1.05) return null;
-    return Positioned(
-      right: 8,
-      top: 8,
-      child: IgnorePointer(
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-          decoration: BoxDecoration(
-            color: const Color(0xB3000000),
-            borderRadius: BorderRadius.circular(6),
-          ),
-          child: Text('${scale.toStringAsFixed(1)}×', style: Txt.figure.copyWith(fontSize: 12)),
-        ),
       ),
     );
   }
@@ -446,7 +431,8 @@ class _SplitNames extends StatelessWidget {
       child: Align(
         alignment: Alignment.bottomCenter,
         child: Padding(
-          padding: const EdgeInsets.only(bottom: 40),
+          // clear of the figures and the bottom bar
+          padding: const EdgeInsets.only(bottom: 104),
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
             decoration: BoxDecoration(

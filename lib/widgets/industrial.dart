@@ -554,7 +554,7 @@ class ModeButton extends StatelessWidget {
                       child: CircularProgressIndicator(strokeWidth: 2, color: Palette.night),
                     )
                   : Icon(
-                      remote ? Icons.sports_esports_rounded : Icons.smart_toy_rounded,
+                      remote ? Icons.sports_esports_rounded : Icons.near_me_rounded,
                       size: 24,
                       color: Palette.night,
                     ),
@@ -605,20 +605,14 @@ class SpeedButton extends StatelessWidget {
           },
           child: SizedBox.square(
             dimension: 48,
-            child: Row(
+            child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                for (var i = 1; i <= 3; i++)
-                  Container(
-                    width: 5,
-                    height: 7.0 + i * 5,
-                    margin: const EdgeInsets.only(right: 3, bottom: 14),
-                    decoration: BoxDecoration(
-                      color: i <= level ? lit : Palette.line,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
+                Icon(Icons.speed_rounded, size: 22, color: lit),
+                Text(
+                  '$level',
+                  style: Txt.label.copyWith(fontSize: 11, fontWeight: FontWeight.w700, height: 1),
+                ),
               ],
             ),
           ),

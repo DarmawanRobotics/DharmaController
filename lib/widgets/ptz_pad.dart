@@ -9,6 +9,8 @@ import '../theme.dart';
 class PtzReadout extends StatelessWidget {
   const PtzReadout({super.key, required this.status, this.joystick = false});
 
+  static const _shadow = [Shadow(color: Color(0xE6000000), blurRadius: 6)];
+
   final PtzStatus? status;
   final bool joystick;
 
@@ -22,9 +24,12 @@ class PtzReadout extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.baseline,
         textBaseline: TextBaseline.alphabetic,
         children: [
-          Text(label, style: Txt.micro.copyWith(fontSize: 9)),
+          Text(label, style: Txt.micro.copyWith(fontSize: 10, shadows: _shadow)),
           const SizedBox(width: 3),
-          Text(value, style: Txt.figure.copyWith(fontSize: 12.5)),
+          Text(
+            value,
+            style: Txt.figure.copyWith(fontSize: 15, fontWeight: FontWeight.w700, shadows: _shadow),
+          ),
         ],
       ),
     );
@@ -34,7 +39,10 @@ class PtzReadout extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text('PTZ', style: Txt.micro.copyWith(color: Palette.auto, fontSize: 10)),
+            Text(
+              'PTZ',
+              style: Txt.micro.copyWith(color: Palette.auto, fontSize: 11, shadows: _shadow),
+            ),
             if (ptz == null)
               figure('', '–')
             else ...[
