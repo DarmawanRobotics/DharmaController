@@ -19,6 +19,7 @@ Future<void> main() async {
     DeviceOrientation.landscapeRight,
   ]);
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+  await loadRobots();
   final services = Services(
     settings: await AppSettings.load(),
     client: TeleopClient(),

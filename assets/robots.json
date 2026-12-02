@@ -1,0 +1,95 @@
+{
+  "_help": [
+    "One entry per robot model. Rebuild the app after a change.",
+    "host: its teleop receiver (port 9870, from the settings); the admin settings can change it.",
+    "controller: the handheld usually paired with it (phone, retroid, g12), or null.",
+    "cameras: the views the robot streams; 'id' is what the app asks the robot for (camera_name);",
+    "  'panorama': true for a 360 view (shown wide).",
+    "actions.basic: on the right rail at once; actions.more: behind 'More', in groups.",
+    "  An action is a robot command name; a known one has its icon and label in the app",
+    "  (lib/robot_actions.dart), any other can carry its own: {name, id, en, confirm}.",
+    "  Commands the robot offers that are not listed here go to 'More' too."
+  ],
+  "robots": [
+    {
+      "id": "l1w",
+      "name": "L1W EDU",
+      "maker": "Genisom",
+      "host": "192.168.234.234",
+      "controller": null,
+      "note": "Pashupati",
+      "cameras": [
+        { "id": "front_left", "label": { "id": "Depan kiri", "en": "Front left" } },
+        { "id": "front_right", "label": { "id": "Depan kanan", "en": "Front right" } }
+      ],
+      "actions": {
+        "basic": ["stand_up", "sit_down", "balance_stand_mode", "move_mode"],
+        "more": [
+          { "group": "gait", "items": ["slow_speed", "normal_speed", "fast_speed"] },
+          { "group": "posture", "items": ["lock_mode", "lie_down", "recovery_stand"] },
+          { "group": "system", "items": ["sdk_control_right", "emergency_stop"] }
+        ]
+      }
+    },
+    {
+      "id": "go2",
+      "name": "Go2 EDU",
+      "maker": "Unitree",
+      "host": "192.168.123.18",
+      "controller": null,
+      "cameras": [
+        { "id": "front_left", "label": { "id": "Depan kiri", "en": "Front left" } },
+        { "id": "front_right", "label": { "id": "Depan kanan", "en": "Front right" } }
+      ],
+      "actions": {
+        "basic": ["stand_up", "sit_down", "balance_stand", "recovery_stand"],
+        "more": [
+          { "group": "gait", "items": ["slow_speed", "normal_speed", "fast_speed"] },
+          { "group": "tricks", "items": ["hello", "stretch", "dance"] },
+          { "group": "system", "items": ["damp", "emergency_stop"] }
+        ]
+      }
+    },
+    {
+      "id": "lite3",
+      "name": "Lite3",
+      "maker": "Deep Robotics",
+      "host": "192.168.1.103",
+      "controller": "retroid",
+      "note": "Pashupati",
+      "cameras": [
+        { "id": "front_left", "label": { "id": "Depan kiri", "en": "Front left" } },
+        { "id": "front_right", "label": { "id": "Depan kanan", "en": "Front right" } }
+      ],
+      "actions": {
+        "basic": ["stand_up", "sit_down", "balance_stand_mode", "move_mode"],
+        "more": [
+          { "group": "gait", "items": ["slow_speed", "normal_speed", "fast_speed"] },
+          { "group": "system", "items": ["emergency_stop"] }
+        ]
+      }
+    },
+    {
+      "id": "s10",
+      "name": "Lynx S10",
+      "maker": "Deep Robotics",
+      "host": "192.168.1.110",
+      "controller": "g12",
+      "cameras": [
+        { "id": "front", "label": { "id": "Depan", "en": "Front" } },
+        { "id": "rear", "label": { "id": "Belakang", "en": "Rear" } },
+        { "id": "left", "label": { "id": "Kiri", "en": "Left" } },
+        { "id": "right", "label": { "id": "Kanan", "en": "Right" } },
+        { "id": "360", "label": { "id": "360°", "en": "360°" }, "panorama": true }
+      ],
+      "actions": {
+        "basic": ["stand_up", "sit_down", "gait_walk", "gait_off_road"],
+        "more": [
+          { "group": "gait", "items": ["gait_stair", "gait_slope", "gait_silent"] },
+          { "group": "posture", "items": ["height_normal", "height_crawl"] },
+          { "group": "system", "items": ["emergency_stop"] }
+        ]
+      }
+    }
+  ]
+}

@@ -1,8 +1,11 @@
+import 'dart:io';
+
 import 'package:flutter_teleop/net/robot_finder.dart';
 import 'package:flutter_teleop/robots.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  setUpAll(() => setRobots(File('assets/robots.json').readAsStringSync()));
   String hostOf(RobotProfile robot) => robot.host;
 
   test('the robot whose network the Wi-Fi is on', () {

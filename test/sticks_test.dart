@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
@@ -13,6 +15,7 @@ Future<AppSettings> settingsWith(Map<String, Object> values) async {
 }
 
 void main() {
+  setUpAll(() => setRobots(File('assets/robots.json').readAsStringSync()));
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test("the G12's sticks drive through the channels of the settings", () async {

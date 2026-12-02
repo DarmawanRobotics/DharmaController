@@ -16,6 +16,7 @@ import 'package:flutter_teleop/net/webrtc_video.dart';
 import 'package:flutter_teleop/screens/drive_screen.dart';
 import 'package:flutter_teleop/settings.dart';
 import 'package:flutter_teleop/theme.dart';
+import 'package:flutter_teleop/robots.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
@@ -24,6 +25,7 @@ const _enabled = bool.fromEnvironment('DUMMY');
 final _frame = GlobalKey();
 
 void main() {
+  setUpAll(() => setRobots(File('assets/robots.json').readAsStringSync()));
   setUpAll(() async {
     if (!_enabled) return;
     final manifest = jsonDecode(await rootBundle.loadString('FontManifest.json')) as List;
