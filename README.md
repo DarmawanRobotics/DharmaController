@@ -212,6 +212,9 @@ features it lacks.
 | Robot actions | L1 + A stand up, L1 + Y sit down | icons under STOP |
 | Map | | pinch, drag, twist; double tap follows the robot |
 
+There is no AUTO / REMOTE button: **Start** (or Resume) hands the robot to AUTO and its
+navigation, and the sticks take it over (REMOTE) as soon as they move while it stands or a
+patrol is paused; during a patrol they say to pause first. The gamepad's Start still switches.
 The robot only takes the joystick in REMOTE; in AUTO, navigation drives. After a STOP, nothing
 but zero reaches the robot until *Hold to release* is held for a second.
 
