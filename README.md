@@ -47,7 +47,13 @@ Each robot is defined in **`assets/robots.json`**: its default address, the cont
 paired with it, its cameras (two front cameras; the Lynx S10 front, rear, left, right and a 360
 view) and its actions: four `basic` ones on the right rail, the rest in groups behind **More**
 (gait, posture, tricks, system), as Unitree's app does. Edit the file and rebuild; a test checks
-it. Change an address on one handheld in the admin settings (tap the version three times). A robot that answers discovery with its model (`"robot": "lite3"` in the
+it.
+
+The Lynx S10 also has a **PTZ camera**: over its picture, keys held pan, tilt and zoom it
+(`{"t": "ptz", "pan", "tilt", "zoom"}`, -1..1, while held), the middle one sends it home
+(`ptz_home`); while a route is recorded, **PTZ pose** takes the camera's pose into it at the
+robot's place (`ptz_add_pose`). The robot reports the pose in `state.ptz` (pan, tilt in degrees,
+zoom, poses taken). Change an address on one handheld in the admin settings (tap the version three times). A robot that answers discovery with its model (`"robot": "lite3"` in the
 beacon) lights up its card wherever it is. The big robots (X30 with a G16, M20 with a G20) keep
 their own app.
 
@@ -158,8 +164,9 @@ Android only updates an app in place with the same key, so when you switch betwe
 uninstall first. Uninstalling clears the app's settings.
 
 **First connection.** Join the robot's Wi-Fi; the app picks that robot and connects by itself.
-Unless the token is built in, tap the version three times once and enter it (the same for every
-robot); the robots' addresses can be changed there too.
+Unless the token is built in, tap the version three times, enter the admin PIN (1234 unless
+changed there or built in with `--dart-define=ADMIN_PIN=...`) and enter the token once (the same
+for every robot); the robots' addresses can be changed there too.
 
 ## Robot side
 

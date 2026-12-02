@@ -134,6 +134,10 @@ class TeleopClient extends ChangeNotifier {
   bool videoEnabled = false;
 
   double _vx = 0, _vy = 0, _wz = 0;
+
+  /// The pan-tilt-zoom camera's speeds (-1..1), sent while not all zero, and once zero after.
+  double _pan = 0, _tilt = 0, _zoom = 0;
+  bool _ptzMoving = false;
   DateTime _lastJoy = DateTime.fromMillisecondsSinceEpoch(0);
 
   /// The fastest the sticks go out when they move (the tick still sends every 50 ms).
@@ -219,6 +223,8 @@ class TeleopClient extends ChangeNotifier {
     _failPending('disconnected');
     _reassembler.reset();
     _vx = _vy = _wz = 0;
+    _pan = _tilt = _zoom = 0;
+    _ptzMoving = false;
     welcome = null;
     state = const RobotState();
     rttMs = null;
@@ -260,6 +266,20 @@ class TeleopClient extends ChangeNotifier {
   void _sendJoy(DateTime now) {
     _lastJoy = now;
     _send({'t': 'joy', 'vx': _vx, 'vy': _vy, 'wz': _wz});
+  }
+
+  /// Moves the pan-tilt-zoom camera: each -1..1 (right, up, in); zeros stop it.
+  void ptz(double pan, double tilt, double zoom) {
+    _pan = pan;
+    _tilt = tilt;
+    _zoom = zoom;
+    if (status != LinkStatus.connected) return;
+    _sendPtz();
+  }
+
+  void _sendPtz() {
+    _ptzMoving = _pan != 0 || _tilt != 0 || _zoom != 0;
+    _send({'t': 'ptz', 'pan': _pan, 'tilt': _tilt, 'zoom': _zoom});
   }
 
   /// Runs a named command and completes with the robot's acknowledgement.
@@ -375,6 +395,7 @@ class TeleopClient extends ChangeNotifier {
         if (state.remote && !state.estop && now.difference(_lastJoy) >= _joyEvery) {
           _sendJoy(now);
         }
+        if (_ptzMoving) _sendPtz(); // held: keep it going, the robot stops it when this ends
         _resendCommands(now);
       case LinkStatus.idle:
       case LinkStatus.denied:

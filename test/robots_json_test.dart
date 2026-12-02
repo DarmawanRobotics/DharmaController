@@ -29,8 +29,11 @@ void main() {
       expect(robot.cameras.map((c) => c.id), ['front_left', 'front_right']);
     }
     final s10 = robotById('s10');
-    expect(s10.cameras.map((c) => c.id), ['front', 'rear', 'left', 'right', '360']);
-    expect(s10.cameras.last.panorama, isTrue);
+    expect(s10.cameras.map((c) => c.id), ['front', 'rear', 'left', 'right', '360', 'ptz']);
+    expect(s10.cameras[4].panorama, isTrue);
+    expect(s10.cameras.last.ptz, isTrue);
+    expect(s10.hasPtz, isTrue);
+    expect(robotById('go2').hasPtz, isFalse);
     expect(s10.cameras[1].label('id'), 'Belakang');
   });
 

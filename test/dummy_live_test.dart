@@ -120,6 +120,15 @@ void main() {
       client.setStreams(cameraName: cameras.last);
       await live(const Duration(milliseconds: 1500));
       expect(client.state.camera, cameras.last);
+      if (client.state.ptz != null) {
+        // pan right and zoom in for a moment, as holding the PTZ keys does
+        client.ptz(1, 0.3, 1);
+        await live(const Duration(milliseconds: 1200));
+        client.ptz(0, 0, 0);
+        await live(const Duration(milliseconds: 600));
+        expect(client.state.ptz!.pan, greaterThan(20));
+        expect(client.state.ptz!.zoom, greaterThan(1.3));
+      }
       await save('live_4_camera_last');
     }
     await tester.tap(find.text('LAINNYA'));

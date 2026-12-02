@@ -363,6 +363,9 @@ const _en = <String, String>{
   'step_robot': 'Robot',
   'step_link': 'Connected',
   'ready_to_connect': 'The robot answers: ready to connect',
+  'act_ptz_pose': 'PTZ pose',
+  'ptz_pose_added': 'PTZ pose added to the route',
+  'ptz_home': 'PTZ home',
 };
 
 const _id = <String, String>{
@@ -705,4 +708,7 @@ const _id = <String, String>{
   'step_robot': 'Robot',
   'step_link': 'Terhubung',
   'ready_to_connect': 'Robot menjawab: siap dihubungkan',
+  'act_ptz_pose': 'Pose PTZ',
+  'ptz_pose_added': 'Pose PTZ ditambahkan ke rute',
+  'ptz_home': 'PTZ ke awal',
 };

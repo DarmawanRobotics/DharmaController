@@ -154,6 +154,12 @@ class DummyRobot:
         self.limits = MODELS[kind][1]
         self.cameras, self.actions = profile(kind)
         self.camera_ids = [c["id"] for c in self.cameras]
+        self.has_ptz = any(c.get("ptz") for c in self.cameras)
+        self.ptz_pan = self.ptz_tilt = 0.0  # degrees
+        self.ptz_zoom = 1.0
+        self.ptz_speed = (0.0, 0.0, 0.0)
+        self.ptz_at = 0.0
+        self.ptz_poses: list[dict] = []
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
@@ -231,7 +237,8 @@ class DummyRobot:
             s.heard = time.monotonic()
             self.streams(s, msg.get("streams"))
             self.send({"t": "welcome", "name": self.name, "robot": self.kind,
-                       "commands": PASHUPATI_COMMANDS + self.actions,
+                       "commands": PASHUPATI_COMMANDS + self.actions
+                       + (["ptz_home", "ptz_add_pose"] if self.has_ptz else []),
                        "robot_commands": self.actions, "limits": self.limits,
                        "cameras": self.camera_ids}, addr)
             if not same:
@@ -243,6 +250,9 @@ class DummyRobot:
         if kind == "joy":
             self.jx, self.jy, self.jz = (float(msg.get(k) or 0) for k in ("vx", "vy", "wz"))
             self.joy_at = time.monotonic()
+        elif kind == "ptz" and self.has_ptz:
+            self.ptz_speed = tuple(max(-1.0, min(1.0, float(msg.get(k) or 0))) for k in ("pan", "tilt", "zoom"))
+            self.ptz_at = time.monotonic()
         elif kind == "ping":
             self.to_app({"t": "pong", "ts": msg.get("ts")})
         elif kind == "streams":
@@ -342,6 +352,7 @@ class DummyRobot:
             answer(True)
         elif name == "record_start":
             self.recording, self.recorded = True, [[self.x, self.y, 0.0]]
+            self.ptz_poses = []
             answer(True)
         elif name == "mark_stop":
             if not self.recording:
@@ -390,6 +401,16 @@ class DummyRobot:
         elif name == "people_set":
             self.people_on = args.get("enabled") is True
             answer(True)
+        elif name == "ptz_home" and self.has_ptz:
+            self.ptz_pan = self.ptz_tilt = 0.0
+            self.ptz_zoom = 1.0
+            answer(True)
+        elif name == "ptz_add_pose" and self.has_ptz:
+            if not self.recording:
+                return answer(False, "not recording a route")
+            self.ptz_poses.append({"x": self.x, "y": self.y, "pan": self.ptz_pan,
+                                   "tilt": self.ptz_tilt, "zoom": self.ptz_zoom})
+            answer(True, f"pose {len(self.ptz_poses)}")
         elif name in self.actions:
             later(0.9, "")  # the robot's own actions take a moment
         else:
@@ -427,6 +448,13 @@ class DummyRobot:
             if self.dwell_left <= 0:
                 self.nav, self.nav_msg = "FOLLOWING", f"lap {self.lap}"
                 self.target = (self.target + 1) % len(self.route)
+        if self.has_ptz:
+            if now - self.ptz_at > 0.6:
+                self.ptz_speed = (0.0, 0.0, 0.0)  # the handheld stopped holding
+            pan, tilt, zoom = self.ptz_speed
+            self.ptz_pan = (self.ptz_pan + pan * 60 * dt + 180) % 360 - 180
+            self.ptz_tilt = max(-30.0, min(60.0, self.ptz_tilt + tilt * 30 * dt))
+            self.ptz_zoom = max(1.0, min(10.0, self.ptz_zoom * (1.8 ** (zoom * dt))))
         k = min(1.0, dt * 8)  # a little inertia
         self.vx += (cx - self.vx) * k
         self.vy += (cy - self.vy) * k
@@ -492,6 +520,8 @@ class DummyRobot:
             "mission": "" if self.nav == "NAV_INACTIVE" else "hall_loop",
             "localization": self.localization, "recording": self.recording,
             "camera": self.current_camera(),
+            **({"ptz": {"pan": self.ptz_pan, "tilt": self.ptz_tilt, "zoom": self.ptz_zoom,
+                        "poses": len(self.ptz_poses)}} if self.has_ptz else {}),
             "battery": {"pct": self.battery, "v": 44 + self.battery / 25,
                         "a": -2.5 - speed * 6, "temp": 34.5},
             "driver": {"level": 0, "msg": ""},
@@ -568,6 +598,11 @@ class DummyRobot:
         """What the camera chosen sees of the hall: sky, walls by distance, a tiled floor."""
         cam = self.current_camera()
         turn, side, fov, w, h = self.VIEWS.get(cam, self.VIEWS["front"])
+        horizon = h / 2
+        if cam == "ptz":
+            turn, fov = math.radians(self.ptz_pan), 1.1 / self.ptz_zoom
+            # tilting up lowers the horizon in the picture
+            horizon = h / 2 + math.radians(self.ptz_tilt) / fov * w * (h / w)
         cx = self.x - math.sin(self.yaw) * side
         cy = self.y + math.cos(self.yaw) * side
         heading = self.yaw + turn
@@ -576,14 +611,15 @@ class DummyRobot:
         dist = np.where(np.isfinite(dist), dist, 30)
         if fov < math.pi:
             dist = dist * np.cos(angles - heading)  # flat lens: no fisheye
-        wall_h = np.minimum(h, h * 0.9 / np.maximum(0.3, dist))
-        top, bottom = h / 2 - wall_h / 2, h / 2 + wall_h / 2
+        lens = 1.4 / fov if fov < math.pi else 1.0  # a narrow (zoomed) view makes things bigger
+        wall_h = h * 0.9 * lens / np.maximum(0.3, dist)
+        top, bottom = horizon - wall_h / 2, horizon + wall_h / 2
         rows = np.arange(h)[:, None]
         img = np.zeros((h, w, 3), dtype=np.float32)
-        t = np.clip(rows / (h / 2), 0, 1)
+        t = np.clip(rows / max(1.0, horizon), 0, 1)
         img[:] = np.stack([40 + 30 * t, 60 + 40 * t, 90 + 50 * t], axis=-1)  # sky
-        floor_row = np.maximum(0.01, (rows - h / 2) / (h / 2))
-        fd = 0.55 / floor_row
+        floor_row = np.maximum(0.01, (rows - horizon) / (h / 2))
+        fd = 0.55 * lens / floor_row
         fx = cx + np.cos(angles)[None, :] * fd
         fy = cy + np.sin(angles)[None, :] * fd
         tile = ((np.floor(fx) + np.floor(fy)) % 2 == 0)
@@ -601,6 +637,11 @@ class DummyRobot:
                 x = int(at * w) % w
                 draw.line([(x, 0), (x, 10)], fill=(255, 200, 80))
                 draw.text((x + 3, 1), label, fill=(255, 200, 80))
+        if cam == "ptz":  # a crosshair and the pose, as a PTZ camera's picture has
+            draw.line([(w / 2 - 10, h / 2), (w / 2 + 10, h / 2)], fill=(255, 255, 255))
+            draw.line([(w / 2, h / 2 - 10), (w / 2, h / 2 + 10)], fill=(255, 255, 255))
+            draw.text((w - 118, 4), f"P{self.ptz_pan:+.0f} T{self.ptz_tilt:+.0f} {self.ptz_zoom:.1f}x",
+                      fill=(255, 220, 120))
         draw.text((6, h - 14), f"{cam.upper()}  {time.strftime('%H:%M:%S')}  {self.mode.upper()}",
                   fill=(255, 255, 255))
         out = io.BytesIO()

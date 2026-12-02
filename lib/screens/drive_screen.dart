@@ -17,6 +17,7 @@ import '../widgets/camera_view.dart';
 import '../widgets/hud.dart';
 import '../widgets/industrial.dart';
 import '../widgets/map_view.dart';
+import '../widgets/ptz_pad.dart';
 import '../widgets/touch_stick.dart';
 import 'patrol_screen.dart';
 import 'routes_screen.dart';
@@ -435,6 +436,21 @@ class _DriveScreenState extends State<DriveScreen> {
       ref.labelEn ?? ref.labelId ?? known.labelEn,
       confirm: ref.confirm ?? known.confirm,
     );
+  }
+
+  /// Takes the PTZ camera's pose into the route being recorded, at the robot's place now.
+  Future<void> _addPtzPose() async {
+    final result = await _run('ptz_add_pose', label: s.t('ptz_pose_added'), quiet: true);
+    if (result.ok && mounted) {
+      final n = client.state.ptz?.poses;
+      _show(
+        Toast(
+          n == null ? s.t('ptz_pose_added') : '${s.t('ptz_pose_added')} ($n)',
+          color: Palette.auto,
+          icon: Icons.add_a_photo_rounded,
+        ),
+      );
+    }
   }
 
   Future<void> _markStop() async {
@@ -1117,6 +1133,20 @@ class _DriveScreenState extends State<DriveScreen> {
               ),
             ),
           ),
+        if (!mapMain && camera != null && camera.ptz)
+          Padding(
+            key: const ValueKey('ptz'),
+            padding: const EdgeInsets.only(bottom: 8),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: PtzPad(
+                status: client.state.ptz,
+                enabled: client.status == LinkStatus.connected,
+                onMove: client.ptz,
+                onHome: () => _run('ptz_home', label: s.t('ptz_home'), quiet: true),
+              ),
+            ),
+          ),
         if (!s.sticks.any(s.settings))
           IgnorePointer(
             key: const ValueKey('no-gamepad'),
@@ -1307,7 +1337,7 @@ class _DriveScreenState extends State<DriveScreen> {
     final recording = state.recording;
     final running = !_idleNav.contains(state.nav);
     final inspection = inspectionLook(state.inspection);
-    const w = 46.0, h = 46.0;
+    const w = 44.0, h = 46.0;
     Widget tool({
       required IconData icon,
       required String label,
@@ -1373,6 +1403,14 @@ class _DriveScreenState extends State<DriveScreen> {
                         isBusy: busy('mark_stop'),
                         onPressed: has('mark_stop') && recording ? _markStop : null,
                       ),
+                      if (_profile.hasPtz)
+                        tool(
+                          icon: Icons.add_a_photo_rounded,
+                          label: s.t('act_ptz_pose'),
+                          tint: Palette.auto,
+                          isBusy: busy('ptz_add_pose'),
+                          onPressed: has('ptz_add_pose') && recording ? _addPtzPose : null,
+                        ),
                       tool(
                         icon: Icons.qr_code_2_rounded,
                         label: s.t('act_tags'),

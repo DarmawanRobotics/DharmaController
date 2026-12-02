@@ -31,6 +31,9 @@ const pashupatiCommands = {
   'recorder_start',
   'recorder_stop',
   'inspect',
+  // a pan-tilt-zoom camera (the Lynx S10)
+  'ptz_home',
+  'ptz_add_pose',
 };
 
 double? _num(Object? value) => value is num && value.isFinite ? value.toDouble() : null;
@@ -219,6 +222,7 @@ class RobotState {
     this.camera = '',
     this.recorder,
     this.substation,
+    this.ptz,
   });
 
   factory RobotState.fromJson(Map<String, dynamic> json) {
@@ -265,6 +269,7 @@ class RobotState {
       camera: _str(json['camera']),
       recorder: RecorderStatus.fromJson(json['recorder']),
       substation: SubstationStatus.fromJson(json['substation']),
+      ptz: PtzStatus.fromJson(json['ptz']),
     );
   }
 
@@ -321,6 +326,9 @@ class RobotState {
 
   /// The X30's substation inspection (thermal and partial discharge at the stop points).
   final SubstationStatus? substation;
+
+  /// Where the pan-tilt-zoom camera points; null without one.
+  final PtzStatus? ptz;
 
   bool get remote => mode == 'remote';
   bool get localized => localization.isNotEmpty && localization != 'none';
@@ -882,4 +890,28 @@ class SubstationStatus {
   final double? ambient;
   final String message;
   final bool offline;
+}
+
+/// `state.ptz`: the pan-tilt-zoom camera's pose (degrees, zoom factor) and the poses taken into
+/// the route being recorded.
+class PtzStatus {
+  const PtzStatus({required this.pan, required this.tilt, required this.zoom, this.poses = 0});
+
+  static PtzStatus? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final pan = _num(json['pan']);
+    final tilt = _num(json['tilt']);
+    if (pan == null || tilt == null) return null;
+    return PtzStatus(
+      pan: pan,
+      tilt: tilt,
+      zoom: _num(json['zoom']) ?? 1,
+      poses: _num(json['poses'])?.round() ?? 0,
+    );
+  }
+
+  final double pan;
+  final double tilt;
+  final double zoom;
+  final int poses;
 }

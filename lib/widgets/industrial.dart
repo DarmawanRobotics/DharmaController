@@ -627,7 +627,7 @@ class SpeedButton extends StatelessWidget {
             onPressed();
           },
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+            padding: const EdgeInsets.fromLTRB(11, 8, 11, 8),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -646,18 +646,10 @@ class SpeedButton extends StatelessWidget {
                       ),
                   ],
                 ),
-                const SizedBox(width: 6),
-                Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(label.toUpperCase(), style: Txt.micro.copyWith(fontSize: 8.5)),
-                    const SizedBox(height: 2),
-                    Text(
-                      '$level',
-                      style: Txt.label.copyWith(fontSize: 15, fontWeight: FontWeight.w700),
-                    ),
-                  ],
+                const SizedBox(width: 4),
+                Text(
+                  '$level',
+                  style: Txt.label.copyWith(fontSize: 16, fontWeight: FontWeight.w700),
                 ),
               ],
             ),

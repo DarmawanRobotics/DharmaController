@@ -58,7 +58,7 @@ Controller detectController({required String model, required String skydroidDevi
 
 /// A view the robot streams: what the app asks for (`camera_name`) and what it is called.
 class RobotCamera {
-  const RobotCamera(this.id, this.labelId, this.labelEn, {this.panorama = false});
+  const RobotCamera(this.id, this.labelId, this.labelEn, {this.panorama = false, this.ptz = false});
 
   final String id;
   final String labelId;
@@ -66,6 +66,9 @@ class RobotCamera {
 
   /// A 360 view: drawn wide, whole.
   final bool panorama;
+
+  /// A pan-tilt-zoom camera: its controls show over it.
+  final bool ptz;
 
   String label(String language) => language == 'id' ? labelId : labelEn;
 }
@@ -141,6 +144,7 @@ class RobotProfile {
                     ? str((c['label'] as Map)['en'], c['id'] as String)
                     : c['id'] as String,
                 panorama: c['panorama'] == true,
+                ptz: c['ptz'] == true,
               ),
       ],
       basic: [
@@ -178,6 +182,9 @@ class RobotProfile {
   /// Its actions on the right rail at once, and the rest behind "More".
   final List<ActionRef> basic;
   final List<ActionGroup> more;
+
+  /// It has a pan-tilt-zoom camera.
+  bool get hasPtz => cameras.any((c) => c.ptz);
 
   /// Its picture: drop a PNG (transparent background, ~800 px wide) at this path and rebuild.
   /// Without it a plain quadruped is drawn.
