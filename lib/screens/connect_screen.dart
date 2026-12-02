@@ -97,12 +97,24 @@ class _ConnectScreenState extends State<ConnectScreen> {
       _robot = robot;
     });
     if (networkChanged && _target == null && !s.client.isLive) _startScan();
-    if (thenConnect && _auto && _target == null && !s.client.isLive) _connect();
+    if (thenConnect && _auto && _target == null && !s.client.isLive && _reachable(robot, local)) {
+      _connect();
+    }
+  }
+
+  /// Worth trying by itself: the robot answers discovery, or its address is on this network
+  /// (off it, wait for the robot to answer from wherever it is instead of a sure timeout).
+  bool _reachable(RobotProfile robot, List<String> local) {
+    final (host, beacon) = _whereIs(robot);
+    if (beacon != null || host == '127.0.0.1') return true;
+    final subnet = subnetOf(host);
+    return local.any((a) => subnetOf(a) == subnet);
   }
 
   void _onDiscovery() {
     // the robot answering may settle which of several on this network it is
-    if (s.settings.chosenRobot == null && _target == null) unawaited(_resolve());
+    if (_target != null || s.client.isLive) return;
+    unawaited(_resolve(thenConnect: _auto && s.client.status == LinkStatus.idle));
   }
 
   /// Every few seconds: follow the Wi-Fi, and try again while the robot does not answer.
