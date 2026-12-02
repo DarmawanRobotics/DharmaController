@@ -366,7 +366,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
         FittedBox(
           fit: BoxFit.scaleDown,
           alignment: Alignment.centerLeft,
-          child: Text(_robot.name, style: Txt.display.copyWith(fontSize: 46, letterSpacing: 0.2)),
+          child: Text(_robot.name, style: Txt.display.copyWith(fontSize: 42, letterSpacing: 0.2)),
         ),
         const SizedBox(height: 8),
         Wrap(
@@ -402,7 +402,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
             message,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: Txt.small.copyWith(color: messageColor, fontSize: 12.5),
+            style: Txt.body.copyWith(color: messageColor, fontSize: 14),
           ),
         ),
         const SizedBox(height: 10),
@@ -512,7 +512,7 @@ class _Fact extends StatelessWidget {
       children: [
         Icon(icon, size: 14, color: color),
         const SizedBox(width: 5),
-        Text(text, style: Txt.figure.copyWith(fontSize: 12.5, color: color)),
+        Text(text, style: Txt.figure.copyWith(fontSize: 14, color: color)),
       ],
     );
   }
@@ -556,8 +556,9 @@ class _Stepper extends StatelessWidget {
               _node(step),
               const SizedBox(height: 6),
               Text(
-                label.toUpperCase(),
-                style: Txt.micro.copyWith(
+                label,
+                style: Txt.label.copyWith(
+                  fontSize: 12.5,
                   color: step == _Step.waiting ? Palette.muted : Palette.text,
                 ),
               ),
@@ -644,61 +645,61 @@ class _ConnectButtonState extends State<_ConnectButton> with SingleTickerProvide
   @override
   Widget build(BuildContext context) {
     final connecting = widget.connecting;
-    return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 340),
-      child: SizedBox(
-        width: double.infinity,
-        height: 50,
-        child: Material(
-          color: connecting ? const Color(0x14FFFFFF) : Palette.remote,
-          shape: StadiumBorder(
-            side: BorderSide(color: connecting ? Palette.edge : Colors.transparent),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: widget.onPressed,
-            child: Stack(
-              children: [
-                if (connecting)
-                  Positioned.fill(
-                    child: AnimatedBuilder(
-                      animation: _sweep,
-                      builder: (context, _) => FractionallySizedBox(
-                        alignment: Alignment(-1 + 2 * _sweep.value, 0),
-                        widthFactor: 0.35,
-                        child: const DecoratedBox(
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              colors: [Color(0x004FD1C5), Color(0x404FD1C5), Color(0x004FD1C5)],
-                            ),
-                          ),
+    final ink = connecting ? Palette.text : const Color(0xFF221303);
+    return Material(
+      color: connecting ? const Color(0x14FFFFFF) : Palette.remote,
+      shape: StadiumBorder(side: BorderSide(color: connecting ? Palette.edge : Colors.transparent)),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: widget.onPressed,
+        child: Stack(
+          children: [
+            if (connecting)
+              Positioned.fill(
+                child: AnimatedBuilder(
+                  animation: _sweep,
+                  builder: (context, _) => FractionallySizedBox(
+                    alignment: Alignment(-1 + 2 * _sweep.value, 0),
+                    widthFactor: 0.4,
+                    child: const DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [Color(0x004FD1C5), Color(0x404FD1C5), Color(0x004FD1C5)],
                         ),
                       ),
                     ),
                   ),
-                Center(
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        widget.label.toUpperCase(),
-                        style: Txt.label.copyWith(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 1.6,
-                          color: connecting ? Palette.text : const Color(0xFF221303),
-                        ),
-                      ),
-                      if (!connecting) ...[
-                        const SizedBox(width: 8),
-                        const Icon(Icons.arrow_forward_rounded, size: 18, color: Color(0xFF221303)),
-                      ],
-                    ],
-                  ),
                 ),
-              ],
+              ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(26, 12, 22, 12),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (connecting) ...[
+                    SizedBox.square(
+                      dimension: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: ink),
+                    ),
+                    const SizedBox(width: 10),
+                  ],
+                  Text(
+                    widget.label,
+                    style: Txt.label.copyWith(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.4,
+                      color: ink,
+                    ),
+                  ),
+                  if (!connecting) ...[
+                    const SizedBox(width: 10),
+                    Icon(Icons.arrow_forward_rounded, size: 20, color: ink),
+                  ],
+                ],
+              ),
             ),
-          ),
+          ],
         ),
       ),
     );

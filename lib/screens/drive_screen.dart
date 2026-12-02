@@ -575,9 +575,9 @@ class _DriveScreenState extends State<DriveScreen> {
 
   // ---------------------------------------------------------------- layout
 
-  static const _topHeight = 42.0;
-  static const _bottomHeight = 58.0;
-  static const _railWidth = 78.0;
+  static const _topHeight = 38.0;
+  static const _bottomHeight = 52.0;
+  static const _railWidth = 70.0;
 
   @override
   Widget build(BuildContext context) {
@@ -623,8 +623,7 @@ class _DriveScreenState extends State<DriveScreen> {
       webrtc: s.video.renderer,
       fit: camera?.panorama == true ? BoxFit.contain : BoxFit.cover,
       label: mapMain ? camera?.label(s.settings.language) : null,
-      badges: _cameraBadges(compact: mapMain),
-      badgeInset: mapMain ? 8 : 38,
+      badges: mapMain ? _cameraBadges(compact: true) : const [],
     );
     final map = MapView(
       viewport: _viewport,
@@ -679,7 +678,7 @@ class _DriveScreenState extends State<DriveScreen> {
           right: _railWidth,
           bottom: _bottomHeight,
           height: 30,
-          child: _infoStrip(),
+          child: _infoStrip(mapMain),
         ),
 
         // the camera choice and the notices, over the middle of the view
@@ -1017,15 +1016,20 @@ class _DriveScreenState extends State<DriveScreen> {
     return badges;
   }
 
-  /// One quiet line of figures along the bottom of the view: the trip (hold to reset), the lidar
-  /// and the robot's computer.
-  Widget _infoStrip() {
+  /// One quiet line of figures along the bottom of the view: over the map the trip (hold to
+  /// reset) and the lidar, over the camera what it sees (the AI's last finding, people); the
+  /// robot's computer at the end of both.
+  Widget _infoStrip(bool mapMain) {
     final state = client.state;
     final trip = state.trip;
     final load = state.load;
+    final people = state.people;
+    final inspection = state.inspection;
+    final last = inspection?.last;
+    final language = s.settings.language;
     String pct(double? v) => v == null ? '–' : '${v.round()}%';
     final items = <Widget>[
-      if (s.settings.showTrip && trip != null)
+      if (mapMain && s.settings.showTrip && trip != null)
         GestureDetector(
           key: const ValueKey('trip'),
           behavior: HitTestBehavior.opaque,
@@ -1036,7 +1040,7 @@ class _DriveScreenState extends State<DriveScreen> {
             '${trip.speed.toStringAsFixed(2)} m/s',
           ),
         ),
-      if (client.lidarEnabled && client.lidarCount > 0)
+      if (mapMain && client.lidarEnabled && client.lidarCount > 0)
         _figure(
           Icons.radar_rounded,
           s.t('lidar_stats', {
@@ -1045,6 +1049,31 @@ class _DriveScreenState extends State<DriveScreen> {
                 : '${client.lidarCount}',
             'hz': client.lidarHz.toStringAsFixed(client.lidarHz < 10 ? 1 : 0),
           }),
+        ),
+      if (!mapMain && inspection != null && inspection.on)
+        GestureDetector(
+          key: const ValueKey('ai'),
+          behavior: HitTestBehavior.opaque,
+          onTap: (client.welcome?.has('inspection_set') ?? false) ? _openPatrol : null,
+          child: last == null || inspection.state != 'running'
+              ? _figure(Icons.visibility_rounded, s.t('act_inspection'))
+              : _figure(
+                  last.clear ? Icons.check_circle_rounded : Icons.report_rounded,
+                  [
+                    'AI',
+                    last.clear ? s.t('cat_none') : categoryLabel(language, last.category),
+                    if (last.age != null) s.t('ago_s', {'n': last.age!}),
+                  ].join(' · '),
+                  color: last.clear ? Palette.ok : (last.reported ? Palette.stop : Palette.caution),
+                ),
+        ),
+      if (!mapMain && people != null && people.on && people.state == 'running')
+        _figure(
+          Icons.person_rounded,
+          people.count == null
+              ? s.t('people_waiting')
+              : (people.count == 1 ? s.t('person_one') : s.t('people_count', {'n': people.count!})),
+          color: (people.count ?? 0) > 0 ? Palette.caution : Palette.muted,
         ),
       if (s.settings.showLoad && load != null)
         _figure(
@@ -1215,7 +1244,7 @@ class _DriveScreenState extends State<DriveScreen> {
                   Tile(
                     icon: action.icon,
                     label: action.label(language),
-                    width: 64,
+                    width: 60,
                     height: tile,
                     busy: _busy.contains(action.name),
                     onPressed: client.status == LinkStatus.connected
@@ -1228,7 +1257,7 @@ class _DriveScreenState extends State<DriveScreen> {
                   Tile(
                     icon: _actionsOpen ? Icons.close_rounded : Icons.apps_rounded,
                     label: s.t(_actionsOpen ? 'close' : 'actions_more'),
-                    width: 64,
+                    width: 60,
                     height: tile,
                     active: _actionsOpen,
                     tint: Palette.auto,

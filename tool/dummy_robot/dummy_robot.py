@@ -585,8 +585,8 @@ class DummyRobot:
 
     # where each camera sits: (yaw offset, sideways offset m, field of view, width, height)
     VIEWS = {
-        "front_left": (0.0, 0.06, 1.4, 320, 180),
-        "front_right": (0.0, -0.06, 1.4, 320, 180),
+        "camera": (0.0, 0.0, 1.4, 320, 180),
+        "realsense": (0.0, 0.03, 1.5, 320, 180),
         "front": (0.0, 0.0, 1.6, 320, 180),
         "rear": (math.pi, 0.0, 1.6, 320, 180),
         "left": (math.pi / 2, 0.0, 1.6, 320, 180),
@@ -630,7 +630,19 @@ class DummyRobot:
         wall = (rows >= top[None, :]) & (rows <= bottom[None, :])
         wall_rgb = np.stack([shade * 0.75, shade * 0.8, shade], axis=-1)[None, :, :].repeat(h, 0)
         img[wall] = wall_rgb[wall]
-        picture = Image.fromarray(np.clip(img, 0, 255).astype(np.uint8))
+        if cam == "realsense":
+            # a depth picture: near red to far blue, no depth (the sky) black
+            depth = np.full((h, w), np.nan, dtype=np.float32)
+            depth[floor] = np.broadcast_to(fd, (h, w))[floor]
+            depth[wall] = np.broadcast_to(dist[None, :], (h, w))[wall]
+            t = np.clip(depth / 8.0, 0, 1)
+            ramp = np.stack([
+                np.clip(1.6 - 2.4 * t, 0, 1),
+                np.clip(1.0 - np.abs(t - 0.45) * 2.4, 0, 1),
+                np.clip(2.2 * t - 0.6, 0, 1),
+            ], axis=-1) * 235
+            img = np.where(np.isnan(depth)[..., None], 0, ramp)
+        picture = Image.fromarray(np.clip(np.nan_to_num(img), 0, 255).astype(np.uint8))
         draw = ImageDraw.Draw(picture)
         if cam == "360":  # where the robot faces, on the panorama
             for label, at in (("F", 0.5), ("L", 0.25), ("R", 0.75), ("B", 0.0)):

@@ -4,8 +4,10 @@
     "host: its teleop receiver (port 9870, from the settings); the admin settings can change it.",
     "controller: the handheld usually paired with it (phone, retroid, g12), or null.",
     "cameras: the views the robot streams; 'id' is what the app asks the robot for (camera_name);",
-    "  'panorama': true for a 360 view (shown whole); 'ptz': true for a pan-tilt-zoom camera (its",
+    "  'depth': true for a depth camera (RealSense); 'panorama': true for a 360 view (shown",
+    "  whole); 'ptz': true for a pan-tilt-zoom camera (its",
     "  controls show over it, and a route being recorded can take its poses: ptz_add_pose).",
+    "  The first camera is the one shown at first (and the one WebRTC carries).",
     "actions.basic: on the right rail at once; actions.more: behind 'More', in groups.",
     "  An action is a robot command name; a known one has its icon and label in the app",
     "  (lib/robot_actions.dart), any other can carry its own: {name, id, en, confirm}.",
@@ -20,8 +22,8 @@
       "controller": null,
       "note": "Pashupati",
       "cameras": [
-        { "id": "front_left", "label": { "id": "Depan kiri", "en": "Front left" } },
-        { "id": "front_right", "label": { "id": "Depan kanan", "en": "Front right" } }
+        { "id": "camera", "label": { "id": "Kamera", "en": "Camera" } },
+        { "id": "realsense", "label": { "id": "RealSense", "en": "RealSense" }, "depth": true }
       ],
       "actions": {
         "basic": ["stand_up", "sit_down", "balance_stand_mode", "move_mode"],
@@ -39,8 +41,8 @@
       "host": "192.168.123.18",
       "controller": null,
       "cameras": [
-        { "id": "front_left", "label": { "id": "Depan kiri", "en": "Front left" } },
-        { "id": "front_right", "label": { "id": "Depan kanan", "en": "Front right" } }
+        { "id": "camera", "label": { "id": "Kamera", "en": "Camera" } },
+        { "id": "realsense", "label": { "id": "RealSense", "en": "RealSense" }, "depth": true }
       ],
       "actions": {
         "basic": ["stand_up", "sit_down", "balance_stand", "recovery_stand"],
@@ -59,8 +61,8 @@
       "controller": "retroid",
       "note": "Pashupati",
       "cameras": [
-        { "id": "front_left", "label": { "id": "Depan kiri", "en": "Front left" } },
-        { "id": "front_right", "label": { "id": "Depan kanan", "en": "Front right" } }
+        { "id": "camera", "label": { "id": "Kamera", "en": "Camera" } },
+        { "id": "realsense", "label": { "id": "RealSense", "en": "RealSense" }, "depth": true }
       ],
       "actions": {
         "basic": ["stand_up", "sit_down", "balance_stand_mode", "move_mode"],

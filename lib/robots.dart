@@ -58,7 +58,14 @@ Controller detectController({required String model, required String skydroidDevi
 
 /// A view the robot streams: what the app asks for (`camera_name`) and what it is called.
 class RobotCamera {
-  const RobotCamera(this.id, this.labelId, this.labelEn, {this.panorama = false, this.ptz = false});
+  const RobotCamera(
+    this.id,
+    this.labelId,
+    this.labelEn, {
+    this.panorama = false,
+    this.ptz = false,
+    this.depth = false,
+  });
 
   final String id;
   final String labelId;
@@ -69,6 +76,9 @@ class RobotCamera {
 
   /// A pan-tilt-zoom camera: its controls show over it.
   final bool ptz;
+
+  /// A depth camera (RealSense).
+  final bool depth;
 
   String label(String language) => language == 'id' ? labelId : labelEn;
 }
@@ -145,6 +155,7 @@ class RobotProfile {
                     : c['id'] as String,
                 panorama: c['panorama'] == true,
                 ptz: c['ptz'] == true,
+                depth: c['depth'] == true,
               ),
       ],
       basic: [

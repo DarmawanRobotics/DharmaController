@@ -24,9 +24,10 @@ void main() {
     }
   });
 
-  test('two front cameras everywhere; the S10 sees around itself', () {
+  test('a camera and a RealSense everywhere; the S10 sees around itself', () {
     for (final robot in robots.where((r) => r.id != 's10')) {
-      expect(robot.cameras.map((c) => c.id), ['front_left', 'front_right']);
+      expect(robot.cameras.map((c) => c.id), ['camera', 'realsense']);
+      expect(robot.cameras.last.depth, isTrue);
     }
     final s10 = robotById('s10');
     expect(s10.cameras.map((c) => c.id), ['front', 'rear', 'left', 'right', '360', 'ptz']);
