@@ -129,6 +129,10 @@ class TeleopClient extends ChangeNotifier {
   bool videoEnabled = false;
 
   double _vx = 0, _vy = 0, _wz = 0;
+  DateTime _lastJoy = DateTime.fromMillisecondsSinceEpoch(0);
+
+  /// The fastest the sticks go out when they move (the tick still sends every 50 ms).
+  static const _joyEvery = Duration(milliseconds: 25);
 
   bool get isLive => status == LinkStatus.connected || status == LinkStatus.lost;
 
@@ -180,10 +184,16 @@ class TeleopClient extends ChangeNotifier {
   /// Room for a whole camera frame, which arrives as one burst of datagrams (the default buffer
   /// overflows and one lost datagram loses the frame).
   static void _growReceiveBuffer(RawDatagramSocket socket) {
-    if (!Platform.isAndroid && !Platform.isLinux) return;
-    const soRcvbuf = 8; // SO_RCVBUF on Linux and Android
+    final int soRcvbuf;
+    if (Platform.isAndroid || Platform.isLinux) {
+      soRcvbuf = 8; // SO_RCVBUF on Linux and Android
+    } else if (Platform.isMacOS || Platform.isIOS) {
+      soRcvbuf = 0x1002; // SO_RCVBUF on Darwin
+    } else {
+      return;
+    }
     try {
-      socket.setRawOption(RawSocketOption.fromInt(RawSocketOption.levelSocket, soRcvbuf, 1 << 20));
+      socket.setRawOption(RawSocketOption.fromInt(RawSocketOption.levelSocket, soRcvbuf, 2 << 20));
     } on Exception {
       // keep the system default
     }
@@ -226,11 +236,22 @@ class TeleopClient extends ChangeNotifier {
     super.dispose();
   }
 
-  /// Joystick velocity in m/s and rad/s; sent at 20 Hz while the robot is in REMOTE mode.
+  /// Joystick velocity in m/s and rad/s; sent at once when it changes (at most every 25 ms) and
+  /// at 20 Hz anyway, while the robot is in REMOTE mode. A stop goes out at once, always.
   void drive(double vx, double vy, double wz) {
+    final changed = vx != _vx || vy != _vy || wz != _wz;
     _vx = vx;
     _vy = vy;
     _wz = wz;
+    if (!changed || status != LinkStatus.connected || !state.remote || state.estop) return;
+    final now = DateTime.now();
+    final stop = vx == 0 && vy == 0 && wz == 0;
+    if (stop || now.difference(_lastJoy) >= _joyEvery) _sendJoy(now);
+  }
+
+  void _sendJoy(DateTime now) {
+    _lastJoy = now;
+    _send({'t': 'joy', 'vx': _vx, 'vy': _vy, 'wz': _wz});
   }
 
   /// Runs a named command and completes with the robot's acknowledgement.
@@ -343,8 +364,8 @@ class TeleopClient extends ChangeNotifier {
           _lastPing = now;
           _send({'t': 'ping', 'ts': now.millisecondsSinceEpoch});
         }
-        if (state.remote && !state.estop) {
-          _send({'t': 'joy', 'vx': _vx, 'vy': _vy, 'wz': _wz});
+        if (state.remote && !state.estop && now.difference(_lastJoy) >= _joyEvery) {
+          _sendJoy(now);
         }
         _resendCommands(now);
       case LinkStatus.idle:

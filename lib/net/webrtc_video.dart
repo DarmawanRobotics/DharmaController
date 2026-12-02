@@ -38,14 +38,14 @@ enum VideoLink {
 /// [want] names the robot to play (or none); this keeps trying with growing pauses and reports
 /// [link]. Every attempt gets its own renderer, so its first-frame event is always fresh.
 class WebRtcVideo extends ChangeNotifier {
-  static const _iceGathering = Duration(seconds: 2);
+  static const _iceGathering = Duration(milliseconds: 900);
   static const _firstFrame = Duration(seconds: 10);
   static const _disconnectGrace = Duration(seconds: 4);
   static const _statsEvery = Duration(seconds: 2);
 
   /// Stats polls without a new decoded frame before the video counts as stalled.
   static const _stalledPolls = 3;
-  static const _retrySeconds = [5, 15, 30, 60];
+  static const _retrySeconds = [2, 5, 10, 30];
 
   VideoLink link = VideoLink.off;
 

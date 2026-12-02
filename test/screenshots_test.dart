@@ -174,6 +174,7 @@ Future<Services> _services(WidgetTester tester, {String mainView = 'map'}) async
   SharedPreferencesAsyncPlatform.instance = InMemorySharedPreferencesAsync.withData({
     'language': 'en',
     'main_view': mainView,
+    'controller': 'retroid',
     'token': 'demo',
   });
   final settings = (await tester.runAsync(AppSettings.load))!;

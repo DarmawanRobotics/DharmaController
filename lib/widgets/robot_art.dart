@@ -23,8 +23,8 @@ class RobotArt extends StatelessWidget {
         DecoratedBox(
           decoration: BoxDecoration(
             gradient: RadialGradient(
-              center: const Alignment(0, 0.55),
-              radius: 0.75,
+              center: const Alignment(0, 0.3),
+              radius: 0.5,
               colors: [
                 robot.accent.withValues(alpha: lit ? 0.34 : 0.16),
                 robot.accent.withValues(alpha: 0),

@@ -73,7 +73,7 @@ class _DriveScreenState extends State<DriveScreen> {
   @override
   void initState() {
     super.initState();
-    _loop = Timer.periodic(const Duration(milliseconds: 50), (_) => _drive());
+    _loop = Timer.periodic(const Duration(milliseconds: 30), (_) => _drive());
     _buttons = s.gamepad.presses.listen(_onButton);
     _keys = s.skydroid.presses.listen(_onKey);
     _levels = s.skydroid.levels.listen(_setGear);
@@ -106,7 +106,7 @@ class _DriveScreenState extends State<DriveScreen> {
 
   // ---------------------------------------------------------------- input
 
-  /// 20 Hz from the live sticks (H12, gamepad or touch); the client only sends in REMOTE mode.
+  /// 33 Hz from the live sticks (H12, gamepad or touch); the client only sends in REMOTE mode.
   void _drive() {
     final live = s.skydroid.live;
     if (live != _skydroidLive && mounted) setState(() => _skydroidLive = live);
@@ -516,6 +516,13 @@ class _DriveScreenState extends State<DriveScreen> {
       lidar: client.lidarEnabled,
       notLocalizedText: s.t('not_localized'),
       compact: !mapMain,
+      colorMode: s.settings.lidarColor,
+      afterglow: s.settings.lidarTrail,
+      statsText:
+          (points, hz) => s.t('lidar_stats', {
+            'n': points >= 1000 ? '${(points / 1000).toStringAsFixed(1)}k' : '$points',
+            'hz': hz.toStringAsFixed(hz < 10 ? 1 : 0),
+          }),
     );
 
     return Stack(
@@ -1286,7 +1293,8 @@ class _ViewBox extends StatelessWidget {
         child: ClipRRect(
           borderRadius: radius,
           clipBehavior: small ? Clip.antiAlias : Clip.none,
-          child: child,
+          // the video and the map repaint on their own, not with the controls over them
+          child: RepaintBoundary(child: child),
         ),
       ),
     );

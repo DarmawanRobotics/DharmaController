@@ -81,8 +81,16 @@ class Reassembler {
 /// Lidar payload: int16 x, y, z in centimetres per point, robot frame (base_link).
 Float32List decodePoints(Uint8List payload) {
   final count = payload.length ~/ 6;
-  final view = ByteData.sublistView(payload);
   final out = Float32List(count * 3);
+  if (payload.offsetInBytes.isEven && Endian.host == Endian.little) {
+    // a straight view of the int16s (the payload is a fresh, aligned buffer): no per-value reads
+    final values = Int16List.view(payload.buffer, payload.offsetInBytes, count * 3);
+    for (var i = 0; i < values.length; i++) {
+      out[i] = values[i] * 0.01;
+    }
+    return out;
+  }
+  final view = ByteData.sublistView(payload);
   for (var i = 0; i < count * 3; i++) {
     out[i] = view.getInt16(i * 2, Endian.little) / 100.0;
   }
