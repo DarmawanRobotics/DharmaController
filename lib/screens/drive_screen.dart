@@ -879,8 +879,8 @@ class _DriveScreenState extends State<DriveScreen> {
           key: const ValueKey('bottom'),
           left: 8,
           right: 8,
-          bottom: 8,
-          height: 48,
+          bottom: 6,
+          height: 52,
           child: _bottomBar(),
         ),
 
@@ -899,13 +899,6 @@ class _DriveScreenState extends State<DriveScreen> {
   /// battery (what is left of it, its temperature).
   Widget _statusBar() {
     final state = client.state;
-    final status = client.status;
-    final (linkColor, linkText) = switch (status) {
-      LinkStatus.connected => (Palette.ok, s.t('link_ok')),
-      LinkStatus.lost => (Palette.caution, s.t('link_lost_short')),
-      LinkStatus.connecting || LinkStatus.idle => (Palette.caution, s.t('link_connecting')),
-      _ => (Palette.stop, s.t('link_down')),
-    };
     final rtt = client.rttMs;
     final signal = client.signal;
     final lossPct = (client.loss * 100).round();
@@ -919,13 +912,6 @@ class _DriveScreenState extends State<DriveScreen> {
     final left = _batteryLeft(battery);
 
     final cells = <Widget>[
-      StatusCell(
-        label: s.t('bar_link'),
-        value: CellValue(
-          lead: StatusLight(color: linkColor, size: 7),
-          text: linkText,
-        ),
-      ),
       StatusCell(
         label: s.t('bar_signal'),
         value: CellValue(
@@ -999,26 +985,6 @@ class _DriveScreenState extends State<DriveScreen> {
       ),
     );
   }
-
-  /// A square see-through button of the bottom bar (disconnect, settings).
-  Widget _cornerButton(IconData icon, String label, VoidCallback onTap, {Color? tint}) => Tooltip(
-    message: label,
-    child: Material(
-      color: tint == null ? _glass : Color.alphaBlend(tint.withValues(alpha: 0.22), _glass),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: (tint ?? Colors.white).withValues(alpha: tint == null ? 0.1 : 0.5)),
-      ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: onTap,
-        child: SizedBox.square(
-          dimension: 48,
-          child: Icon(icon, size: 22, color: tint ?? Palette.text),
-        ),
-      ),
-    ),
-  );
 
   /// What is left of the battery as time: the robot's own figure, else from how fast the
   /// percentage falls.
@@ -1628,42 +1594,45 @@ class _DriveScreenState extends State<DriveScreen> {
         tool(inspection.icon, s.t('act_inspection'), _openPatrol, tint: inspection.color),
     ];
 
-    return Row(
-      children: [
-        _cornerButton(Icons.close_rounded, s.t('disconnect'), _leave, tint: Palette.stop),
-        const SizedBox(width: 8),
-        ModeButton(
-          remote: state.remote,
-          label: s.t(state.remote ? 'mode_remote' : 'mode_auto'),
-          busy: _busy.contains('set_mode'),
-          onPressed: client.status == LinkStatus.connected
-              ? () => _setMode(state.remote ? 'auto' : 'remote')
-              : null,
-        ),
-        Expanded(
-          child: Center(
-            child: tools.isEmpty
-                ? const SizedBox.shrink()
-                : Container(
-                    height: 48,
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
-                    decoration: _glassBox(24),
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(mainAxisSize: MainAxisSize.min, children: tools),
-                    ),
-                  ),
+    Widget divider() => Container(
+      width: 1,
+      height: 26,
+      margin: const EdgeInsets.symmetric(horizontal: 6),
+      color: Palette.line,
+    );
+    return Center(
+      child: Container(
+        height: 52,
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        decoration: _glassBox(26),
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              tool(Icons.close_rounded, s.t('act_exit'), _leave, tint: Palette.stop),
+              const SizedBox(width: 4),
+              ModeButton(
+                remote: state.remote,
+                label: s.t(state.remote ? 'mode_remote' : 'mode_auto'),
+                busy: _busy.contains('set_mode'),
+                onPressed: client.status == LinkStatus.connected
+                    ? () => _setMode(state.remote ? 'auto' : 'remote')
+                    : null,
+              ),
+              if (tools.isNotEmpty) ...[divider(), ...tools],
+              divider(),
+              SpeedButton(
+                level: s.settings.gear,
+                label: s.t('bar_speed'),
+                color: Colors.transparent,
+                onPressed: () => _setGear(s.settings.gear % 3 + 1),
+              ),
+              tool(Icons.settings_rounded, s.t('act_settings'), _openSettings),
+            ],
           ),
         ),
-        SpeedButton(
-          level: s.settings.gear,
-          label: s.t('bar_speed'),
-          color: _glass,
-          onPressed: () => _setGear(s.settings.gear % 3 + 1),
-        ),
-        const SizedBox(width: 8),
-        _cornerButton(Icons.settings_rounded, s.t('settings'), _openSettings),
-      ],
+      ),
     );
   }
 

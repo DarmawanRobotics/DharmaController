@@ -383,6 +383,8 @@ const _en = <String, String>{
   'route_load': 'Load route',
   'help_ptz_zoom': 'PTZ zoom out / in',
   'help_ptz_joy': 'JOY PTZ: the sticks move the PTZ camera',
+  'act_exit': 'Leave',
+  'act_settings': 'Settings',
 };
 
 const _id = <String, String>{
@@ -745,4 +747,6 @@ const _id = <String, String>{
   'route_load': 'Muat rute',
   'help_ptz_zoom': 'Zoom PTZ keluar / masuk',
   'help_ptz_joy': 'JOY PTZ: stik menggerakkan kamera PTZ',
+  'act_exit': 'Keluar',
+  'act_settings': 'Setelan',
 };

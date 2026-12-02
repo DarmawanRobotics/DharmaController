@@ -536,9 +536,9 @@ class ModeButton extends StatelessWidget {
       message: label,
       child: Material(
         color: onPressed == null ? color.withValues(alpha: 0.4) : color,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(12),
         child: InkWell(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(12),
           onTap: busy || onPressed == null
               ? null
               : () {
@@ -546,7 +546,7 @@ class ModeButton extends StatelessWidget {
                   onPressed!();
                 },
           child: SizedBox.square(
-            dimension: 48,
+            dimension: 40,
             child: Center(
               child: busy
                   ? const SizedBox.square(
@@ -555,7 +555,7 @@ class ModeButton extends StatelessWidget {
                     )
                   : Icon(
                       remote ? Icons.sports_esports_rounded : Icons.near_me_rounded,
-                      size: 24,
+                      size: 22,
                       color: Palette.night,
                     ),
             ),
@@ -593,18 +593,16 @@ class SpeedButton extends StatelessWidget {
       message: '$label $level',
       child: Material(
         color: color,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: const BorderSide(color: Color(0x1AFFFFFF)),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         child: InkWell(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(12),
           onTap: () {
             HapticFeedback.selectionClick();
             onPressed();
           },
-          child: SizedBox.square(
-            dimension: 48,
+          child: SizedBox(
+            width: 46,
+            height: 44,
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
