@@ -43,8 +43,11 @@ them in the admin settings.
 | DEEP Robotics Lite3 | `192.168.1.103` | Retroid Pocket |
 | DEEP Robotics Lynx S10 | `192.168.1.110` | Skydroid G12 |
 
-Change an address in the admin settings (tap the version three times), or the defaults in
-`lib/robots.dart`. A robot that answers discovery with its model (`"robot": "lite3"` in the
+Each robot is defined in **`assets/robots.json`**: its default address, the controller usually
+paired with it, its cameras (two front cameras; the Lynx S10 front, rear, left, right and a 360
+view) and its actions: four `basic` ones on the right rail, the rest in groups behind **More**
+(gait, posture, tricks, system), as Unitree's app does. Edit the file and rebuild; a test checks
+it. Change an address on one handheld in the admin settings (tap the version three times). A robot that answers discovery with its model (`"robot": "lite3"` in the
 beacon) lights up its card wherever it is. The big robots (X30 with a G16, M20 with a G20) keep
 their own app.
 
