@@ -123,7 +123,7 @@ class CellValue extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (lead != null) ...[lead!, const SizedBox(width: 5)],
-        if (icon != null) ...[Icon(icon, size: 14, color: color), const SizedBox(width: 4)],
+        // the label says what it is: no icon
         Flexible(
           child: Text(
             text,
@@ -519,23 +519,18 @@ class ModeButton extends StatelessWidget {
     super.key,
     required this.remote,
     required this.label,
-    required this.hint,
     required this.onPressed,
     this.busy = false,
   });
 
   final bool remote;
-
-  /// AUTO or REMOTE, and what a tap does ("tap: REMOTE").
   final String label;
-  final String hint;
   final VoidCallback? onPressed;
   final bool busy;
 
   @override
   Widget build(BuildContext context) {
     final color = remote ? Palette.remote : Palette.auto;
-    final ink = Palette.night;
     return Semantics(
       button: true,
       label: label,
@@ -550,46 +545,24 @@ class ModeButton extends StatelessWidget {
                   HapticFeedback.mediumImpact();
                   onPressed!();
                 },
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 6, 14, 6),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                SizedBox.square(
-                  dimension: 22,
-                  child: busy
-                      ? Padding(
-                          padding: const EdgeInsets.all(3),
-                          child: CircularProgressIndicator(strokeWidth: 2, color: ink),
-                        )
-                      : Icon(
-                          remote ? Icons.sports_esports_rounded : Icons.smart_toy_rounded,
-                          size: 22,
-                          color: ink,
-                        ),
-                ),
-                const SizedBox(width: 9),
-                Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
+          child: SizedBox(
+            width: 116,
+            height: 40,
+            child: Center(
+              child: busy
+                  ? const SizedBox.square(
+                      dimension: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: Palette.night),
+                    )
+                  : Text(
                       label,
                       style: Txt.label.copyWith(
-                        fontSize: 15,
+                        fontSize: 16,
                         fontWeight: FontWeight.w700,
-                        letterSpacing: 1.2,
-                        color: ink,
+                        letterSpacing: 2,
+                        color: Palette.night,
                       ),
                     ),
-                    const SizedBox(height: 1),
-                    Text(
-                      hint,
-                      style: Txt.micro.copyWith(fontSize: 8.5, color: ink.withValues(alpha: 0.7)),
-                    ),
-                  ],
-                ),
-              ],
             ),
           ),
         ),

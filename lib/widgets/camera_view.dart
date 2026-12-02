@@ -165,13 +165,16 @@ class _CameraViewState extends State<CameraView> {
           Stack(
             fit: StackFit.expand,
             children: [
-              RawImage(image: image, fit: widget.fit, filterQuality: FilterQuality.medium),
+              if (widget.split != null)
+                CustomPaint(painter: _DualPainter(image))
+              else
+                RawImage(image: image, fit: widget.fit, filterQuality: FilterQuality.medium),
               if (widget.split == null && (widget.tags.isNotEmpty || widget.people.isNotEmpty))
                 CustomPaint(painter: _TagPainter(widget.tags, size, widget.people, widget.fit)),
             ],
           ),
         ),
-        if (widget.split != null) _SplitNames(names: widget.split!, image: size, fit: widget.fit),
+        if (widget.split != null) _SplitNames(names: widget.split!),
         ?_label(),
         ?_badges(),
         ?_zoomLevel(),
@@ -402,53 +405,59 @@ class _GridPainter extends CustomPainter {
   bool shouldRepaint(_GridPainter oldDelegate) => false;
 }
 
-/// The names of the two pictures of a side-by-side frame, over each half, and a line between.
+/// A side-by-side frame shown full screen: its left picture fills the left half of the view and
+/// its right picture the right half, each cropped to fill (as BoxFit.cover).
+class _DualPainter extends CustomPainter {
+  _DualPainter(this.image);
+
+  final ui.Image image;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final half = image.width / 2;
+    final paint = Paint()..filterQuality = FilterQuality.medium;
+    for (var i = 0; i < 2; i++) {
+      final source = Rect.fromLTWH(i * half, 0, half, image.height.toDouble());
+      final target = Rect.fromLTWH(i * size.width / 2, 0, size.width / 2, size.height);
+      final fitted = applyBoxFit(BoxFit.cover, source.size, target.size);
+      final from = Alignment.center.inscribe(fitted.source, source);
+      canvas.drawImageRect(image, from, target, paint);
+    }
+    // a hairline between the two
+    canvas.drawRect(
+      Rect.fromLTWH(size.width / 2 - 1, 0, 2, size.height),
+      Paint()..color = const Color(0xCC000000),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_DualPainter old) => old.image != image;
+}
+
+/// The names of the two pictures of a side-by-side frame, over the top middle of each half.
 class _SplitNames extends StatelessWidget {
-  const _SplitNames({required this.names, required this.image, required this.fit});
+  const _SplitNames({required this.names});
 
   final (String, String) names;
-  final Size image;
-  final BoxFit fit;
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, box) {
-        final size = box.biggest;
-        final fitted = applyBoxFit(fit, image, size);
-        final shown = Alignment.center.inscribe(fitted.destination, Offset.zero & size);
-        // each name over the top middle of its half
-        Widget name(String text, double left) => Positioned(
-          left: left,
-          width: shown.width / 2,
-          top: shown.top + 8,
-          child: Center(
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-              decoration: BoxDecoration(
-                color: const Color(0xB3000000),
-                borderRadius: BorderRadius.circular(6),
-              ),
-              child: Text(text.toUpperCase(), style: Txt.micro.copyWith(color: Palette.text)),
+    Widget name(String text) => Expanded(
+      child: Align(
+        alignment: Alignment.bottomCenter,
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 40),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(
+              color: const Color(0xB3000000),
+              borderRadius: BorderRadius.circular(6),
             ),
+            child: Text(text.toUpperCase(), style: Txt.micro.copyWith(color: Palette.text)),
           ),
-        );
-        return IgnorePointer(
-          child: Stack(
-            children: [
-              Positioned(
-                left: shown.center.dx - 1,
-                top: shown.top,
-                height: shown.height,
-                width: 2,
-                child: const ColoredBox(color: Color(0xCC000000)),
-              ),
-              name(names.$1, shown.left),
-              name(names.$2, shown.center.dx),
-            ],
-          ),
-        );
-      },
+        ),
+      ),
     );
+    return IgnorePointer(child: Row(children: [name(names.$1), name(names.$2)]));
   }
 }

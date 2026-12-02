@@ -688,7 +688,7 @@ class _DriveScreenState extends State<DriveScreen> {
           ? state.people!.boxes
           : const [],
       webrtc: s.video.renderer,
-      fit: camera?.panorama == true || camera?.dual == true ? BoxFit.contain : BoxFit.cover,
+      fit: camera?.panorama == true ? BoxFit.contain : BoxFit.cover,
       split: camera?.dual == true ? (s.t('ptz_visible'), s.t('ptz_thermal')) : null,
       // pinch zoom on the big picture of any camera but the PTZ (that one zooms itself)
       zoomable: !mapMain && camera?.ptz != true,
@@ -1227,8 +1227,6 @@ class _DriveScreenState extends State<DriveScreen> {
   Widget _figure(IconData icon, String text, {Color color = Palette.muted}) => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
-      Icon(icon, size: 13, color: color),
-      const SizedBox(width: 5),
       Flexible(
         child: Text(
           text,
@@ -1504,7 +1502,6 @@ class _DriveScreenState extends State<DriveScreen> {
             ModeButton(
               remote: state.remote,
               label: s.t(state.remote ? 'mode_remote' : 'mode_auto'),
-              hint: s.t('mode_tap', {'mode': s.t(state.remote ? 'mode_auto' : 'mode_remote')}),
               busy: _busy.contains('set_mode'),
               onPressed: client.status == LinkStatus.connected
                   ? () => _setMode(state.remote ? 'auto' : 'remote')

@@ -86,8 +86,6 @@ class PtzJoyChip extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.sports_esports_rounded, size: 17, color: ink),
-              const SizedBox(width: 6),
               Text(
                 'JOY PTZ',
                 style: Txt.label.copyWith(
