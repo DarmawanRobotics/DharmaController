@@ -121,13 +121,19 @@ void main() {
       await live(const Duration(milliseconds: 1500));
       expect(client.state.camera, cameras.last);
       if (client.state.ptz != null) {
-        // pan right and zoom in for a moment, as holding the PTZ keys does
-        client.ptz(1, 0.3, 1);
+        // JOY: the touch sticks pan right and zoom in, the robot stays where it is
+        final before = client.state.pose!;
+        await tester.runAsync(() => client.command('ptz_home'));
+        await live(const Duration(milliseconds: 300));
+        await tester.tap(find.text('JOY'));
+        await live(const Duration(milliseconds: 300));
+        services.sticks.touch(left: const Offset(1, 0.3), right: const Offset(1, 0));
         await live(const Duration(milliseconds: 1200));
-        client.ptz(0, 0, 0);
+        services.sticks.touch(left: Offset.zero, right: Offset.zero);
         await live(const Duration(milliseconds: 600));
         expect(client.state.ptz!.pan, greaterThan(20));
         expect(client.state.ptz!.zoom, greaterThan(1.3));
+        expect((client.state.pose!.x - before.x).abs(), lessThan(0.05));
       }
       await save('live_4_camera_last');
     }

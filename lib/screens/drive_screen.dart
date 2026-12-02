@@ -59,6 +59,33 @@ class _DriveScreenState extends State<DriveScreen> {
   /// The drawer with every action of the robot is open.
   bool _actionsOpen = false;
 
+  /// The sticks move the PTZ camera (JOY), the robot stands still meanwhile.
+  bool _ptzJoy = false;
+  (double, double, double) _ptzSent = (0, 0, 0);
+
+  /// A PTZ camera's picture is the big view.
+  bool get _ptzShown => s.settings.mainView != 'map' && (_camera?.ptz ?? false);
+
+  void _togglePtzJoy() {
+    if (!_ptzShown && !_ptzJoy) return;
+    setState(() => _ptzJoy = !_ptzJoy);
+    client.drive(0, 0, 0);
+    _stopPtz();
+    _show(
+      Toast(
+        s.t(_ptzJoy ? 'ptz_joy_on' : 'ptz_joy_off'),
+        color: Palette.auto,
+        icon: Icons.sports_esports_rounded,
+      ),
+    );
+  }
+
+  void _stopPtz() {
+    if (_ptzSent == (0.0, 0.0, 0.0)) return;
+    _ptzSent = (0, 0, 0);
+    client.ptz(0, 0, 0);
+  }
+
   /// The route being recorded: since when, and the stop points marked in it.
   DateTime? _recordingSince;
   final List<Offset> _marks = [];
@@ -117,6 +144,22 @@ class _DriveScreenState extends State<DriveScreen> {
     final live = s.skydroid.live;
     if (live != _skydroidLive && mounted) setState(() => _skydroidLive = live);
     final sticks = s.sticks.read(s.settings);
+    if (_ptzJoy) {
+      if (!_ptzShown) {
+        // left the PTZ picture: the sticks drive the robot again
+        _stopPtz();
+        setState(() => _ptzJoy = false);
+        return;
+      }
+      // JOY: left stick pans and tilts, the right one zooms; the robot stands still
+      client.drive(0, 0, 0);
+      final next = _covers > 0 ? (0.0, 0.0, 0.0) : (sticks.right, sticks.forward, sticks.turn);
+      if (next != _ptzSent) {
+        _ptzSent = next;
+        client.ptz(next.$1, next.$2, next.$3);
+      }
+      return;
+    }
     if (_covers > 0 || !sticks.hold) {
       client.drive(0, 0, 0);
       _hinted = false;
@@ -163,6 +206,8 @@ class _DriveScreenState extends State<DriveScreen> {
         _robotAction('stand_up');
       case GamepadButton.y when shift:
         _robotAction('sit_down');
+      case GamepadButton.y when _ptzShown || _ptzJoy:
+        _togglePtzJoy();
       default:
         break;
     }
@@ -690,23 +735,48 @@ class _DriveScreenState extends State<DriveScreen> {
           child: _notices(mapMain),
         ),
 
+        if (_ptzShown) ...[
+          Positioned(
+            key: const ValueKey('ptz-keys'),
+            left: side + 18,
+            right: _railWidth + 10,
+            // just over the line of figures; a phone's touch sticks move up over it
+            bottom: _bottomHeight + 34,
+            child: Center(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: PtzKeys(
+                  enabled: client.status == LinkStatus.connected,
+                  joystick: _ptzJoy,
+                  onJoystick: _togglePtzJoy,
+                  onMove: (pan, tilt, zoom) {
+                    if (_ptzJoy) return; // the sticks have it
+                    client.ptz(pan, tilt, zoom);
+                  },
+                  onHome: () => _run('ptz_home', label: s.t('ptz_home'), quiet: true),
+                ),
+              ),
+            ),
+          ),
+        ],
+
         if (_touchSticks) ...[
           Positioned(
             key: const ValueKey('stick-left'),
             left: side + 18,
-            bottom: _bottomHeight + 34,
+            bottom: _bottomHeight + (_ptzShown ? 84 : 34),
             child: TouchStick(
-              label: s.t('stick_drive'),
+              label: s.t(_ptzJoy ? 'stick_pan_tilt' : 'stick_drive'),
               onChanged: (value) => s.sticks.touch(left: value),
             ),
           ),
           Positioned(
             key: const ValueKey('stick-right'),
             right: _railWidth + 12,
-            bottom: _bottomHeight + 34,
+            bottom: _bottomHeight + (_ptzShown ? 84 : 34),
             child: TouchStick(
               horizontalOnly: true,
-              label: s.t('stick_turn'),
+              label: s.t(_ptzJoy ? 'stick_zoom' : 'stick_turn'),
               onChanged: (value) => s.sticks.touch(right: value),
             ),
           ),
@@ -1028,7 +1098,14 @@ class _DriveScreenState extends State<DriveScreen> {
     final last = inspection?.last;
     final language = s.settings.language;
     String pct(double? v) => v == null ? '–' : '${v.round()}%';
+    final ptz = state.ptz;
     final items = <Widget>[
+      if (_ptzShown)
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: PtzReadout(status: ptz, joystick: _ptzJoy),
+        ),
       if (mapMain && s.settings.showTrip && trip != null)
         GestureDetector(
           key: const ValueKey('trip'),
@@ -1147,7 +1224,9 @@ class _DriveScreenState extends State<DriveScreen> {
               scrollDirection: Axis.horizontal,
               child: Segments<String>(
                 height: 32,
-                fontSize: 11,
+                fontSize: cameras.length > 5 ? 10 : 11,
+                padding: cameras.length > 5 ? 7 : 10,
+                minWidth: cameras.length > 5 ? 34 : 44,
                 segments: [
                   for (final c in cameras)
                     Segment(
@@ -1161,20 +1240,6 @@ class _DriveScreenState extends State<DriveScreen> {
                 ],
                 selected: camera.id,
                 onSelect: _pickCamera,
-              ),
-            ),
-          ),
-        if (!mapMain && camera != null && camera.ptz)
-          Padding(
-            key: const ValueKey('ptz'),
-            padding: const EdgeInsets.only(bottom: 8),
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: PtzPad(
-                status: client.state.ptz,
-                enabled: client.status == LinkStatus.connected,
-                onMove: client.ptz,
-                onHome: () => _run('ptz_home', label: s.t('ptz_home'), quiet: true),
               ),
             ),
           ),

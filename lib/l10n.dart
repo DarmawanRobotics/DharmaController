@@ -366,6 +366,10 @@ const _en = <String, String>{
   'act_ptz_pose': 'PTZ pose',
   'ptz_pose_added': 'PTZ pose added to the route',
   'ptz_home': 'PTZ home',
+  'ptz_joy_on': 'Sticks move the PTZ camera; the robot stands still',
+  'ptz_joy_off': 'Sticks drive the robot again',
+  'stick_pan_tilt': 'Pan · tilt',
+  'stick_zoom': 'Zoom',
 };
 
 const _id = <String, String>{
@@ -711,4 +715,8 @@ const _id = <String, String>{
   'act_ptz_pose': 'Pose PTZ',
   'ptz_pose_added': 'Pose PTZ ditambahkan ke rute',
   'ptz_home': 'PTZ ke awal',
+  'ptz_joy_on': 'Stik menggerakkan kamera PTZ; robot diam',
+  'ptz_joy_off': 'Stik menyetir robot lagi',
+  'stick_pan_tilt': 'Pan · tilt',
+  'stick_zoom': 'Zoom',
 };

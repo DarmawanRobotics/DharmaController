@@ -30,7 +30,15 @@ void main() {
       expect(robot.cameras.last.depth, isTrue);
     }
     final s10 = robotById('s10');
-    expect(s10.cameras.map((c) => c.id), ['front', 'rear', 'left', 'right', '360', 'ptz', 'ptz_thermal']);
+    expect(s10.cameras.map((c) => c.id), [
+      'front',
+      'rear',
+      'left',
+      'right',
+      '360',
+      'ptz',
+      'ptz_thermal',
+    ]);
     expect(s10.cameras[4].panorama, isTrue);
     expect(s10.cameras.where((c) => c.ptz).map((c) => c.id), ['ptz', 'ptz_thermal']);
     expect(s10.cameras.last.thermal, isTrue);

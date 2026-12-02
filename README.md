@@ -49,7 +49,10 @@ view; the others a camera and a RealSense depth camera) and its actions: four `b
 (gait, posture, tricks, system), as Unitree's app does. Edit the file and rebuild; a test checks
 it.
 
-The Lynx S10 also has a **PTZ camera**: over its picture, keys held pan, tilt and zoom it
+The Lynx S10 also has a **PTZ camera** with two views, visible and thermal. Over either, keys
+along the bottom pan, tilt and zoom it while held, or **JOY** (also the gamepad's Y) hands the
+sticks to it: the left stick pans and tilts, the right one zooms, and the robot stands still
+until JOY is off. Its pose reads in the line of figures. On the wire: keys held pan, tilt and zoom it
 (`{"t": "ptz", "pan", "tilt", "zoom"}`, -1..1, while held), the middle one sends it home
 (`ptz_home`); while a route is recorded, **PTZ pose** takes the camera's pose into it at the
 robot's place (`ptz_add_pose`). The robot reports the pose in `state.ptz` (pan, tilt in degrees,
