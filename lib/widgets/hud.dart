@@ -26,7 +26,8 @@ class Glass extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         color: color,
-        borderRadius: BorderRadius.circular(radius),
+        // square-ish everywhere: the industrial look of the driving screen
+        borderRadius: BorderRadius.circular(radius > 8 ? 8 : radius),
         border: Border.all(color: border),
       ),
       child: Padding(padding: padding, child: child),

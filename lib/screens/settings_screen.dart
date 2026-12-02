@@ -226,7 +226,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
       labelText: label,
       isDense: true,
       suffixIcon: suffix,
-      border: const OutlineInputBorder(),
     );
     return [
       _section(t('section_connection')),
