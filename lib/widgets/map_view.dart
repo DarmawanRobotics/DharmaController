@@ -108,6 +108,7 @@ class MapView extends StatefulWidget {
     this.colorMode = 'height',
     this.afterglow = true,
     this.statsText,
+    this.insets = EdgeInsets.zero,
   });
 
   final MapViewport viewport;
@@ -133,6 +134,10 @@ class MapView extends StatefulWidget {
 
   /// The lidar's point count and scan rate as text, in the corner of the big map.
   final String Function(int points, double hz)? statsText;
+
+  /// Parts of the map under other things (the left column): the robot and the route are kept
+  /// in the rest.
+  final EdgeInsets insets;
 
   @override
   State<MapView> createState() => _MapViewState();
@@ -226,10 +231,20 @@ class _MapViewState extends State<MapView> {
     }
   }
 
+  /// The part of the view that shows (all of it on the small map).
+  Rect get _area {
+    final all = Offset.zero & _size;
+    if (widget.compact) return all;
+    final area = widget.insets.deflateRect(all);
+    return area.width < 80 || area.height < 80 ? all : area;
+  }
+
+  Offset get _focus => _area.center;
+
   /// Middle of the view (map metres), pixels per metre and the turn of the map on screen.
   ({Offset center, double scale, double rotation}) _view() {
     final viewport = widget.viewport;
-    final shorter = math.max(1.0, _size.shortestSide);
+    final shorter = math.max(1.0, _area.shortestSide);
     final pose = widget.pose;
     if (pose == null) return (center: Offset.zero, scale: shorter / viewport.span, rotation: 0.0);
     final rotation = viewport.rotationFor(pose.yaw);
@@ -271,7 +286,7 @@ class _MapViewState extends State<MapView> {
         final mx = (minX + maxX) / 2, my = (minY + maxY) / 2;
         return (
           center: Offset(mx * c + my * s, -mx * s + my * c),
-          scale: math.min(math.max(1.0, _size.width) / width, math.max(1.0, _size.height) / height),
+          scale: math.min(math.max(1.0, _area.width) / width, math.max(1.0, _area.height) / height),
           rotation: rotation,
         );
     }
@@ -287,7 +302,7 @@ class _MapViewState extends State<MapView> {
   /// The map point under [focal] in the view as it is now.
   Offset _mapPointAt(Offset focal) {
     final view = _view();
-    return view.center + _toMap(focal - _size.center(Offset.zero), view.scale, view.rotation);
+    return view.center + _toMap(focal - _focus, view.scale, view.rotation);
   }
 
   void _onScaleStart(ScaleStartDetails details) {
@@ -302,7 +317,7 @@ class _MapViewState extends State<MapView> {
 
   void _onScaleUpdate(ScaleUpdateDetails details) {
     final viewport = widget.viewport;
-    final shorter = math.max(1.0, _size.shortestSide);
+    final shorter = math.max(1.0, _area.shortestSide);
     final span = MapViewport.clampSpan(shorter / (_baseScale * details.scale));
     if (widget.pose == null) {
       viewport.zoom(span); // around the robot, which looks up the screen
@@ -325,7 +340,7 @@ class _MapViewState extends State<MapView> {
       _anchor = _mapPointAt(details.localFocalPoint);
     }
     final rotation = turned ?? _baseRotation;
-    final focal = details.localFocalPoint - _size.center(Offset.zero);
+    final focal = details.localFocalPoint - _focus;
     viewport.moveTo(_anchor - _toMap(focal, shorter / span, rotation), span, rotation);
   }
 
@@ -372,6 +387,7 @@ class _MapViewState extends State<MapView> {
                       rotation: view.rotation,
                       modeColor: widget.modeColor,
                       compact: widget.compact,
+                      area: _area,
                     ),
                   ),
                   if (!widget.compact &&
@@ -419,7 +435,11 @@ class _MapPainter extends CustomPainter {
     required this.rotation,
     required this.modeColor,
     required this.compact,
+    required this.area,
   });
+
+  /// The part of the canvas that shows; [center] is drawn in its middle.
+  final Rect area;
 
   /// Lidar scans, oldest first; the newest is drawn brightest.
   final List<LidarScan> scans;
@@ -483,8 +503,8 @@ class _MapPainter extends CustomPainter {
     Offset toScreen(double x, double y) {
       final dx = x - cx, dy = y - cy;
       return Offset(
-        size.width / 2 + (dx * rc - dy * rs) * scale,
-        size.height / 2 - (dx * rs + dy * rc) * scale,
+        area.center.dx + (dx * rc - dy * rs) * scale,
+        area.center.dy - (dx * rs + dy * rc) * scale,
       );
     }
 
@@ -507,8 +527,8 @@ class _MapPainter extends CustomPainter {
         b: -k * math.sin(theta),
         d: -k * math.sin(theta),
         e: -k * math.cos(theta),
-        tx: size.width / 2 + (dx * rc - dy * rs) * k,
-        ty: size.height / 2 - (dx * rs + dy * rc) * k,
+        tx: area.center.dx + (dx * rc - dy * rs) * k,
+        ty: area.center.dy - (dx * rs + dy * rc) * k,
         age: scans.length - 1 - i,
       );
     }
@@ -781,7 +801,7 @@ class _MapPainter extends CustomPainter {
 
   /// Not localized: lidar around the robot, robot low in the middle looking up.
   void _robotCentric(Canvas canvas, Size size) {
-    final at = Offset(size.width / 2, size.height * 0.62);
+    final at = Offset(area.center.dx, area.top + area.height * 0.62);
     _rings(canvas, size, at);
     for (var i = 0; i < scans.length; i++) {
       // robot frame: x ahead (up the screen), y left
@@ -816,7 +836,8 @@ class _MapPainter extends CustomPainter {
       old.scale != scale ||
       old.rotation != rotation ||
       old.modeColor != modeColor ||
-      old.compact != compact;
+      old.compact != compact ||
+      old.area != area;
 }
 
 /// The lidar's point count and rate, small in the corner of the big map.

@@ -623,6 +623,7 @@ class _DriveScreenState extends State<DriveScreen> {
       compact: !mapMain,
       colorMode: s.settings.lidarColor,
       afterglow: s.settings.lidarTrail,
+      insets: EdgeInsets.only(left: side + 16, top: 44, bottom: 8, right: 8),
       statsText: (points, hz) => s.t('lidar_stats', {
         'n': points >= 1000 ? '${(points / 1000).toStringAsFixed(1)}k' : '$points',
         'hz': hz.toStringAsFixed(hz < 10 ? 1 : 0),
