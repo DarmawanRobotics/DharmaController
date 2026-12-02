@@ -35,8 +35,8 @@ class Panel extends StatelessWidget {
     final body = Container(
       decoration: BoxDecoration(
         color: Palette.plate,
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: Palette.edge),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: Palette.line),
       ),
       clipBehavior: Clip.antiAlias,
       child: IntrinsicHeight(
@@ -170,14 +170,14 @@ class BarDivider extends StatelessWidget {
       : Container(height: 1, color: Palette.line);
 }
 
-/// A square icon button of a bar (disconnect, settings).
+/// A button of a bar (disconnect, settings): a raised square, clearly something to press.
 class BarButton extends StatelessWidget {
   const BarButton({
     super.key,
     required this.icon,
     required this.onPressed,
     this.tooltip,
-    this.size = 40,
+    this.size = 34,
   });
 
   final IconData icon;
@@ -187,15 +187,22 @@ class BarButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      label: tooltip,
-      child: InkWell(
-        onTap: onPressed,
-        child: SizedBox(
-          width: size,
-          height: double.infinity,
-          child: Icon(icon, size: 20, color: onPressed == null ? Palette.line : Palette.text),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      child: Semantics(
+        button: true,
+        label: tooltip,
+        child: Material(
+          color: Palette.raised,
+          borderRadius: BorderRadius.circular(10),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(10),
+            onTap: onPressed,
+            child: SizedBox.square(
+              dimension: size,
+              child: Icon(icon, size: 19, color: onPressed == null ? Palette.line : Palette.text),
+            ),
+          ),
         ),
       ),
     );
@@ -371,7 +378,7 @@ class Segments<T> extends StatelessWidget {
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: on ? segment.color : Colors.transparent,
-          borderRadius: BorderRadius.circular(4),
+          borderRadius: BorderRadius.circular(8),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -456,6 +463,203 @@ class EStopButton extends StatelessWidget {
                 letterSpacing: 0.8,
                 color: Colors.white,
               ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Something the robot reports, shown over the picture: a dark pill without an edge (it is not
+/// a button; one that opens a page ends in a chevron).
+class InfoBadge extends StatelessWidget {
+  const InfoBadge({
+    super.key,
+    required this.icon,
+    required this.text,
+    this.color = Palette.text,
+    this.onTap,
+  });
+
+  final IconData icon;
+  final String text;
+  final Color color;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final badge = Container(
+      padding: const EdgeInsets.fromLTRB(8, 4, 9, 4),
+      decoration: BoxDecoration(
+        color: const Color(0xB3000000),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: color),
+          const SizedBox(width: 5),
+          Text(text, style: Txt.label.copyWith(fontSize: 12, color: color)),
+          if (onTap != null) ...[
+            const SizedBox(width: 2),
+            Icon(Icons.chevron_right_rounded, size: 15, color: color.withValues(alpha: 0.7)),
+          ],
+        ],
+      ),
+    );
+    if (onTap == null) return badge;
+    return GestureDetector(behavior: HitTestBehavior.opaque, onTap: onTap, child: badge);
+  }
+}
+
+/// AUTO / REMOTE as one button in the colour of who drives: a tap hands over to the other.
+class ModeButton extends StatelessWidget {
+  const ModeButton({
+    super.key,
+    required this.remote,
+    required this.label,
+    required this.hint,
+    required this.onPressed,
+    this.busy = false,
+  });
+
+  final bool remote;
+
+  /// AUTO or REMOTE, and what a tap does ("tap: REMOTE").
+  final String label;
+  final String hint;
+  final VoidCallback? onPressed;
+  final bool busy;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = remote ? Palette.remote : Palette.auto;
+    final ink = Palette.night;
+    return Semantics(
+      button: true,
+      label: label,
+      child: Material(
+        color: onPressed == null ? color.withValues(alpha: 0.4) : color,
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: busy || onPressed == null
+              ? null
+              : () {
+                  HapticFeedback.mediumImpact();
+                  onPressed!();
+                },
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 6, 14, 6),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox.square(
+                  dimension: 22,
+                  child: busy
+                      ? Padding(
+                          padding: const EdgeInsets.all(3),
+                          child: CircularProgressIndicator(strokeWidth: 2, color: ink),
+                        )
+                      : Icon(
+                          remote ? Icons.sports_esports_rounded : Icons.smart_toy_rounded,
+                          size: 22,
+                          color: ink,
+                        ),
+                ),
+                const SizedBox(width: 9),
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      style: Txt.label.copyWith(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1.2,
+                        color: ink,
+                      ),
+                    ),
+                    const SizedBox(height: 1),
+                    Text(
+                      hint,
+                      style: Txt.micro.copyWith(fontSize: 8.5, color: ink.withValues(alpha: 0.7)),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The speed level as one button: three bars, the lit ones are the level; a tap goes up and
+/// wraps round to 1.
+class SpeedButton extends StatelessWidget {
+  const SpeedButton({super.key, required this.level, required this.label, required this.onPressed});
+
+  final int level;
+  final String label;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = switch (level) {
+      1 => Palette.ok,
+      2 => Palette.caution,
+      _ => Palette.remote,
+    };
+    return Semantics(
+      button: true,
+      label: '$label $level',
+      child: Material(
+        color: Palette.raised,
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () {
+            HapticFeedback.selectionClick();
+            onPressed();
+          },
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    for (var i = 1; i <= 3; i++)
+                      Container(
+                        width: 5,
+                        height: 8.0 + i * 5,
+                        margin: const EdgeInsets.only(right: 3),
+                        decoration: BoxDecoration(
+                          color: i <= level ? color : Palette.line,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(width: 6),
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(label.toUpperCase(), style: Txt.micro.copyWith(fontSize: 8.5)),
+                    const SizedBox(height: 2),
+                    Text(
+                      '$level',
+                      style: Txt.label.copyWith(fontSize: 15, fontWeight: FontWeight.w700),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
         ),

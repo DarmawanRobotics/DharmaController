@@ -24,6 +24,8 @@ class CameraView extends StatefulWidget {
     this.webrtc,
     this.fit = BoxFit.cover,
     this.label,
+    this.badges = const [],
+    this.badgeInset = 8,
   });
 
   final ValueListenable<Uint8List?> frames;
@@ -43,6 +45,12 @@ class CameraView extends StatefulWidget {
 
   /// The camera's name in a corner (which one this is).
   final String? label;
+
+  /// What the robot sees in this picture (people, the AI's last finding), along its bottom.
+  final List<Widget> badges;
+
+  /// Room under the badges (a line of figures over the bottom of the big view).
+  final double badgeInset;
 
   @override
   State<CameraView> createState() => _CameraViewState();
@@ -139,6 +147,7 @@ class _CameraViewState extends State<CameraView> {
         if (widget.tags.isNotEmpty || widget.people.isNotEmpty)
           CustomPaint(painter: _TagPainter(widget.tags, size, widget.people, widget.fit)),
         ?_label(),
+        ?_badges(),
       ],
     );
   }
@@ -165,7 +174,18 @@ class _CameraViewState extends State<CameraView> {
             },
           ),
         ?_label(),
+        ?_badges(),
       ],
+    );
+  }
+
+  Widget? _badges() {
+    if (widget.badges.isEmpty) return null;
+    return Positioned(
+      left: 8,
+      right: 8,
+      bottom: widget.badgeInset,
+      child: Wrap(spacing: 6, runSpacing: 6, children: widget.badges),
     );
   }
 

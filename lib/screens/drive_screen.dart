@@ -8,16 +8,14 @@ import 'package:gamepads/gamepads.dart';
 import '../input/skydroid_input.dart';
 import '../l10n.dart' show categoryLabel;
 import '../net/teleop_client.dart';
-import '../protocol/messages.dart' show RobotState;
+import '../protocol/messages.dart' show RobotState, formatDistance, formatDuration;
 import '../robot_actions.dart';
 import '../robots.dart';
 import '../settings.dart';
 import '../theme.dart';
 import '../widgets/camera_view.dart';
-import '../widgets/glance.dart';
 import '../widgets/hud.dart';
 import '../widgets/industrial.dart';
-import '../widgets/trip_panel.dart';
 import '../widgets/map_view.dart';
 import '../widgets/touch_stick.dart';
 import 'patrol_screen.dart';
@@ -609,6 +607,8 @@ class _DriveScreenState extends State<DriveScreen> {
       webrtc: s.video.renderer,
       fit: camera?.panorama == true ? BoxFit.contain : BoxFit.cover,
       label: mapMain ? camera?.label(s.settings.language) : null,
+      badges: _cameraBadges(compact: mapMain),
+      badgeInset: mapMain ? 8 : 38,
     );
     final map = MapView(
       viewport: _viewport,
@@ -623,11 +623,7 @@ class _DriveScreenState extends State<DriveScreen> {
       compact: !mapMain,
       colorMode: s.settings.lidarColor,
       afterglow: s.settings.lidarTrail,
-      insets: EdgeInsets.only(left: side + 16, top: 44, bottom: 8, right: 8),
-      statsText: (points, hz) => s.t('lidar_stats', {
-        'n': points >= 1000 ? '${(points / 1000).toStringAsFixed(1)}k' : '$points',
-        'hz': hz.toStringAsFixed(hz < 10 ? 1 : 0),
-      }),
+      insets: EdgeInsets.only(left: side + 16, top: 44, bottom: 34, right: 8),
     );
 
     return Stack(
@@ -660,13 +656,14 @@ class _DriveScreenState extends State<DriveScreen> {
           // the map listens to the viewport itself: a pinch does not rebuild the whole screen
           child: ListenableBuilder(listenable: _viewport, builder: (context, _) => _viewButtons()),
         ),
+        // trip, lidar and the robot's computer in one line along the bottom of the view
         Positioned(
-          key: const ValueKey('telemetry'),
-          left: 8,
-          top: viewTop + 8 + insetHeight + 6 + 34 + 6,
-          width: side,
-          bottom: _bottomHeight + 8,
-          child: _telemetry(),
+          key: const ValueKey('info'),
+          left: 0,
+          right: _railWidth,
+          bottom: _bottomHeight,
+          height: 30,
+          child: _infoStrip(),
         ),
 
         // the camera choice and the notices, over the middle of the view
@@ -682,7 +679,7 @@ class _DriveScreenState extends State<DriveScreen> {
           Positioned(
             key: const ValueKey('stick-left'),
             left: side + 18,
-            bottom: _bottomHeight + 10,
+            bottom: _bottomHeight + 34,
             child: TouchStick(
               label: s.t('stick_drive'),
               onChanged: (value) => s.sticks.touch(left: value),
@@ -691,7 +688,7 @@ class _DriveScreenState extends State<DriveScreen> {
           Positioned(
             key: const ValueKey('stick-right'),
             right: _railWidth + 12,
-            bottom: _bottomHeight + 10,
+            bottom: _bottomHeight + 34,
             child: TouchStick(
               horizontalOnly: true,
               label: s.t('stick_turn'),
@@ -970,41 +967,120 @@ class _DriveScreenState extends State<DriveScreen> {
     );
   }
 
-  /// The inspection, people, the robot's computer and the trip meter, scrolling when they do not
-  /// fit.
-  Widget _telemetry() {
+  /// What the robot sees in the camera picture: the people in it and the AI's last finding
+  /// (a tap opens the inspection page).
+  List<Widget> _cameraBadges({required bool compact}) {
     final state = client.state;
-    final panels = <Widget>[
-      GlancePanel(
-        state: state,
-        language: s.settings.language,
-        showLoad: s.settings.showLoad,
-        onTap: (client.welcome?.has('inspection_set') ?? false) ? _openPatrol : null,
-      ),
-      if (s.settings.showTrip && state.trip != null)
-        TripPanel(
-          trip: state.trip!,
-          language: s.settings.language,
-          onReset: (client.welcome?.has('trip_reset') ?? false) ? _resetTrip : null,
+    final language = s.settings.language;
+    final people = state.people;
+    final inspection = state.inspection;
+    final badges = <Widget>[];
+    if (people != null && people.on && people.state == 'running' && people.count != null) {
+      final n = people.count!;
+      badges.add(
+        InfoBadge(
+          icon: n > 0 ? Icons.person_rounded : Icons.person_outline_rounded,
+          text: compact ? '$n' : (n == 1 ? s.t('person_one') : s.t('people_count', {'n': n})),
+          color: n > 0 ? Palette.caution : Palette.muted,
+        ),
+      );
+    }
+    final last = inspection?.last;
+    if (inspection != null && inspection.on && inspection.state == 'running' && last != null) {
+      final what = last.clear ? s.t('cat_none') : categoryLabel(language, last.category);
+      final age = last.age;
+      badges.add(
+        InfoBadge(
+          icon: last.clear ? Icons.check_circle_rounded : Icons.report_rounded,
+          text: compact || age == null ? what : '$what · ${s.t('ago_s', {'n': age})}',
+          color: last.clear ? Palette.ok : (last.reported ? Palette.stop : Palette.caution),
+          onTap: compact || !(client.welcome?.has('inspection_set') ?? false) ? null : _openPatrol,
+        ),
+      );
+    }
+    return badges;
+  }
+
+  /// One quiet line of figures along the bottom of the view: the trip (hold to reset), the lidar
+  /// and the robot's computer.
+  Widget _infoStrip() {
+    final state = client.state;
+    final trip = state.trip;
+    final load = state.load;
+    String pct(double? v) => v == null ? '–' : '${v.round()}%';
+    final items = <Widget>[
+      if (s.settings.showTrip && trip != null)
+        GestureDetector(
+          key: const ValueKey('trip'),
+          behavior: HitTestBehavior.opaque,
+          onLongPress: (client.welcome?.has('trip_reset') ?? false) ? _resetTrip : null,
+          child: _figure(
+            Icons.route_rounded,
+            '${formatDistance(trip.distance)} · ${formatDuration(trip.movingSeconds)} · '
+            '${trip.speed.toStringAsFixed(2)} m/s',
+          ),
+        ),
+      if (client.lidarEnabled && client.lidarCount > 0)
+        _figure(
+          Icons.radar_rounded,
+          s.t('lidar_stats', {
+            'n': client.lidarCount >= 1000
+                ? '${(client.lidarCount / 1000).toStringAsFixed(1)}k'
+                : '${client.lidarCount}',
+            'hz': client.lidarHz.toStringAsFixed(client.lidarHz < 10 ? 1 : 0),
+          }),
+        ),
+      if (s.settings.showLoad && load != null)
+        _figure(
+          Icons.memory_rounded,
+          [
+            'CPU ${pct(load.cpu)}',
+            if (load.gpu != null) 'GPU ${pct(load.gpu)}',
+            if (load.temp != null) '${load.temp!.round()}°C',
+          ].join(' · '),
+          color: (load.temp ?? 0) >= 80 || (load.cpu ?? 0) >= 90 ? Palette.caution : Palette.muted,
         ),
     ];
-    return ShaderMask(
-      // the list fades out at the bottom edge instead of being cut
-      shaderCallback: (rect) => const LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [Colors.white, Colors.white, Colors.transparent],
-        stops: [0, 0.9, 1],
-      ).createShader(rect),
-      blendMode: BlendMode.dstIn,
-      child: ListView.separated(
-        padding: const EdgeInsets.only(bottom: 16),
-        itemCount: panels.length,
-        separatorBuilder: (context, _) => const SizedBox(height: 6),
-        itemBuilder: (context, i) => panels[i],
+    return IgnorePointer(
+      ignoring: items.isEmpty,
+      child: DecoratedBox(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.bottomCenter,
+            end: Alignment.topCenter,
+            colors: [Color(0xE6000000), Color(0x00000000)],
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 6, 12, 4),
+          child: Row(
+            children: [
+              for (final (i, item) in items.indexed) ...[
+                if (i > 0) const SizedBox(width: 18),
+                Flexible(child: item),
+              ],
+            ],
+          ),
+        ),
       ),
     );
   }
+
+  Widget _figure(IconData icon, String text, {Color color = Palette.muted}) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Icon(icon, size: 13, color: color),
+      const SizedBox(width: 5),
+      Flexible(
+        child: Text(
+          text,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: Txt.figure.copyWith(fontSize: 11.5, color: color),
+        ),
+      ),
+    ],
+  );
 
   // ---------------------------------------------------------------- over the view
 
@@ -1263,47 +1339,16 @@ class _DriveScreenState extends State<DriveScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 8),
         child: Row(
           children: [
-            Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(s.t('bar_mode').toUpperCase(), style: Txt.micro.copyWith(fontSize: 8.5)),
-                const SizedBox(height: 3),
-                Segments<String>(
-                  height: 32,
-                  minWidth: 64,
-                  busy: _busy.contains('set_mode'),
-                  segments: [
-                    Segment('auto', s.t('mode_auto'), color: Palette.auto),
-                    Segment('remote', s.t('mode_remote'), color: Palette.remote),
-                  ],
-                  selected: state.remote ? 'remote' : 'auto',
-                  onSelect: client.status == LinkStatus.connected ? _setMode : null,
-                ),
-              ],
+            ModeButton(
+              remote: state.remote,
+              label: s.t(state.remote ? 'mode_remote' : 'mode_auto'),
+              hint: s.t('mode_tap', {'mode': s.t(state.remote ? 'mode_auto' : 'mode_remote')}),
+              busy: _busy.contains('set_mode'),
+              onPressed: client.status == LinkStatus.connected
+                  ? () => _setMode(state.remote ? 'auto' : 'remote')
+                  : null,
             ),
-            const SizedBox(width: 10),
-            Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(s.t('bar_speed').toUpperCase(), style: Txt.micro.copyWith(fontSize: 8.5)),
-                const SizedBox(height: 3),
-                Segments<int>(
-                  height: 32,
-                  minWidth: 26,
-                  padding: 8,
-                  segments: [
-                    for (var level = 1; level <= 3; level++)
-                      Segment(level, '$level', color: Palette.text),
-                  ],
-                  selected: s.settings.gear,
-                  onSelect: _setGear,
-                ),
-              ],
-            ),
-            const SizedBox(width: 8),
-            const BarDivider(),
+            const SizedBox(width: 6),
             Expanded(
               child: Center(
                 child: SingleChildScrollView(
@@ -1382,6 +1427,12 @@ class _DriveScreenState extends State<DriveScreen> {
                   ),
                 ),
               ),
+            ),
+            const SizedBox(width: 6),
+            SpeedButton(
+              level: s.settings.gear,
+              label: s.t('bar_speed'),
+              onPressed: () => _setGear(s.settings.gear % 3 + 1),
             ),
           ],
         ),

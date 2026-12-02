@@ -118,6 +118,11 @@ class TeleopClient extends ChangeNotifier {
   final lidarPoints = ValueNotifier<Float32List?>(null);
   final routePoints = ValueNotifier<List<RoutePoint>>(const []);
 
+  /// Points in the last lidar scan and scans per second (smoothed).
+  int lidarCount = 0;
+  double lidarHz = 0;
+  DateTime? _lastScan;
+
   bool cameraEnabled = true;
   bool lidarEnabled = true;
   double cameraFps = 8;
@@ -221,6 +226,9 @@ class TeleopClient extends ChangeNotifier {
     trail.clear();
     cameraFrame.value = null;
     lidarPoints.value = null;
+    lidarCount = 0;
+    lidarHz = 0;
+    _lastScan = null;
     routePoints.value = const [];
     _address = null; // late datagrams of this robot are ignored from now on
     _setStatus(LinkStatus.idle);
@@ -508,7 +516,18 @@ class TeleopClient extends ChangeNotifier {
       case streamCamera:
         if (cameraEnabled) cameraFrame.value = frame.payload;
       case streamLidar:
-        if (lidarEnabled) lidarPoints.value = decodePoints(frame.payload);
+        if (lidarEnabled) {
+          final points = decodePoints(frame.payload);
+          final now = DateTime.now();
+          final last = _lastScan;
+          if (last != null) {
+            final gap = now.difference(last).inMicroseconds / 1e6;
+            if (gap > 0) lidarHz = lidarHz == 0 ? 1 / gap : lidarHz * 0.8 + 0.2 / gap;
+          }
+          _lastScan = now;
+          lidarCount = points.length ~/ 3;
+          lidarPoints.value = points;
+        }
       case streamRoute:
         routePoints.value = decodeRoute(frame.payload);
     }
