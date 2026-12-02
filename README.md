@@ -4,12 +4,12 @@
 
 # Pashupati Controller
 
-**The handheld for [Pashupati](https://github.com/DarmawanRobotics/Pashupati) patrol robots: drive
-them, watch through their camera, teach routes and run their AI inspection, from a Retroid
-Pocket 4 or any Android device in landscape.**
+**One handheld app for the small patrol robots (Genisom L1W EDU, Unitree Go2 EDU, DEEP Robotics
+Lite3 and Lynx S10): drive them, watch through their camera, teach routes and run their AI
+inspection, from a Skydroid G12, a Retroid Pocket or any Android phone in landscape.**
 
 [![CI](https://github.com/DarmawanRobotics/PashupatiController/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/DarmawanRobotics/PashupatiController/actions/workflows/ci.yml)
-![Version](https://img.shields.io/badge/version-2.8.0-4FD1C5)
+![Version](https://img.shields.io/badge/version-3.0.0-4FD1C5)
 ![Flutter](https://img.shields.io/badge/Flutter-3.35%2B-02569B?logo=flutter&logoColor=white)
 ![Android](https://img.shields.io/badge/Android-11%2B-3DDC84?logo=android&logoColor=white)
 ![Robot](https://img.shields.io/badge/robot-ROS%202%20Humble-22314E?logo=ros&logoColor=white)
@@ -17,8 +17,8 @@ Pocket 4 or any Android device in landscape.**
 ![Languages](https://img.shields.io/badge/UI-Indonesia%20%7C%20English-FF9F43)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
-[Features](#features) · [Install](#install) · [Robot side](#robot-side) ·
-[Controls](#controls) · [Develop](#develop)
+[Robots and handhelds](#robots-and-handhelds) · [Features](#features) · [Install](#install) ·
+[Robot side](#robot-side) · [Controls](#controls) · [Dummy robot](#dummy-robot) · [Develop](#develop)
 
 </div>
 
@@ -27,6 +27,36 @@ Pocket 4 or any Android device in landscape.**
 The app talks the UDP teleop protocol v1 straight to the robot's `teleop_udp_node`
 ([PROTOCOL.md](https://github.com/DarmawanRobotics/Pashupati/blob/dev/src/robot_bridge/PROTOCOL.md)),
 and takes the video over WebRTC. There is no ROS on the handheld.
+
+## Robots and handhelds
+
+One app, one token, one receiver on every robot (`teleop_udp_node`). The start screen has a card
+per robot; tap it to drive. Its address is built in, so nothing has to be typed.
+
+| Robot | Default address | Usual handheld |
+|---|---|---|
+| Genisom L1W EDU | `192.168.234.235` | any |
+| Unitree Go2 EDU | `192.168.123.18` | any |
+| DEEP Robotics Lite3 | `192.168.234.234` | Retroid Pocket |
+| DEEP Robotics Lynx S10 | `192.168.1.110` | Skydroid G12 |
+
+Change an address in the admin settings (tap the version three times), or the defaults in
+`lib/robots.dart`. A robot that answers discovery with its model (`"robot": "lite3"` in the
+beacon) lights up its card wherever it is. The big robots (X30 with a G16, M20 with a G20) keep
+their own app.
+
+The handheld is found by itself from Android's model name: a **Skydroid G12** drives with its own
+sticks (Skydroid's SDK, `tool/skydroid_sdk.sh`), a **Retroid Pocket** with its gamepad, any
+other **phone or tablet** with touch sticks (or a Bluetooth pad). Tap the badge on the start
+screen, or Settings, Controller, to pick one by hand.
+
+The token is the same for every robot. Build it in so nobody types it:
+
+```bash
+flutter build apk --release --dart-define=TELEOP_TOKEN=<secret>
+```
+
+or enter it once in the admin settings. Robot pictures live in `assets/images/robots/`.
 
 ## Features
 
@@ -72,6 +102,12 @@ and takes the video over WebRTC. There is no ROS on the handheld.
   since the last reset. The robot counts (also with no handheld connected) and keeps it across
   restarts; hold the panel to reset it to zero. Needs Pashupati with `odometry/trip`.
 
+**Map and lidar**
+- Lidar points coloured by height or by distance (or plain), sized with the zoom; the last scans
+  fade out behind the newest. Range rings, a view cone, the point count and scan rate.
+- Drawn from flat reused buffers, one batch per colour: smooth at 10 Hz scans of thousands of
+  points. The sticks go out the moment they move (up to 40 Hz), a stop at once.
+
 **Everything else**
 - Finds robots on the LAN by itself, and connects with a token.
 - Indonesian and English.
@@ -84,7 +120,7 @@ and takes the video over WebRTC. There is no ROS on the handheld.
 browser or file manager once), or from a computer:
 
 ```bash
-adb install -r pashupati-controller-2.8.0.apk     # -r: update in place, settings kept
+adb install -r pashupati-controller-3.0.0.apk     # -r: update in place, settings kept
 ```
 
 Releases are signed with one release key, so a newer release installs over an older one.
@@ -168,6 +204,26 @@ but zero reaches the robot until *Hold to release* is held for a second.
 on screen, language, and how long the robot inspects at a stop point. A gamepad test is there
 too.
 
+## Dummy robot
+
+A pretend robot for trying the app without one (`tool/dummy_robot`): a hall with pillars,
+shelves and crates, a 5-layer lidar, a camera view, a patrol loop with stop points, battery,
+inspection, people and the trip meter. It drives in REMOTE, records routes and patrols in AUTO.
+
+```bash
+cd tool/dummy_robot && dart pub get
+dart run bin/dummy_robot.dart --robot lite3      # or l1w, go2, s10; --token to require one
+```
+
+- On a phone or the Retroid on the same Wi-Fi as the computer: its card lights up on the start
+  screen (broadcast discovery); tap it.
+- On an Android emulator: set the robot's address to `10.0.2.2` in the admin settings.
+- On the computer itself (`flutter run -d macos`, needs Xcode): the app probes `127.0.0.1`.
+  A keyboard drives there: W A S D, Q E or the arrows.
+
+`flutter test --dart-define=DUMMY=true test/dummy_live_test.dart` drives the app against a
+running dummy and saves screenshots in `build/screenshots`.
+
 ## Develop
 
 ```
@@ -197,11 +253,11 @@ Bump `version` in `pubspec.yaml` (the name and the `+` build number), merge it t
 that commit with the same version:
 
 ```bash
-git tag v2.8.0 && git push origin v2.8.0
+git tag v3.0.0 && git push origin v3.0.0
 ```
 
-The `release` workflow tests, builds and publishes `pashupati-controller-2.8.0.apk` (and its
-SHA-256) as the GitHub Release `v2.8.0`. A tag that differs from `pubspec.yaml` fails the run.
+The `release` workflow tests, builds and publishes `pashupati-controller-3.0.0.apk` (and its
+SHA-256) as the GitHub Release `v3.0.0`. A tag that differs from `pubspec.yaml` fails the run.
 
 The release key lives in four repository secrets (Settings → Secrets and variables → Actions):
 `ANDROID_KEYSTORE_BASE64` (the keystore, `base64 -w0 release.jks`), `ANDROID_KEYSTORE_PASSWORD`,

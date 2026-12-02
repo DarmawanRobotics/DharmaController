@@ -1,0 +1,10 @@
+name: dummy_robot
+description: A pretend robot on this computer that speaks the teleop protocol v1, to try the app without a robot.
+publish_to: none
+version: 1.0.0
+
+environment:
+  sdk: ">=3.5.0 <4.0.0"
+
+dependencies:
+  image: ">=4.2.0 <5.0.0"
