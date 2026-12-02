@@ -2,17 +2,23 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'input/gamepad_input.dart';
+import 'input/skydroid_input.dart';
+import 'input/sticks.dart';
 import 'l10n.dart';
 import 'net/discovery.dart';
 import 'net/teleop_client.dart';
 import 'net/webrtc_video.dart';
+
+/// Which sticks drive the robot: the first live of the H12's, a gamepad and the touch sticks, or
+/// only one of them (a phone or tablet: [touch]).
+enum InputMode { auto, h12, gamepad, touch }
 
 /// Handheld settings, kept on the device. The connection part is hidden behind three taps on
 /// the version; the rest is under the gear while driving.
 class AppSettings extends ChangeNotifier {
   AppSettings._(this._prefs);
 
-  static const defaultHost = '192.168.234.234';
+  static const defaultHost = '192.168.1.106'; // the X30's navigation host on its Wi-Fi
   static const defaultPort = 9870;
 
   /// Share of the robot's speed limits per speed level.
@@ -30,7 +36,7 @@ class AppSettings extends ChangeNotifier {
   String get host => _prefs.getString('host') ?? defaultHost;
   int get port => _prefs.getInt('port') ?? defaultPort;
   String get token => _prefs.getString('token') ?? '';
-  String get handheldName => _prefs.getString('name') ?? 'Retroid';
+  String get handheldName => _prefs.getString('name') ?? 'H12';
   String get language => _prefs.getString('language') ?? 'id';
 
   /// Camera video from the robot, and its rate.
@@ -58,6 +64,26 @@ class AppSettings extends ChangeNotifier {
   /// Speed level 1..3, see [speedScale].
   int get gear => _gear(_prefs.getInt('gear') ?? 1);
 
+  /// Which sticks drive: [InputMode.auto] takes the H12's, else a gamepad, else the touch sticks.
+  InputMode get input => InputMode.values.firstWhere(
+    (mode) => mode.name == _prefs.getString('input'),
+    orElse: () => InputMode.auto,
+  );
+
+  /// The H12 channels (1-based) of forward, right and turn right; the H12's left stick drives
+  /// and strafes, its right stick turns.
+  List<int> get h12Channels {
+    final parts = (_prefs.getString('h12_channels') ?? '2,1,3').split(',');
+    final values = parts.map(int.tryParse).whereType<int>().toList();
+    return values.length == 3 && values.every((c) => c >= 1 && c <= 16) ? values : const [2, 1, 3];
+  }
+
+  /// Whether each of [h12Channels] is reversed.
+  List<bool> get h12Invert {
+    final text = _prefs.getString('h12_invert') ?? '000';
+    return text.length == 3 ? [for (final c in text.split('')) c == '1'] : const [false, false, false];
+  }
+
   static int _gear(int value) => value < 1 ? 1 : (value > 3 ? 3 : value);
 
   Future<void> update({
@@ -75,6 +101,9 @@ class AppSettings extends ChangeNotifier {
     bool? showTrip,
     double? stopDwell,
     int? gear,
+    InputMode? input,
+    List<int>? h12Channels,
+    List<bool>? h12Invert,
   }) async {
     final writes = <Future<void>>[
       if (host != null) _prefs.setString('host', host.trim()),
@@ -91,6 +120,11 @@ class AppSettings extends ChangeNotifier {
       if (showTrip != null) _prefs.setBool('show_trip', showTrip),
       if (stopDwell != null) _prefs.setDouble('dwell', stopDwell),
       if (gear != null) _prefs.setInt('gear', _gear(gear)),
+      if (input != null) _prefs.setString('input', input.name),
+      if (h12Channels != null && h12Channels.length == 3)
+        _prefs.setString('h12_channels', h12Channels.join(',')),
+      if (h12Invert != null && h12Invert.length == 3)
+        _prefs.setString('h12_invert', h12Invert.map((b) => b ? '1' : '0').join()),
     ];
     // the cache holds the new values already: apply them now, the disk catches up
     notifyListeners();
@@ -106,12 +140,21 @@ class Services {
     required this.discovery,
     required this.gamepad,
     required this.video,
-  });
+    SkydroidInput? skydroid,
+  }) : skydroid = skydroid ?? SkydroidInput() {
+    sticks = Sticks(skydroid: this.skydroid, gamepad: gamepad);
+  }
 
   final AppSettings settings;
   final TeleopClient client;
   final Discovery discovery;
   final GamepadInput gamepad;
+
+  /// The Skydroid H12's own sticks and keys (its SDK in the build).
+  final SkydroidInput skydroid;
+
+  /// The drive sticks: the H12's, a gamepad's or the touch screen's.
+  late final Sticks sticks;
 
   /// The robot camera over WebRTC, when the robot offers it.
   final WebRtcVideo video;

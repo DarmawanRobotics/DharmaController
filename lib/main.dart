@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -23,6 +25,12 @@ Future<void> main() async {
     gamepad: GamepadInput()..start(),
     video: WebRtcVideo(),
   );
+  // the H12's own sticks, when the SDK is built in and this is a Skydroid handheld; chosen in the
+  // settings, also when the SDK does not know the handheld's model
+  void startSkydroid() =>
+      unawaited(services.skydroid.start(force: services.settings.input == InputMode.h12));
+  startSkydroid();
+  services.settings.addListener(startSkydroid);
   runApp(TeleopApp(services: services));
 }
 
@@ -34,7 +42,7 @@ class TeleopApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Pashupati Teleop',
+      title: 'Pashupati Controller',
       debugShowCheckedModeBanner: false,
       theme: buildTheme(),
       home: ConnectScreen(services: services),
