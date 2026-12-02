@@ -115,8 +115,8 @@ const robots = <RobotProfile>[
   ),
   RobotProfile(
     id: 's10',
-    name: 'S10',
-    maker: 'Lynk',
+    name: 'Lynx S10',
+    maker: 'Deep Robotics',
     host: '192.168.1.110',
     accent: Color(0xFFB98CFF),
     recommended: Controller.g12,
