@@ -9,6 +9,18 @@ abstract final class Palette {
   static const glass = Color(0xA6111A1F);
   static const glassHigh = Color(0xE6111A1F);
   static const line = Color(0x24FFFFFF);
+
+  /// The status bar, the bottom bar and the rail: solid, a shade above the night.
+  static const bar = Color(0xFA0C1317);
+
+  /// A panel over the video: nearly solid, so text stays readable on any picture.
+  static const plate = Color(0xFC0D151A);
+
+  /// Raised parts in a bar or a panel (an unselected segment, a tile).
+  static const raised = Color(0xFF17232A);
+
+  /// Panel edges, a little stronger than [line].
+  static const edge = Color(0x33FFFFFF);
   static const text = Color(0xFFF1F4F5);
   static const muted = Color(0xFF9DA9AF);
 
@@ -63,6 +75,16 @@ abstract final class Txt {
     fontSize: 11.5,
     fontWeight: FontWeight.w500,
     height: 1.2,
+    color: Palette.muted,
+  );
+
+  /// Small capitals over a value: the labels of an instrument panel.
+  static const micro = TextStyle(
+    fontFamily: family,
+    fontSize: 9.5,
+    fontWeight: FontWeight.w700,
+    height: 1.0,
+    letterSpacing: 1.3,
     color: Palette.muted,
   );
   static const figure = TextStyle(

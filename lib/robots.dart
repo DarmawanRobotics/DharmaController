@@ -57,8 +57,8 @@ Controller detectController({required String model, required String skydroidDevi
 }
 
 /// A view the robot streams: what the app asks for (`camera_name`) and what it is called.
-class CameraView {
-  const CameraView(this.id, this.labelId, this.labelEn, {this.panorama = false});
+class RobotCamera {
+  const RobotCamera(this.id, this.labelId, this.labelEn, {this.panorama = false});
 
   final String id;
   final String labelId;
@@ -132,10 +132,14 @@ class RobotProfile {
         if (json['cameras'] is List)
           for (final c in json['cameras'] as List)
             if (c is Map && c['id'] is String)
-              CameraView(
+              RobotCamera(
                 c['id'] as String,
-                c['label'] is Map ? str((c['label'] as Map)['id'], c['id'] as String) : c['id'] as String,
-                c['label'] is Map ? str((c['label'] as Map)['en'], c['id'] as String) : c['id'] as String,
+                c['label'] is Map
+                    ? str((c['label'] as Map)['id'], c['id'] as String)
+                    : c['id'] as String,
+                c['label'] is Map
+                    ? str((c['label'] as Map)['en'], c['id'] as String)
+                    : c['id'] as String,
                 panorama: c['panorama'] == true,
               ),
       ],
@@ -169,7 +173,7 @@ class RobotProfile {
   final String note;
 
   /// The views it streams, the first by default.
-  final List<CameraView> cameras;
+  final List<RobotCamera> cameras;
 
   /// Its actions on the right rail at once, and the rest behind "More".
   final List<ActionRef> basic;

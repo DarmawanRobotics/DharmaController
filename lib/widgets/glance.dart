@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import '../l10n.dart';
 import '../protocol/messages.dart';
 import '../theme.dart';
-import 'hud.dart';
+import 'industrial.dart';
 
 /// What the robot sees and how hard it works, at a glance under the small view: the last
 /// inspection (clear or a finding), the people in view, the computer's load and the robot's
@@ -43,9 +43,8 @@ class GlancePanel extends StatelessWidget {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
-      child: Glass(
-        radius: 12,
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+      child: Panel(
+        title: t('panel_status'),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -96,10 +95,9 @@ class GlancePanel extends StatelessWidget {
     switch (people.state) {
       case 'running':
         final count = people.count;
-        final text =
-            count == null
-                ? t('people_waiting')
-                : (count == 1 ? t('person_one') : t('people_count', {'n': count}));
+        final text = count == null
+            ? t('people_waiting')
+            : (count == 1 ? t('person_one') : t('people_count', {'n': count}));
         return _row(Icons.person_rounded, Palette.auto, text, strong: count != null);
       case 'loading':
         return _row(Icons.person_rounded, Palette.caution, t('people_loading'));
@@ -119,10 +117,9 @@ class GlancePanel extends StatelessWidget {
     final compute = [load.cpu, load.gpu].whereType<double>().fold<double>(0, math.max);
     final used = load.ramUsed;
     final total = load.ramTotal;
-    final ram =
-        used != null && total != null
-            ? '${used.toStringAsFixed(1)}/${total.toStringAsFixed(1)} GB'
-            : percent(load.ram);
+    final ram = used != null && total != null
+        ? '${used.toStringAsFixed(1)}/${total.toStringAsFixed(1)} GB'
+        : percent(load.ram);
     final temp = load.temp;
     final memory = math.max(level(load.ram, 80, 90), level(temp, 75, 85));
     return [

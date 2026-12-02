@@ -39,11 +39,10 @@ void main() {
   });
 
   test('the link state comes as text and junk is ignored', () {
-    final input =
-        SkydroidInput()
-          ..onEvent('connected')
-          ..onEvent(42)
-          ..onEvent(<Object?>[]);
+    final input = SkydroidInput()
+      ..onEvent('connected')
+      ..onEvent(42)
+      ..onEvent(<Object?>[]);
     expect(input.state, 'connected');
     expect(input.channels, isEmpty);
     expect(input.live, isFalse);

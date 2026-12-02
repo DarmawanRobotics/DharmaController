@@ -81,35 +81,34 @@ class _SettingsScreenState extends State<SettingsScreen> {
         body: SafeArea(
           child: ListenableBuilder(
             listenable: _settings,
-            builder:
-                (context, _) => Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 4, 16, 8),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+            builder: (context, _) => Padding(
+              padding: const EdgeInsets.fromLTRB(8, 4, 16, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
                     children: [
-                      Row(
-                        children: [
-                          IconButton(
-                            onPressed: () => Navigator.of(context).pop(),
-                            icon: const Icon(Icons.arrow_back_rounded),
-                          ),
-                          Expanded(child: Text(t('settings'), style: Txt.title)),
-                        ],
+                      IconButton(
+                        onPressed: () => Navigator.of(context).pop(),
+                        icon: const Icon(Icons.arrow_back_rounded),
                       ),
-                      const SizedBox(height: 4),
-                      Expanded(
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Expanded(flex: 6, child: _form()),
-                            const SizedBox(width: 16),
-                            Expanded(flex: 5, child: _controls()),
-                          ],
-                        ),
-                      ),
+                      Expanded(child: Text(t('settings'), style: Txt.title)),
                     ],
                   ),
-                ),
+                  const SizedBox(height: 4),
+                  Expanded(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(flex: 6, child: _form()),
+                        const SizedBox(width: 16),
+                        Expanded(flex: 5, child: _controls()),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
       ),
@@ -140,10 +139,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
             expandedInsets: EdgeInsets.zero,
             onSelectionChanged: (selection) => _settings.update(gear: selection.first),
           ),
-          hint:
-              limits == null
-                  ? t('speed_share', {'p': (share * 100).round()})
-                  : t('speed_max', {'v': (limits[0] * share).toStringAsFixed(2)}),
+          hint: limits == null
+              ? t('speed_share', {'p': (share * 100).round()})
+              : t('speed_max', {'v': (limits[0] * share).toStringAsFixed(2)}),
         ),
         _switch(t('deadman'), _settings.deadman, (value) => _settings.update(deadman: value)),
         if (_settings.controller == Controller.g12) ...[_section(t('h12_sticks')), _h12Mapping()],
@@ -261,11 +259,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
           selected: {_settings.chosenController?.name ?? 'auto'},
           showSelectedIcon: false,
           expandedInsets: EdgeInsets.zero,
-          onSelectionChanged:
-              (selection) =>
-                  selection.first == 'auto'
-                      ? _settings.update(autoController: true)
-                      : _settings.update(controller: Controller.values.byName(selection.first)),
+          onSelectionChanged: (selection) => selection.first == 'auto'
+              ? _settings.update(autoController: true)
+              : _settings.update(controller: Controller.values.byName(selection.first)),
         ),
         hint: '${_settings.controller.label}: ${t('controller_hint_${_settings.controller.name}')}',
       ),
@@ -318,15 +314,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return ListenableBuilder(
       listenable: Listenable.merge([video, client]),
       builder: (context, _) {
-        final String? text =
-            !_settings.video || !client.isLive
-                ? null
-                : switch (video.link) {
-                  VideoLink.playing => t('video_webrtc'),
-                  VideoLink.connecting => t('video_connecting'),
-                  VideoLink.failed => t('video_failed', {'why': video.error}),
-                  VideoLink.off => client.welcome?.video == null ? t('video_jpeg') : null,
-                };
+        final String? text = !_settings.video || !client.isLive
+            ? null
+            : switch (video.link) {
+                VideoLink.playing => t('video_webrtc'),
+                VideoLink.connecting => t('video_connecting'),
+                VideoLink.failed => t('video_failed', {'why': video.error}),
+                VideoLink.off => client.welcome?.video == null ? t('video_jpeg') : null,
+              };
         if (text == null) return const SizedBox.shrink();
         final color = video.link == VideoLink.failed ? Palette.caution : Palette.muted;
         return Padding(
@@ -451,8 +446,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               Text(t('h12_invert'), style: Txt.small),
               Checkbox(
                 value: invert[i],
-                onChanged:
-                    (value) => _settings.update(skydroidInvert: [...invert]..[i] = value ?? false),
+                onChanged: (value) =>
+                    _settings.update(skydroidInvert: [...invert]..[i] = value ?? false),
               ),
             ],
           ),

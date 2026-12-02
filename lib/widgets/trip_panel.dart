@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../l10n.dart';
 import '../protocol/messages.dart';
 import '../theme.dart';
-import 'hud.dart';
+import 'industrial.dart';
 
 /// The robot's trip meter under the glance panel: distance and moving time, the speed now, the
 /// average and the top speed since the last reset. The robot counts (also while no handheld is
@@ -25,9 +25,8 @@ class TripPanel extends StatelessWidget {
       key: const ValueKey('trip'),
       behavior: HitTestBehavior.opaque,
       onLongPress: onReset,
-      child: Glass(
-        radius: 12,
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+      child: Panel(
+        title: t('panel_trip'),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,

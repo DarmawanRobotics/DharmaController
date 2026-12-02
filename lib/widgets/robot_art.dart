@@ -17,9 +17,8 @@ class RobotArt extends StatelessWidget {
       robot.image,
       fit: BoxFit.contain,
       filterQuality: FilterQuality.medium,
-      errorBuilder:
-          (context, error, stack) =>
-              CustomPaint(painter: QuadrupedPainter(const Color(0xFF6B7880), seed: 3)),
+      errorBuilder: (context, error, stack) =>
+          CustomPaint(painter: QuadrupedPainter(const Color(0xFF6B7880), seed: 3)),
     );
   }
 }
@@ -67,16 +66,14 @@ class QuadrupedPainter extends CustomPainter {
     final x1 = x0 + bodyLength;
     final bodyBottom = bodyTop + 0.21;
 
-    final limb =
-        Paint()
-          ..color = Color.lerp(color, Colors.black, 0.45)!
-          ..strokeWidth = s * 0.06
-          ..strokeCap = StrokeCap.round;
-    final limbNear =
-        Paint()
-          ..color = Color.lerp(color, Colors.white, 0.08)!
-          ..strokeWidth = s * 0.075
-          ..strokeCap = StrokeCap.round;
+    final limb = Paint()
+      ..color = Color.lerp(color, Colors.black, 0.45)!
+      ..strokeWidth = s * 0.06
+      ..strokeCap = StrokeCap.round;
+    final limbNear = Paint()
+      ..color = Color.lerp(color, Colors.white, 0.08)!
+      ..strokeWidth = s * 0.075
+      ..strokeCap = StrokeCap.round;
     final joint = Paint()..color = Color.lerp(color, Colors.white, 0.55)!;
 
     void leg(double hipX, Paint paint, {required bool front, double lift = 0}) {

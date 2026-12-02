@@ -56,13 +56,12 @@ class _TouchStickState extends State<TouchStick> {
         dimension: widget.size,
         child: CustomPaint(
           painter: _StickPainter(_value, widget.horizontalOnly),
-          child:
-              widget.label == null
-                  ? null
-                  : Align(
-                    alignment: const Alignment(0, 0.92),
-                    child: Text(widget.label!, style: Txt.small),
-                  ),
+          child: widget.label == null
+              ? null
+              : Align(
+                  alignment: const Alignment(0, 0.92),
+                  child: Text(widget.label!, style: Txt.small),
+                ),
         ),
       ),
     );

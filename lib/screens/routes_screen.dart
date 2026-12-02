@@ -63,9 +63,13 @@ class _RoutesScreenState extends State<RoutesScreen> {
     if (routes == null) {
       body = const Center(child: CircularProgressIndicator(color: Palette.auto));
     } else if (error != null) {
-      body = Center(child: Text(error, style: Txt.body.copyWith(color: Palette.stop)));
+      body = Center(
+        child: Text(error, style: Txt.body.copyWith(color: Palette.stop)),
+      );
     } else if (routes.isEmpty) {
-      body = Center(child: Text(t('no_routes'), style: Txt.body.copyWith(color: Palette.muted)));
+      body = Center(
+        child: Text(t('no_routes'), style: Txt.body.copyWith(color: Palette.muted)),
+      );
     } else {
       body = GridView.builder(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
@@ -76,12 +80,11 @@ class _RoutesScreenState extends State<RoutesScreen> {
           mainAxisSpacing: 10,
         ),
         itemCount: routes.length,
-        itemBuilder:
-            (context, index) => _RouteTile(
-              path: routes[index],
-              loading: _loading == routes[index],
-              onTap: _loading == null ? () => _load(routes[index]) : null,
-            ),
+        itemBuilder: (context, index) => _RouteTile(
+          path: routes[index],
+          loading: _loading == routes[index],
+          onTap: _loading == null ? () => _load(routes[index]) : null,
+        ),
       );
     }
     return Scaffold(

@@ -22,6 +22,8 @@ class CameraView extends StatefulWidget {
     this.tags = const [],
     this.people = const [],
     this.webrtc,
+    this.fit = BoxFit.cover,
+    this.label,
   });
 
   final ValueListenable<Uint8List?> frames;
@@ -35,6 +37,12 @@ class CameraView extends StatefulWidget {
 
   /// The playing WebRTC video; null shows the JPEG frames.
   final RTCVideoRenderer? webrtc;
+
+  /// cover fills the view (cropping); contain shows the whole picture (a 360 view).
+  final BoxFit fit;
+
+  /// The camera's name in a corner (which one this is).
+  final String? label;
 
   @override
   State<CameraView> createState() => _CameraViewState();
@@ -126,9 +134,11 @@ class _CameraViewState extends State<CameraView> {
     return Stack(
       fit: StackFit.expand,
       children: [
-        RawImage(image: image, fit: BoxFit.cover, filterQuality: FilterQuality.low),
+        const ColoredBox(color: Colors.black),
+        RawImage(image: image, fit: widget.fit, filterQuality: FilterQuality.low),
         if (widget.tags.isNotEmpty || widget.people.isNotEmpty)
-          CustomPaint(painter: _TagPainter(widget.tags, size, widget.people)),
+          CustomPaint(painter: _TagPainter(widget.tags, size, widget.people, widget.fit)),
+        ?_label(),
       ],
     );
   }
@@ -138,7 +148,12 @@ class _CameraViewState extends State<CameraView> {
     return Stack(
       fit: StackFit.expand,
       children: [
-        RTCVideoView(renderer, objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover),
+        RTCVideoView(
+          renderer,
+          objectFit: widget.fit == BoxFit.contain
+              ? RTCVideoViewObjectFit.RTCVideoViewObjectFitContain
+              : RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
+        ),
         if (widget.tags.isNotEmpty || widget.people.isNotEmpty)
           ValueListenableBuilder<RTCVideoValue>(
             valueListenable: renderer,
@@ -146,10 +161,38 @@ class _CameraViewState extends State<CameraView> {
               final size = Size(value.width, value.height); // the robot sends it unrotated
               return size.isEmpty
                   ? const SizedBox.shrink()
-                  : CustomPaint(painter: _TagPainter(widget.tags, size, widget.people));
+                  : CustomPaint(painter: _TagPainter(widget.tags, size, widget.people, widget.fit));
             },
           ),
+        ?_label(),
       ],
+    );
+  }
+
+  /// The camera's name, small in the top left corner.
+  Widget? _label() {
+    final label = widget.label;
+    if (label == null || label.isEmpty) return null;
+    return Positioned(
+      left: 8,
+      top: 8,
+      child: IgnorePointer(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+          decoration: BoxDecoration(
+            color: const Color(0xB3000000),
+            borderRadius: BorderRadius.circular(3),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.videocam_rounded, size: 11, color: Palette.stop),
+              const SizedBox(width: 4),
+              Text(label.toUpperCase(), style: Txt.micro.copyWith(color: Palette.text)),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -157,8 +200,9 @@ class _CameraViewState extends State<CameraView> {
 /// AprilTag outlines and ids and person boxes over the video, cropped the way BoxFit.cover
 /// crops the frame.
 class _TagPainter extends CustomPainter {
-  _TagPainter(this.tags, this.imageSize, [this.people = const []]);
+  _TagPainter(this.tags, this.imageSize, [this.people = const [], this.fit = BoxFit.cover]);
 
+  final BoxFit fit;
   final List<Tag> tags;
   final List<PersonBox> people;
   final Size imageSize;
@@ -166,19 +210,18 @@ class _TagPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty || imageSize.isEmpty) return;
-    final fitted = applyBoxFit(BoxFit.cover, imageSize, size);
+    final fitted = applyBoxFit(fit, imageSize, size);
     final source = Alignment.center.inscribe(fitted.source, Offset.zero & imageSize);
     final shown = Alignment.center.inscribe(fitted.destination, Offset.zero & size);
     Offset toView(double fx, double fy) => Offset(
       shown.left + (fx * imageSize.width - source.left) * shown.width / source.width,
       shown.top + (fy * imageSize.height - source.top) * shown.height / source.height,
     );
-    final outline =
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.5
-          ..strokeJoin = StrokeJoin.round
-          ..color = Palette.auto;
+    final outline = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.5
+      ..strokeJoin = StrokeJoin.round
+      ..color = Palette.auto;
     for (final tag in tags) {
       final c = tag.corners;
       final corners = [for (var i = 0; i < 4; i++) toView(c[2 * i], c[2 * i + 1])];
@@ -187,11 +230,10 @@ class _TagPainter extends CustomPainter {
       final bottom = corners.reduce((a, b) => a.dy >= b.dy ? a : b);
       _label(canvas, 'ID ${tag.id}', top, bottom);
     }
-    final person =
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.5
-          ..color = Palette.caution;
+    final person = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.5
+      ..color = Palette.caution;
     for (final p in people) {
       final a = toView(p.x1, p.y1), b = toView(p.x2, p.y2);
       canvas.drawRRect(
@@ -207,7 +249,10 @@ class _TagPainter extends CustomPainter {
   /// The id above the tag, or under it when the tag is at the top edge.
   void _label(Canvas canvas, String text, Offset top, Offset bottom, [Color color = Palette.auto]) {
     final painter = TextPainter(
-      text: TextSpan(text: text, style: Txt.label.copyWith(color: Palette.night)),
+      text: TextSpan(
+        text: text,
+        style: Txt.label.copyWith(color: Palette.night),
+      ),
       textDirection: TextDirection.ltr,
     )..layout();
     final width = painter.width + 10, height = painter.height + 4;
@@ -254,10 +299,9 @@ class _GridPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     canvas.drawRect(Offset.zero & size, Paint()..color = Palette.night);
-    final line =
-        Paint()
-          ..color = const Color(0x12FFFFFF)
-          ..strokeWidth = 1;
+    final line = Paint()
+      ..color = const Color(0x12FFFFFF)
+      ..strokeWidth = 1;
     const step = 48.0;
     for (var x = size.width / 2 % step; x < size.width; x += step) {
       canvas.drawLine(Offset(x, 0), Offset(x, size.height), line);

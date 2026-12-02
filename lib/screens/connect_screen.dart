@@ -67,10 +67,9 @@ class _ConnectScreenState extends State<ConnectScreen> {
   void _startScan() => s.discovery.start(
     port: s.settings.port,
     directHosts: [for (final robot in robots) s.settings.hostOf(robot)],
-    sweep:
-        robotsOnNetwork(_local, s.settings.hostOf).isEmpty
-            ? {for (final a in _local) subnetOf(a)}.whereType<String>().toList()
-            : const [],
+    sweep: robotsOnNetwork(_local, s.settings.hostOf).isEmpty
+        ? {for (final a in _local) subnetOf(a)}.whereType<String>().toList()
+        : const [],
   );
 
   /// Robot models that answer discovery now (at their address, or naming their model).
@@ -130,10 +129,9 @@ class _ConnectScreenState extends State<ConnectScreen> {
     final settings = s.settings;
     final (host, _) = _whereIs(_robot);
     if (settings.robot.id != _robot.id) settings.update(robot: _robot.id);
-    final client =
-        s.client
-          ..handheldName = settings.handheldName
-          ..setStreams(camera: settings.video, lidar: settings.lidar, fps: settings.cameraFps);
+    final client = s.client
+      ..handheldName = settings.handheldName
+      ..setStreams(camera: settings.video, lidar: settings.lidar, fps: settings.cameraFps);
     setState(() {
       _auto = true;
       _target = host;
@@ -160,9 +158,8 @@ class _ConnectScreenState extends State<ConnectScreen> {
               PageRouteBuilder<void>(
                 transitionDuration: const Duration(milliseconds: 220),
                 pageBuilder: (context, animation, secondary) => DriveScreen(services: s),
-                transitionsBuilder:
-                    (context, animation, secondary, child) =>
-                        FadeTransition(opacity: animation, child: child),
+                transitionsBuilder: (context, animation, secondary, child) =>
+                    FadeTransition(opacity: animation, child: child),
               ),
             )
             .then((_) {
@@ -215,38 +212,36 @@ class _ConnectScreenState extends State<ConnectScreen> {
       body: SafeArea(
         child: ListenableBuilder(
           listenable: Listenable.merge([s.discovery, s.client, s.settings]),
-          builder:
-              (context, _) => Padding(
-                padding: const EdgeInsets.fromLTRB(32, 16, 32, 10),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _header(),
-                    Expanded(
-                      child: Row(
-                        children: [
-                          Expanded(flex: 11, child: _picture()),
-                          const SizedBox(width: 36),
-                          // on a short screen the column shrinks as a whole instead of overflowing
-                          Expanded(
-                            flex: 10,
-                            child: LayoutBuilder(
-                              builder:
-                                  (context, box) => FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    alignment: Alignment.centerLeft,
-                                    child: SizedBox(width: box.maxWidth, child: _details()),
-                                  ),
-                            ),
+          builder: (context, _) => Padding(
+            padding: const EdgeInsets.fromLTRB(32, 16, 32, 10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _header(),
+                Expanded(
+                  child: Row(
+                    children: [
+                      Expanded(flex: 11, child: _picture()),
+                      const SizedBox(width: 36),
+                      // on a short screen the column shrinks as a whole instead of overflowing
+                      Expanded(
+                        flex: 10,
+                        child: LayoutBuilder(
+                          builder: (context, box) => FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: SizedBox(width: box.maxWidth, child: _details()),
                           ),
-                        ],
+                        ),
                       ),
-                    ),
-                    const Divider(height: 1, color: Palette.line),
-                    _footer(),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
+                const Divider(height: 1, color: Palette.line),
+                _footer(),
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -313,23 +308,20 @@ class _ConnectScreenState extends State<ConnectScreen> {
     final battery = beacon?.battery;
     final inUseBy = beacon?.inUseBy ?? '';
 
-    final (linkState, linkText) =
-        connecting
-            ? (_Step.busy, s.t('connecting_to', {'robot': _robot.name}))
-            : switch (status) {
-              LinkStatus.denied => (_Step.failed, s.t('denied')),
-              LinkStatus.busy => (
-                _Step.failed,
-                client.statusDetail.isEmpty
-                    ? s.t('busy')
-                    : '${s.t('busy')}: ${client.statusDetail}',
-              ),
-              LinkStatus.unreachable => (
-                _Step.failed,
-                _auto ? s.t('unreachable_retrying') : s.t('unreachable'),
-              ),
-              _ => (_Step.waiting, s.t('not_connected')),
-            };
+    final (linkState, linkText) = connecting
+        ? (_Step.busy, s.t('connecting_to', {'robot': _robot.name}))
+        : switch (status) {
+            LinkStatus.denied => (_Step.failed, s.t('denied')),
+            LinkStatus.busy => (
+              _Step.failed,
+              client.statusDetail.isEmpty ? s.t('busy') : '${s.t('busy')}: ${client.statusDetail}',
+            ),
+            LinkStatus.unreachable => (
+              _Step.failed,
+              _auto ? s.t('unreachable_retrying') : s.t('unreachable'),
+            ),
+            _ => (_Step.waiting, s.t('not_connected')),
+          };
     final steps = [
       (
         onNetwork ? _Step.done : _Step.warn,
@@ -342,10 +334,10 @@ class _ConnectScreenState extends State<ConnectScreen> {
         beacon == null
             ? s.t('step_robot_wait')
             : [
-              s.t('step_robot_ok'),
-              if (battery != null) '${battery.round()}%',
-              if (inUseBy.isNotEmpty) s.t('in_use_by', {'who': inUseBy}),
-            ].join('  ·  '),
+                s.t('step_robot_ok'),
+                if (battery != null) '${battery.round()}%',
+                if (inUseBy.isNotEmpty) s.t('in_use_by', {'who': inUseBy}),
+              ].join('  ·  '),
       ),
       (linkState, linkText),
     ];
@@ -392,14 +384,13 @@ class _ConnectScreenState extends State<ConnectScreen> {
             children: [
               SizedBox(
                 height: 2,
-                child:
-                    connecting
-                        ? const LinearProgressIndicator(
-                          minHeight: 2,
-                          color: Palette.auto,
-                          backgroundColor: Colors.transparent,
-                        )
-                        : null,
+                child: connecting
+                    ? const LinearProgressIndicator(
+                        minHeight: 2,
+                        color: Palette.auto,
+                        backgroundColor: Colors.transparent,
+                      )
+                    : null,
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
@@ -422,27 +413,26 @@ class _ConnectScreenState extends State<ConnectScreen> {
         SizedBox(
           width: double.infinity,
           height: 46,
-          child:
-              connecting
-                  ? OutlinedButton(
-                    style: OutlinedButton.styleFrom(
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                      side: const BorderSide(color: Palette.line),
-                      foregroundColor: Palette.text,
-                    ),
-                    onPressed: _cancel,
-                    child: Text(s.t('cancel'), style: Txt.label.copyWith(fontSize: 15)),
-                  )
-                  : FilledButton(
-                    style: FilledButton.styleFrom(
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                    ),
-                    onPressed: _connect,
-                    child: Text(
-                      failed ? s.t('retry') : s.t('connect'),
-                      style: Txt.label.copyWith(fontSize: 15, color: const Color(0xFF221303)),
-                    ),
+          child: connecting
+              ? OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    side: const BorderSide(color: Palette.line),
+                    foregroundColor: Palette.text,
                   ),
+                  onPressed: _cancel,
+                  child: Text(s.t('cancel'), style: Txt.label.copyWith(fontSize: 15)),
+                )
+              : FilledButton(
+                  style: FilledButton.styleFrom(
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                  onPressed: _connect,
+                  child: Text(
+                    failed ? s.t('retry') : s.t('connect'),
+                    style: Txt.label.copyWith(fontSize: 15, color: const Color(0xFF221303)),
+                  ),
+                ),
         ),
       ],
     );

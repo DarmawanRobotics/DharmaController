@@ -383,8 +383,9 @@ class TeleopClient extends ChangeNotifier {
         pending.completer.complete(const CommandResult(false, 'timeout'));
         continue;
       }
-      final every =
-          pending.accepted ? const Duration(seconds: 1) : const Duration(milliseconds: 250);
+      final every = pending.accepted
+          ? const Duration(seconds: 1)
+          : const Duration(milliseconds: 250);
       if (now.difference(pending.lastSent) >= every) _sendCommand(pending);
     }
   }

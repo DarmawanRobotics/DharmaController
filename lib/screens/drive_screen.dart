@@ -10,11 +10,13 @@ import '../l10n.dart' show categoryLabel;
 import '../net/teleop_client.dart';
 import '../protocol/messages.dart' show RobotState;
 import '../robot_actions.dart';
+import '../robots.dart';
 import '../settings.dart';
 import '../theme.dart';
 import '../widgets/camera_view.dart';
 import '../widgets/glance.dart';
 import '../widgets/hud.dart';
+import '../widgets/industrial.dart';
 import '../widgets/trip_panel.dart';
 import '../widgets/map_view.dart';
 import '../widgets/touch_stick.dart';
@@ -54,6 +56,9 @@ class _DriveScreenState extends State<DriveScreen> {
 
   /// What the map shows, for both views and the buttons under the small one.
   final _viewport = MapViewport();
+
+  /// The drawer with every action of the robot is open.
+  bool _actionsOpen = false;
 
   /// The route being recorded: since when, and the stop points marked in it.
   DateTime? _recordingSince;
@@ -246,8 +251,17 @@ class _DriveScreenState extends State<DriveScreen> {
   /// WebRTC when the robot offers it, as JPEG frames until that plays and whenever it fails.
   void _syncStreams() {
     final settings = s.settings;
+    // the first camera before any choice, so the robot streams the default one
+    final cameras = _cameras;
+    if (client.cameraName.isEmpty && cameras.isNotEmpty && client.isLive) {
+      client.cameraName = cameras.first.id;
+    }
+    // WebRTC carries the robot's default camera; the others come as JPEG frames
+    final onDefault = cameras.isEmpty || client.cameraName == cameras.first.id;
     final offer = client.welcome?.video;
-    final whep = settings.video && client.isLive && offer != null ? offer.whep(client.host) : null;
+    final whep = settings.video && client.isLive && offer != null && onDefault
+        ? offer.whep(client.host)
+        : null;
     s.video.want(whep, client.token);
     final jpeg = settings.video && s.video.renderer == null; // what the camera view can show
     final webrtc = whep != null;
@@ -282,10 +296,10 @@ class _DriveScreenState extends State<DriveScreen> {
         result.ok
             ? Toast(text, color: Palette.ok, icon: Icons.check_circle_rounded)
             : Toast(
-              '$text: ${result.message.isEmpty ? s.t('failed') : result.message}',
-              color: Palette.stop,
-              icon: Icons.error_rounded,
-            ),
+                '$text: ${result.message.isEmpty ? s.t('failed') : result.message}',
+                color: Palette.stop,
+                icon: Icons.error_rounded,
+              ),
       );
     }
     return result;
@@ -342,27 +356,87 @@ class _DriveScreenState extends State<DriveScreen> {
     });
   }
 
-  /// The X30's camera recorder: a manual session on, or the session off.
-  Future<void> _toggleRecorder() async {
-    final on = client.state.recorder?.on == true;
-    final name = on ? 'recorder_stop' : 'recorder_start';
-    await _run(name, label: s.t(on ? 'rec_stopped' : 'rec_started'));
+  // ---------------------------------------------------------------- the robot's profile
+
+  /// This robot's model (assets/robots.json): the one it names, else the one connected to.
+  RobotProfile get _profile => robotByKind(client.welcome?.robot ?? '') ?? s.settings.robot;
+
+  /// Its cameras: the robot's own list when it sends one (labelled from the profile), else the
+  /// profile's.
+  List<RobotCamera> get _cameras {
+    final known = _profile.cameras;
+    final offered = client.welcome?.cameras ?? const <String>[];
+    if (offered.isEmpty) return known;
+    return [
+      for (final id in offered)
+        known.where((c) => c.id == id).firstOrNull ?? RobotCamera(id, id, id),
+    ];
   }
 
-  /// The X30's inspection where it stands (its point's targets, minutes); a confirm first.
-  Future<void> _inspectHere() async {
-    final ok = await _confirm(s.t('inspect_confirm'), s.t('inspect_confirm_body'), s.t('run'));
-    if (!ok || !mounted) return;
-    await _run('inspect', label: s.t('act_inspect_here'));
+  /// The camera shown: the one asked for, else the first.
+  RobotCamera? get _camera {
+    final cameras = _cameras;
+    if (cameras.isEmpty) return null;
+    return cameras.where((c) => c.id == client.cameraName).firstOrNull ?? cameras.first;
   }
 
-  /// The next camera of the robot (X30: visible, thermal) as the JPEG stream.
-  void _nextCamera() {
-    final cameras = client.welcome?.cameras ?? const <String>[];
-    if (cameras.length < 2) return;
-    HapticFeedback.selectionClick();
-    final now = cameras.indexOf(client.state.camera);
-    client.setStreams(cameraName: cameras[(now + 1) % cameras.length]);
+  void _pickCamera(String id) {
+    if (id == client.cameraName) return;
+    client.setStreams(cameraName: id);
+    _syncStreams();
+  }
+
+  /// The robot's own commands it offers (all of the profile's when it does not say).
+  bool _offers(String name) {
+    final offered = client.welcome?.robotCommands ?? const <String>[];
+    return offered.isEmpty || offered.contains(name);
+  }
+
+  /// The four on the rail.
+  List<RobotAction> get _basicActions => [
+    for (final ref in _profile.basic)
+      if (_offers(ref.name)) _actionOf(ref),
+  ];
+
+  /// The rest, in their groups; what the robot offers beyond its profile goes to "other".
+  List<(String, List<RobotAction>)> get _moreActions {
+    final profile = _profile;
+    final listed = {
+      for (final ref in profile.basic) ref.name,
+      for (final group in profile.more)
+        for (final ref in group.items) ref.name,
+    };
+    final groups = <(String, List<RobotAction>)>[
+      for (final group in profile.more)
+        (
+          group.id,
+          [
+            for (final ref in group.items)
+              if (_offers(ref.name)) _actionOf(ref),
+          ],
+        ),
+    ];
+    final others = [
+      for (final name in client.welcome?.robotCommands ?? const <String>[])
+        if (!listed.contains(name)) robotAction(name),
+    ];
+    return [
+      for (final group in groups)
+        if (group.$2.isNotEmpty) group,
+      if (others.isNotEmpty) ('other', others),
+    ];
+  }
+
+  RobotAction _actionOf(ActionRef ref) {
+    final known = robotAction(ref.name);
+    if (ref.labelId == null && ref.labelEn == null && ref.confirm == null) return known;
+    return RobotAction(
+      ref.name,
+      known.icon,
+      ref.labelId ?? ref.labelEn ?? known.labelId,
+      ref.labelEn ?? ref.labelId ?? known.labelEn,
+      confirm: ref.confirm ?? known.confirm,
+    );
   }
 
   Future<void> _markStop() async {
@@ -444,19 +518,18 @@ class _DriveScreenState extends State<DriveScreen> {
     final result = await _cover(
       () => showDialog<bool>(
         context: context,
-        builder:
-            (context) => AlertDialog(
-              backgroundColor: Palette.panel,
-              title: Text(title, style: Txt.title),
-              content: Text(body, style: Txt.body),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.of(context).pop(false),
-                  child: Text(s.t('cancel')),
-                ),
-                FilledButton(onPressed: () => Navigator.of(context).pop(true), child: Text(action)),
-              ],
+        builder: (context) => AlertDialog(
+          backgroundColor: Palette.panel,
+          title: Text(title, style: Txt.title),
+          content: Text(body, style: Txt.body),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: Text(s.t('cancel')),
             ),
+            FilledButton(onPressed: () => Navigator.of(context).pop(true), child: Text(action)),
+          ],
+        ),
       ),
     );
     return result ?? false;
@@ -488,6 +561,10 @@ class _DriveScreenState extends State<DriveScreen> {
 
   // ---------------------------------------------------------------- layout
 
+  static const _topHeight = 42.0;
+  static const _bottomHeight = 58.0;
+  static const _railWidth = 78.0;
+
   @override
   Widget build(BuildContext context) {
     return PopScope<Object?>(
@@ -499,39 +576,39 @@ class _DriveScreenState extends State<DriveScreen> {
         backgroundColor: Palette.night,
         body: ListenableBuilder(
           listenable: Listenable.merge([client, s.settings, s.video]),
-          builder:
-              (context, _) =>
-                  LayoutBuilder(builder: (context, constraints) => _layout(constraints.biggest)),
+          builder: (context, _) =>
+              LayoutBuilder(builder: (context, constraints) => _layout(constraints.biggest)),
         ),
       ),
     );
   }
 
+  /// A status bar on top, the bottom bar (mode, speed, tools), the rail on the right (STOP and
+  /// the robot's actions); between them the big view, the small view and the telemetry on the
+  /// left, the camera choice and the notices on top of the view.
   Widget _layout(Size size) {
-    const top = 50.0;
-    const scrim = [Color(0xA6000000), Color(0x00000000)];
     final state = client.state;
-    final modeColor = Palette.forMode(state.mode);
     final mapMain = s.settings.mainView == 'map';
-    final insetWidth = math.max(150.0, math.min(300.0, size.width * 0.27));
-    final insetHeight = insetWidth * 0.62;
-    // the middle column between the small view and the right rail
-    final middleLeft = insetWidth + 20;
-    const middleRight = 82.0;
-    final status = _statusPill();
+    final side = (size.width * 0.27).clamp(168.0, 250.0);
+    final insetHeight = side * 0.6;
+    const viewTop = _topHeight;
+    final viewBottom = size.height - _bottomHeight;
+    final viewRight = size.width - _railWidth;
     final overlay = _linkOverlay();
+    final camera = _camera;
 
-    final camera = CameraView(
+    final cameraView = CameraView(
       frames: client.cameraFrame,
       enabled: s.settings.video,
       offText: s.t('camera_off'),
       waitText: s.t('camera_wait'),
       tags: state.tags,
-      people:
-          state.people?.on == true && state.people?.state == 'running'
-              ? state.people!.boxes
-              : const [],
+      people: state.people?.on == true && state.people?.state == 'running'
+          ? state.people!.boxes
+          : const [],
       webrtc: s.video.renderer,
+      fit: camera?.panorama == true ? BoxFit.contain : BoxFit.cover,
+      label: mapMain ? camera?.label(s.settings.language) : null,
     );
     final map = MapView(
       viewport: _viewport,
@@ -540,183 +617,71 @@ class _DriveScreenState extends State<DriveScreen> {
       trail: client.trail,
       marks: state.recording ? _marks : const [],
       pose: state.pose,
-      modeColor: modeColor,
+      modeColor: Palette.forMode(state.mode),
       lidar: client.lidarEnabled,
       notLocalizedText: s.t('not_localized'),
       compact: !mapMain,
       colorMode: s.settings.lidarColor,
       afterglow: s.settings.lidarTrail,
-      statsText:
-          (points, hz) => s.t('lidar_stats', {
-            'n': points >= 1000 ? '${(points / 1000).toStringAsFixed(1)}k' : '$points',
-            'hz': hz.toStringAsFixed(hz < 10 ? 1 : 0),
-          }),
+      statsText: (points, hz) => s.t('lidar_stats', {
+        'n': points >= 1000 ? '${(points / 1000).toStringAsFixed(1)}k' : '$points',
+        'hz': hz.toStringAsFixed(hz < 10 ? 1 : 0),
+      }),
     );
 
     return Stack(
       children: [
-        // the big view; both boxes keep their key when they swap, so the video keeps playing
-        Positioned.fill(
+        // the big view between the bars; both views keep their key when they swap, so the video
+        // keeps playing
+        Positioned(
           key: ValueKey(mapMain ? 'map' : 'camera'),
-          child: _ViewBox(child: mapMain ? map : camera),
-        ),
-        const Positioned(
-          key: ValueKey('scrim-top'),
           left: 0,
-          right: 0,
-          top: 0,
-          height: 124,
-          child: IgnorePointer(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: scrim,
-                ),
-              ),
-            ),
-          ),
-        ),
-        const Positioned(
-          key: ValueKey('scrim-bottom'),
-          left: 0,
-          right: 0,
-          bottom: 0,
-          height: 96,
-          child: IgnorePointer(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.bottomCenter,
-                  end: Alignment.topCenter,
-                  colors: scrim,
-                ),
-              ),
-            ),
-          ),
+          top: viewTop,
+          right: _railWidth,
+          bottom: _bottomHeight,
+          child: _ViewBox(child: mapMain ? map : cameraView),
         ),
 
-        // the small view: tap it to swap
+        // the small view, its buttons and the telemetry, down the left of the view
         Positioned(
           key: ValueKey(mapMain ? 'camera' : 'map'),
-          left: 10,
-          top: top,
-          width: insetWidth,
+          left: 8,
+          top: viewTop + 8,
+          width: side,
           height: insetHeight,
-          child: _ViewBox(onTap: _swapViews, child: mapMain ? camera : map),
+          child: _ViewBox(onTap: _swapViews, child: mapMain ? cameraView : map),
         ),
         Positioned(
           key: const ValueKey('view-buttons'),
-          left: 10,
-          top: top + insetHeight + 8,
+          left: 8,
+          top: viewTop + 8 + insetHeight + 6,
+          width: side,
           // the map listens to the viewport itself: a pinch does not rebuild the whole screen
           child: ListenableBuilder(listenable: _viewport, builder: (context, _) => _viewButtons()),
         ),
-        // last inspection, people in view, the robot's load and its trip, above the toolbar
-        if (size.height - (top + insetHeight + 52) - 70 > 30)
-          Positioned(
-            key: const ValueKey('glance'),
-            left: 10,
-            top: top + insetHeight + 52,
-            bottom: 70,
-            width: insetWidth,
-            child: Align(
-              alignment: Alignment.topLeft,
-              child: SingleChildScrollView(
-                physics: const NeverScrollableScrollPhysics(),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    GlancePanel(
-                      state: state,
-                      language: s.settings.language,
-                      showLoad: s.settings.showLoad,
-                      onTap: (client.welcome?.has('inspection_set') ?? false) ? _openPatrol : null,
-                    ),
-                    if (s.settings.showTrip && state.trip != null) ...[
-                      const SizedBox(height: 6),
-                      TripPanel(
-                        trip: state.trip!,
-                        language: s.settings.language,
-                        onReset: (client.welcome?.has('trip_reset') ?? false) ? _resetTrip : null,
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-          ),
+        Positioned(
+          key: const ValueKey('telemetry'),
+          left: 8,
+          top: viewTop + 8 + insetHeight + 6 + 34 + 6,
+          width: side,
+          bottom: _bottomHeight + 8,
+          child: _telemetry(),
+        ),
 
-        Positioned(key: const ValueKey('top'), left: 8, right: 8, top: 6, child: _topBar()),
-        Positioned(
-          key: const ValueKey('right'),
-          right: 10,
-          top: top,
-          child: _rightRail(size.height - top - 80),
-        ),
-        // mapping and patrol, bottom centre (clear of the right rail)
-        Positioned(
-          key: const ValueKey('toolbar'),
-          left: middleRight,
-          right: middleRight,
-          bottom: 10,
-          child: Center(child: _toolbar()),
-        ),
-        // recording / patrol state, e-stop and messages under the top bar
+        // the camera choice and the notices, over the middle of the view
         Positioned(
           key: const ValueKey('notices'),
-          top: top,
-          left: middleLeft,
-          right: middleRight,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (!s.sticks.any(s.settings))
-                IgnorePointer(
-                  key: const ValueKey('no-gamepad'),
-                  child: Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: ToastView(
-                      toast: Toast(
-                        s.t(s.settings.controller == Controller.g12 ? 'no_h12' : 'no_gamepad'),
-                        color: Palette.caution,
-                        icon: Icons.videogame_asset_off_rounded,
-                      ),
-                    ),
-                  ),
-                ),
-              if (status != null)
-                IgnorePointer(
-                  key: const ValueKey('status'),
-                  child: Padding(padding: const EdgeInsets.only(bottom: 8), child: status),
-                ),
-              if (state.estop)
-                Padding(
-                  key: const ValueKey('estop'),
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: _estopBanner(),
-                ),
-              IgnorePointer(
-                key: const ValueKey('toast'),
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 180),
-                  child:
-                      _toast == null
-                          ? const SizedBox.shrink()
-                          : ToastView(key: ValueKey(_toast), toast: _toast!),
-                ),
-              ),
-            ],
-          ),
+          left: side + 18,
+          right: _railWidth + 10,
+          top: viewTop + 8,
+          child: _notices(mapMain),
         ),
 
         if (_touchSticks) ...[
           Positioned(
             key: const ValueKey('stick-left'),
-            left: insetWidth + 24,
-            bottom: 70,
+            left: side + 18,
+            bottom: _bottomHeight + 10,
             child: TouchStick(
               label: s.t('stick_drive'),
               onChanged: (value) => s.sticks.touch(left: value),
@@ -724,8 +689,8 @@ class _DriveScreenState extends State<DriveScreen> {
           ),
           Positioned(
             key: const ValueKey('stick-right'),
-            right: middleRight + 8,
-            bottom: 70,
+            right: _railWidth + 12,
+            bottom: _bottomHeight + 10,
             child: TouchStick(
               horizontalOnly: true,
               label: s.t('stick_turn'),
@@ -734,123 +699,173 @@ class _DriveScreenState extends State<DriveScreen> {
           ),
         ],
 
+        // the robot's actions behind "More", sliding out of the rail
+        AnimatedPositioned(
+          key: const ValueKey('actions'),
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          top: viewTop,
+          bottom: _bottomHeight,
+          right: _actionsOpen ? _railWidth : _railWidth - 320,
+          width: 320,
+          child: IgnorePointer(
+            ignoring: !_actionsOpen,
+            child: AnimatedOpacity(
+              duration: const Duration(milliseconds: 160),
+              opacity: _actionsOpen ? 1 : 0,
+              child: _actionDrawer(),
+            ),
+          ),
+        ),
+
+        Positioned(
+          key: const ValueKey('top'),
+          left: 0,
+          right: 0,
+          top: 0,
+          height: _topHeight,
+          child: _statusBar(),
+        ),
+        Positioned(
+          key: const ValueKey('rail'),
+          top: viewTop,
+          bottom: _bottomHeight,
+          left: viewRight,
+          right: 0,
+          child: _rail(),
+        ),
+        Positioned(
+          key: const ValueKey('bottom'),
+          left: 0,
+          right: 0,
+          top: viewBottom,
+          bottom: 0,
+          child: _bottomBar(),
+        ),
+
         if (overlay != null) Positioned.fill(key: const ValueKey('overlay'), child: overlay),
       ],
     );
   }
 
-  /// The touch sticks drive: chosen, or in auto without the H12's sticks and a gamepad.
+  /// The touch sticks drive: the phone is the controller (or a pad that is not there yet).
   bool get _touchSticks => s.sticks.showTouch(s.settings);
 
-  Widget _topBar() {
-    final state = client.state;
-    final welcome = client.welcome;
-    final name = welcome != null && welcome.name.isNotEmpty ? welcome.name : client.host;
-    final signal = client.signal;
-    final rtt = client.rttMs;
-    final field = _fieldChip(state.field);
-    final loc = _localizationChip(state);
+  // ---------------------------------------------------------------- the status bar
 
-    return Row(
-      children: [
-        Expanded(
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                HudButton(
-                  icon: Icons.close_rounded,
-                  size: 36,
-                  label: s.t('disconnect'),
-                  onPressed: _leave,
-                ),
-                const SizedBox(width: 8),
-                Flexible(
-                  child: HudChip(
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        SignalBars(
-                          level: signal,
-                          color: signal >= 2 ? Palette.ok : Palette.caution,
-                        ),
-                        const SizedBox(width: 6),
-                        Flexible(
-                          child: Text(name, style: Txt.label, overflow: TextOverflow.ellipsis),
-                        ),
-                        if (rtt != null) ...[
-                          const SizedBox(width: 8),
-                          Text(
-                            '${rtt.round()} ms',
-                            style: Txt.figure.copyWith(fontSize: 12, color: Palette.muted),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
-              ],
+  /// Link, signal and ping, localization, protective field, health, the robot's internet and
+  /// its battery, as instrument cells; disconnect on the left, settings on the right.
+  Widget _statusBar() {
+    final state = client.state;
+    final status = client.status;
+    final (linkColor, linkText) = switch (status) {
+      LinkStatus.connected => (Palette.ok, s.t('link_ok')),
+      LinkStatus.lost => (Palette.caution, s.t('link_lost_short')),
+      LinkStatus.connecting || LinkStatus.idle => (Palette.caution, s.t('link_connecting')),
+      _ => (Palette.stop, s.t('link_down')),
+    };
+    final rtt = client.rttMs;
+    final signal = client.signal;
+    final lossPct = (client.loss * 100).round();
+    final net = state.net;
+    final field = state.field;
+    final battery = state.battery;
+    final pct = battery?.percent;
+    final batteryColor = pct == null
+        ? Palette.muted
+        : (pct < 20 ? Palette.stop : (pct < 35 ? Palette.caution : Palette.text));
+
+    final cells = <Widget>[
+      StatusCell(
+        label: s.t('bar_link'),
+        value: CellValue(
+          lead: StatusLight(color: linkColor),
+          text: linkText,
+          color: linkColor,
+        ),
+      ),
+      StatusCell(
+        label: s.t('bar_signal'),
+        value: CellValue(
+          lead: SignalBars(level: signal, color: signal >= 2 ? Palette.ok : Palette.caution),
+          text: [
+            rtt == null ? '-- ms' : '${rtt.round()} ms',
+            if (lossPct >= 2) '$lossPct%',
+          ].join('  '),
+        ),
+      ),
+      _localizationCell(state),
+      if (field != null) _fieldCell(field),
+      if (state.healthOk == false)
+        StatusCell(
+          label: s.t('bar_health'),
+          onTap: () => _show(
+            Toast(
+              state.healthIssues.isEmpty ? s.t('health_issues') : state.healthIssues.join(', '),
+              color: Palette.caution,
+              icon: Icons.health_and_safety_rounded,
             ),
           ),
+          value: CellValue(
+            icon: Icons.health_and_safety_rounded,
+            text: s.t('health_issues'),
+            color: Palette.caution,
+          ),
         ),
-        const SizedBox(width: 8),
-        ModeSwitch(
-          mode: state.mode,
-          autoLabel: s.t('mode_auto'),
-          remoteLabel: s.t('mode_remote'),
-          busy: _busy.contains('set_mode'),
-          onSelect: _setMode,
+      if (net != null)
+        StatusCell(
+          label: s.t('bar_net'),
+          value: CellValue(
+            icon: net.online ? Icons.public_rounded : Icons.public_off_rounded,
+            text: net.online ? '${(net.ms ?? 0).round()} ms' : 'OFFLINE',
+            color: !net.online ? Palette.stop : (net.poor ? Palette.caution : Palette.text),
+          ),
         ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Align(
-            alignment: Alignment.centerRight,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (state.healthOk == false) ...[
-                  HudChip(
-                    border: Palette.caution.withValues(alpha: 0.5),
-                    onTap:
-                        () => _show(
-                          Toast(
-                            state.healthIssues.isEmpty
-                                ? s.t('health_issues')
-                                : state.healthIssues.join(', '),
-                            color: Palette.caution,
-                            icon: Icons.health_and_safety_rounded,
-                          ),
-                        ),
-                    child: const Icon(
-                      Icons.health_and_safety_rounded,
-                      size: 16,
-                      color: Palette.caution,
-                    ),
-                  ),
-                  const SizedBox(width: 6),
+    ];
+
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        color: Palette.bar,
+        border: Border(bottom: BorderSide(color: Palette.edge)),
+      ),
+      child: Row(
+        children: [
+          BarButton(icon: Icons.close_rounded, tooltip: s.t('disconnect'), onPressed: _leave),
+          const BarDivider(),
+          Expanded(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              physics: const ClampingScrollPhysics(),
+              child: Row(
+                children: [
+                  for (final (i, cell) in cells.indexed) ...[if (i > 0) const BarDivider(), cell],
                 ],
-                Flexible(child: loc),
-                const SizedBox(width: 6),
-                if (field != null) ...[Flexible(child: field), const SizedBox(width: 6)],
-                BatteryChip(battery: state.battery),
-                const SizedBox(width: 8),
-                HudButton(
-                  icon: Icons.settings_rounded,
-                  size: 36,
-                  label: s.t('settings'),
-                  onPressed: _openSettings,
-                ),
-              ],
+              ),
             ),
           ),
-        ),
-      ],
+          const BarDivider(),
+          StatusCell(
+            label: s.t('bar_battery'),
+            value: CellValue(
+              icon: pct == null
+                  ? Icons.battery_unknown_rounded
+                  : (pct < 20 ? Icons.battery_alert_rounded : Icons.battery_full_rounded),
+              text: [
+                pct == null ? '--%' : '${pct.round()}%',
+                if (battery?.voltage != null) '${battery!.voltage!.toStringAsFixed(1)} V',
+              ].join('  '),
+              color: batteryColor,
+            ),
+          ),
+          const BarDivider(),
+          BarButton(icon: Icons.tune_rounded, tooltip: s.t('settings'), onPressed: _openSettings),
+        ],
+      ),
     );
   }
 
   /// Localization source: start pose (identity), AprilTag, RViz pose or none; tap for details.
-  Widget _localizationChip(RobotState state) {
+  Widget _localizationCell(RobotState state) {
     final kind = state.localizationKind;
     final (color, icon) = switch (kind) {
       'tag' => (Palette.ok, Icons.qr_code_2_rounded),
@@ -860,38 +875,20 @@ class _DriveScreenState extends State<DriveScreen> {
       _ => (Palette.stop, Icons.location_disabled_rounded),
     };
     final tag = state.localizationTag;
-    final label =
-        kind == 'tag' && tag != null ? s.t('loc_tag_named', {'tag': tag}) : s.t('loc_$kind');
-    return HudChip(
-      border: color.withValues(alpha: 0.5),
-      onTap:
-          () => _show(
-            Toast(
-              kind == 'none' ? s.t('not_localized') : state.localization,
-              color: color,
-              icon: icon,
-            ),
-          ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 16, color: color),
-          const SizedBox(width: 4),
-          Flexible(
-            child: Text(
-              label,
-              style: Txt.label.copyWith(color: color),
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-        ],
+    final label = kind == 'tag' && tag != null
+        ? s.t('loc_tag_named', {'tag': tag})
+        : s.t('loc_$kind');
+    return StatusCell(
+      label: s.t('bar_loc'),
+      onTap: () => _show(
+        Toast(kind == 'none' ? s.t('not_localized') : state.localization, color: color, icon: icon),
       ),
+      value: CellValue(icon: icon, text: label, color: color),
     );
   }
 
-  /// Protective field: a quiet shield while clear, its state in words when it slows or stops.
-  Widget? _fieldChip(String? field) {
-    if (field == null) return null;
+  /// Protective field: clear, slowed, blocked, no scan, off.
+  Widget _fieldCell(String field) {
     final (color, key) = switch (field) {
       'clear' => (Palette.ok, 'field_clear'),
       'limited' => (Palette.caution, 'field_limited'),
@@ -899,28 +896,14 @@ class _DriveScreenState extends State<DriveScreen> {
       'stale' => (Palette.caution, 'field_stale'),
       _ => (Palette.muted, 'field_off'),
     };
-    final loud = const {'limited', 'stop', 'stale'}.contains(field);
-    return HudChip(
-      border: color.withValues(alpha: 0.5),
+    return StatusCell(
+      label: s.t('bar_field'),
       onTap: () => _show(Toast(s.t(key), color: color, icon: Icons.shield_rounded)),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.shield_rounded, size: 16, color: color),
-          if (loud) ...[
-            const SizedBox(width: 4),
-            Flexible(
-              child: Text(
-                s.t(key),
-                style: Txt.label.copyWith(color: color),
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ],
-        ],
-      ),
+      value: CellValue(icon: Icons.shield_rounded, text: s.t(key), color: color),
     );
   }
+
+  // ---------------------------------------------------------------- the left column
 
   /// Under the small view: swap the two views; the map follows the robot or shows the route,
   /// and the compass turns it north up or with the robot's heading.
@@ -932,64 +915,314 @@ class _DriveScreenState extends State<DriveScreen> {
     // not localized: the map shows the robot looking up, unturned
     final rotation = pose == null ? 0.0 : _viewport.rotationFor(pose.yaw);
     final turned = headingUp || _viewport.rotation.abs() > 0.01;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        HudButton(
-          icon: Icons.swap_horiz_rounded,
-          size: 36,
-          label: s.t('swap_views'),
-          onPressed: _swapViews,
-        ),
-        const SizedBox(width: 8),
-        if ((client.welcome?.cameras.length ?? 0) > 1) ...[
-          HudButton(
-            icon:
-                client.state.camera == 'thermal'
-                    ? Icons.local_fire_department_rounded
-                    : Icons.photo_camera_rounded,
-            size: 36,
-            label: s.t('camera_next'),
-            tint: client.state.camera == 'thermal' ? Palette.remote : Palette.text,
-            onPressed: _nextCamera,
+    Widget button(
+      IconData icon,
+      String label,
+      VoidCallback onTap, {
+      bool on = false,
+      double angle = 0,
+    }) => Expanded(
+      child: Tooltip(
+        message: label,
+        child: Material(
+          color: on
+              ? Color.alphaBlend(Palette.auto.withValues(alpha: 0.18), Palette.plate)
+              : Palette.plate,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(5),
+            side: BorderSide(color: on ? Palette.auto : Palette.edge),
           ),
-          const SizedBox(width: 8),
-        ],
-        HudButton(
-          icon: Icons.gps_fixed_rounded,
-          size: 36,
-          label: s.t('map_follow'),
-          tint: follow ? Palette.auto : Palette.text,
-          active: follow,
-          onPressed: _viewport.follow,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(5),
+            onTap: () {
+              HapticFeedback.selectionClick();
+              onTap();
+            },
+            child: SizedBox(
+              height: 34,
+              child: Transform.rotate(
+                angle: angle,
+                child: Icon(icon, size: 18, color: on ? Palette.auto : Palette.text),
+              ),
+            ),
+          ),
         ),
-        const SizedBox(width: 8),
-        HudButton(
-          icon: Icons.zoom_out_map_rounded,
-          size: 36,
-          label: s.t('map_fit'),
-          tint: fit ? Palette.auto : Palette.text,
-          active: fit,
-          onPressed: _viewport.fit,
-        ),
-        const SizedBox(width: 8),
+      ),
+    );
+    return Row(
+      children: [
+        button(Icons.swap_horiz_rounded, s.t('swap_views'), _swapViews),
+        const SizedBox(width: 5),
+        button(Icons.gps_fixed_rounded, s.t('map_follow'), _viewport.follow, on: follow),
+        const SizedBox(width: 5),
+        button(Icons.zoom_out_map_rounded, s.t('map_fit'), _viewport.fit, on: fit),
+        const SizedBox(width: 5),
         // the needle points to map north; turned or heading up: back to north up
-        HudButton(
-          icon: Icons.navigation_rounded,
-          iconAngle: -rotation,
-          size: 36,
-          label: s.t(turned ? 'map_north' : 'map_heading'),
-          tint: headingUp ? Palette.auto : Palette.text,
-          active: headingUp,
-          onPressed: turned ? _viewport.northUp : _viewport.trackHeading,
+        button(
+          Icons.navigation_rounded,
+          s.t(turned ? 'map_north' : 'map_heading'),
+          turned ? _viewport.northUp : _viewport.trackHeading,
+          on: headingUp,
+          angle: -rotation,
         ),
       ],
     );
   }
 
-  /// Mapping (record a route, its stop points and the AprilTags) and patrol (localize, pick a
-  /// route, start / pause / resume, end).
-  Widget _toolbar() {
+  /// The inspection, people, the robot's computer and the trip meter, scrolling when they do not
+  /// fit.
+  Widget _telemetry() {
+    final state = client.state;
+    final panels = <Widget>[
+      GlancePanel(
+        state: state,
+        language: s.settings.language,
+        showLoad: s.settings.showLoad,
+        onTap: (client.welcome?.has('inspection_set') ?? false) ? _openPatrol : null,
+      ),
+      if (s.settings.showTrip && state.trip != null)
+        TripPanel(
+          trip: state.trip!,
+          language: s.settings.language,
+          onReset: (client.welcome?.has('trip_reset') ?? false) ? _resetTrip : null,
+        ),
+    ];
+    return ShaderMask(
+      // the list fades out at the bottom edge instead of being cut
+      shaderCallback: (rect) => const LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [Colors.white, Colors.white, Colors.transparent],
+        stops: [0, 0.9, 1],
+      ).createShader(rect),
+      blendMode: BlendMode.dstIn,
+      child: ListView.separated(
+        padding: const EdgeInsets.only(bottom: 16),
+        itemCount: panels.length,
+        separatorBuilder: (context, _) => const SizedBox(height: 6),
+        itemBuilder: (context, i) => panels[i],
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------- over the view
+
+  /// The camera choice (when the camera is the big view), the recording or patrol state, the
+  /// e-stop, a missing controller and the last message.
+  Widget _notices(bool mapMain) {
+    final status = _statusPill();
+    final cameras = _cameras;
+    final camera = _camera;
+    final language = s.settings.language;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (!mapMain && cameras.length > 1 && camera != null)
+          Padding(
+            key: const ValueKey('cameras'),
+            padding: const EdgeInsets.only(bottom: 8),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Segments<String>(
+                height: 32,
+                fontSize: 11,
+                segments: [
+                  for (final c in cameras)
+                    Segment(
+                      c.id,
+                      c.label(language),
+                      color: Palette.text,
+                      icon: c.panorama ? Icons.panorama_horizontal_rounded : null,
+                    ),
+                ],
+                selected: camera.id,
+                onSelect: _pickCamera,
+              ),
+            ),
+          ),
+        if (!s.sticks.any(s.settings))
+          IgnorePointer(
+            key: const ValueKey('no-gamepad'),
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: ToastView(
+                toast: Toast(
+                  s.t(s.settings.controller == Controller.g12 ? 'no_h12' : 'no_gamepad'),
+                  color: Palette.caution,
+                  icon: Icons.videogame_asset_off_rounded,
+                ),
+              ),
+            ),
+          ),
+        if (status != null)
+          IgnorePointer(
+            key: const ValueKey('status'),
+            child: Padding(padding: const EdgeInsets.only(bottom: 8), child: status),
+          ),
+        if (client.state.estop)
+          Padding(
+            key: const ValueKey('estop'),
+            padding: const EdgeInsets.only(bottom: 8),
+            child: _estopBanner(),
+          ),
+        IgnorePointer(
+          key: const ValueKey('toast'),
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 180),
+            child: _toast == null
+                ? const SizedBox.shrink()
+                : ToastView(key: ValueKey(_toast), toast: _toast!),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ---------------------------------------------------------------- the rail and its drawer
+
+  /// STOP, the robot's four basic actions and More.
+  Widget _rail() {
+    final basic = _basicActions;
+    final more = _moreActions;
+    final language = s.settings.language;
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        color: Palette.bar,
+        border: Border(left: BorderSide(color: Palette.edge)),
+      ),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          // the tiles share what STOP leaves, between 32 and 50 px each
+          const stop = 54.0, pad = 7.0, gap = 6.0;
+          final count = basic.length + (more.isEmpty ? 0 : 1);
+          final room = box.maxHeight - 2 * pad - stop - 8 - gap * math.max(0, count - 1);
+          final tile = count == 0 ? 46.0 : (room / count).clamp(32.0, 50.0);
+          return SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(vertical: 7),
+            child: Column(
+              children: [
+                EStopButton(engaged: client.state.estop, onPressed: _estop, size: 54),
+                const SizedBox(height: 8),
+                for (final (i, action) in basic.indexed) ...[
+                  if (i > 0) const SizedBox(height: 6),
+                  Tile(
+                    icon: action.icon,
+                    label: action.label(language),
+                    width: 64,
+                    height: tile,
+                    busy: _busy.contains(action.name),
+                    onPressed: client.status == LinkStatus.connected
+                        ? () => _runAction(action)
+                        : null,
+                  ),
+                ],
+                if (more.isNotEmpty) ...[
+                  if (basic.isNotEmpty) const SizedBox(height: 6),
+                  Tile(
+                    icon: _actionsOpen ? Icons.close_rounded : Icons.apps_rounded,
+                    label: s.t(_actionsOpen ? 'close' : 'actions_more'),
+                    width: 64,
+                    height: tile,
+                    active: _actionsOpen,
+                    tint: Palette.auto,
+                    onPressed: () => setState(() => _actionsOpen = !_actionsOpen),
+                  ),
+                ],
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  /// Every action of the robot, in its groups (gait, posture, ...), three to a row.
+  Widget _actionDrawer() {
+    final groups = _moreActions;
+    final basic = _basicActions;
+    final language = s.settings.language;
+    final connected = client.status == LinkStatus.connected;
+    Widget grid(List<RobotAction> actions) => Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      children: [
+        for (final action in actions)
+          Tile(
+            icon: action.icon,
+            label: action.label(language),
+            width: 90,
+            height: 52,
+            busy: _busy.contains(action.name),
+            onPressed: connected
+                ? () {
+                    setState(() => _actionsOpen = false);
+                    _runAction(action);
+                  }
+                : null,
+          ),
+      ],
+    );
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        color: Palette.bar,
+        border: Border(left: BorderSide(color: Palette.edge)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 10, 6, 6),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    s.t('actions_title').toUpperCase(),
+                    style: Txt.micro.copyWith(fontSize: 11, color: Palette.text),
+                  ),
+                ),
+                Text('${_profile.maker} ${_profile.name}'.trim(), style: Txt.small),
+                IconButton(
+                  onPressed: () => setState(() => _actionsOpen = false),
+                  icon: const Icon(Icons.close_rounded, size: 18),
+                ),
+              ],
+            ),
+          ),
+          const BarDivider(vertical: false),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
+              children: [
+                if (basic.isNotEmpty) ...[
+                  Text(s.t('group_basic').toUpperCase(), style: Txt.micro),
+                  const SizedBox(height: 6),
+                  grid(basic),
+                  const SizedBox(height: 14),
+                ],
+                for (final (id, actions) in groups) ...[
+                  Text(_groupLabel(id).toUpperCase(), style: Txt.micro),
+                  const SizedBox(height: 6),
+                  grid(actions),
+                  const SizedBox(height: 14),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _groupLabel(String id) {
+    final label = s.t('group_$id');
+    return label == 'group_$id' ? id.replaceAll('_', ' ') : label;
+  }
+
+  // ---------------------------------------------------------------- the bottom bar
+
+  /// AUTO / REMOTE, the speed level, then mapping (record, stop point, tags), patrol (localize,
+  /// routes, start / pause, end) and the inspection page.
+  Widget _bottomBar() {
     final state = client.state;
     final welcome = client.welcome;
     bool has(String command) => welcome?.has(command) ?? false;
@@ -997,151 +1230,161 @@ class _DriveScreenState extends State<DriveScreen> {
     final recording = state.recording;
     final running = !_idleNav.contains(state.nav);
     final inspection = inspectionLook(state.inspection);
-    final recorderOn = state.recorder?.on == true && state.recorder?.offline != true;
-    const width = 50.0;
+    const w = 46.0, h = 46.0;
+    Widget tool({
+      required IconData icon,
+      required String label,
+      required VoidCallback? onPressed,
+      Color tint = Palette.text,
+      bool active = false,
+      bool isBusy = false,
+    }) => Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 1),
+      child: Tile(
+        icon: icon,
+        label: label,
+        onPressed: onPressed,
+        tint: tint,
+        active: active,
+        busy: isBusy,
+        width: w,
+        height: h,
+        framed: false,
+      ),
+    );
 
-    return Glass(
-      radius: 18,
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        color: Palette.bar,
+        border: Border(top: BorderSide(color: Palette.edge)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8),
         child: Row(
-          mainAxisSize: MainAxisSize.min,
           children: [
-            ActionButton(
-              icon: recording ? Icons.stop_circle_rounded : Icons.fiber_manual_record_rounded,
-              label: s.t(recording ? 'act_finish' : 'act_record'),
-              tint: Palette.stop,
-              active: recording,
-              width: width,
-              busy: busy('record_start') || busy('record_stop'),
-              onPressed: has('record_start') ? _toggleRecording : null,
+            Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(s.t('bar_mode').toUpperCase(), style: Txt.micro.copyWith(fontSize: 8.5)),
+                const SizedBox(height: 3),
+                Segments<String>(
+                  height: 32,
+                  minWidth: 64,
+                  busy: _busy.contains('set_mode'),
+                  segments: [
+                    Segment('auto', s.t('mode_auto'), color: Palette.auto),
+                    Segment('remote', s.t('mode_remote'), color: Palette.remote),
+                  ],
+                  selected: state.remote ? 'remote' : 'auto',
+                  onSelect: client.status == LinkStatus.connected ? _setMode : null,
+                ),
+              ],
             ),
-            ActionButton(
-              icon: Icons.add_location_alt_rounded,
-              label: s.t('act_stop_point'),
-              tint: Palette.caution,
-              width: width,
-              busy: busy('mark_stop'),
-              onPressed: has('mark_stop') && recording ? _markStop : null,
+            const SizedBox(width: 10),
+            Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(s.t('bar_speed').toUpperCase(), style: Txt.micro.copyWith(fontSize: 8.5)),
+                const SizedBox(height: 3),
+                Segments<int>(
+                  height: 32,
+                  minWidth: 26,
+                  padding: 8,
+                  segments: [
+                    for (var level = 1; level <= 3; level++)
+                      Segment(level, '$level', color: Palette.text),
+                  ],
+                  selected: s.settings.gear,
+                  onSelect: _setGear,
+                ),
+              ],
             ),
-            ActionButton(
-              icon: Icons.qr_code_2_rounded,
-              label: s.t('act_tags'),
-              width: width,
-              busy: busy('record_tags'),
-              onPressed:
-                  has('record_tags')
-                      ? () => _run('record_tags', label: s.t('tags_recorded'))
-                      : null,
-            ),
-            const _ToolbarDivider(),
-            ActionButton(
-              icon: Icons.my_location_rounded,
-              label: s.t('act_localize'),
-              width: width,
-              busy: busy('localize'),
-              onPressed: has('localize') ? () => _run('localize', label: s.t('localized')) : null,
-            ),
-            ActionButton(
-              icon: Icons.route_rounded,
-              label: s.t('act_routes'),
-              width: width,
-              onPressed: has('list_routes') && has('load_route') ? _openRoutes : null,
-            ),
-            ActionButton(
-              icon: running ? Icons.pause_rounded : Icons.play_arrow_rounded,
-              label: s.t(state.navPaused ? 'act_resume' : (running ? 'act_pause' : 'act_start')),
-              tint: Palette.auto,
-              active: running,
-              width: width,
-              busy: busy('nav_start') || busy('nav_pause') || busy('nav_resume'),
-              onPressed: has('nav_start') && has('nav_pause') ? _navPrimary : null,
-            ),
-            ActionButton(
-              icon: Icons.stop_rounded,
-              label: s.t('act_end'),
-              width: width,
-              busy: busy('nav_stop'),
-              onPressed:
-                  has('nav_stop') && state.nav != 'NAV_INACTIVE'
-                      ? () => _run('nav_stop', label: s.t('nav_ended'))
-                      : null,
-            ),
-            if (has('recorder_start') || has('inspect')) const _ToolbarDivider(),
-            if (has('recorder_start'))
-              ActionButton(
-                icon: recorderOn ? Icons.videocam_off_rounded : Icons.videocam_rounded,
-                label: s.t(recorderOn ? 'act_rec_stop' : 'act_rec'),
-                tint: Palette.stop,
-                active: recorderOn,
-                width: width,
-                busy: busy('recorder_start') || busy('recorder_stop'),
-                onPressed: _toggleRecorder,
+            const SizedBox(width: 8),
+            const BarDivider(),
+            Expanded(
+              child: Center(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      tool(
+                        icon: recording
+                            ? Icons.stop_circle_rounded
+                            : Icons.fiber_manual_record_rounded,
+                        label: s.t(recording ? 'act_finish' : 'act_record'),
+                        tint: Palette.stop,
+                        active: recording,
+                        isBusy: busy('record_start') || busy('record_stop'),
+                        onPressed: has('record_start') ? _toggleRecording : null,
+                      ),
+                      tool(
+                        icon: Icons.add_location_alt_rounded,
+                        label: s.t('act_stop_point'),
+                        tint: Palette.caution,
+                        isBusy: busy('mark_stop'),
+                        onPressed: has('mark_stop') && recording ? _markStop : null,
+                      ),
+                      tool(
+                        icon: Icons.qr_code_2_rounded,
+                        label: s.t('act_tags'),
+                        isBusy: busy('record_tags'),
+                        onPressed: has('record_tags')
+                            ? () => _run('record_tags', label: s.t('tags_recorded'))
+                            : null,
+                      ),
+                      const BarDivider(),
+                      tool(
+                        icon: Icons.my_location_rounded,
+                        label: s.t('act_localize'),
+                        isBusy: busy('localize'),
+                        onPressed: has('localize')
+                            ? () => _run('localize', label: s.t('localized'))
+                            : null,
+                      ),
+                      tool(
+                        icon: Icons.route_rounded,
+                        label: s.t('act_routes'),
+                        onPressed: has('list_routes') && has('load_route') ? _openRoutes : null,
+                      ),
+                      tool(
+                        icon: running ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                        label: s.t(
+                          state.navPaused ? 'act_resume' : (running ? 'act_pause' : 'act_start'),
+                        ),
+                        tint: Palette.auto,
+                        active: running,
+                        isBusy: busy('nav_start') || busy('nav_pause') || busy('nav_resume'),
+                        onPressed: has('nav_start') && has('nav_pause') ? _navPrimary : null,
+                      ),
+                      tool(
+                        icon: Icons.stop_rounded,
+                        label: s.t('act_end'),
+                        isBusy: busy('nav_stop'),
+                        onPressed: has('nav_stop') && state.nav != 'NAV_INACTIVE'
+                            ? () => _run('nav_stop', label: s.t('nav_ended'))
+                            : null,
+                      ),
+                      const BarDivider(),
+                      tool(
+                        icon: inspection.icon,
+                        label: s.t('act_inspection'),
+                        tint: inspection.color,
+                        active: state.inspection?.state == 'running',
+                        onPressed: has('inspection_set') || has('people_set') || has('nav_speed')
+                            ? _openPatrol
+                            : null,
+                      ),
+                    ],
+                  ),
+                ),
               ),
-            if (has('inspect'))
-              ActionButton(
-                icon: Icons.thermostat_rounded,
-                label: s.t('act_inspect_here'),
-                tint: Palette.auto,
-                active: state.substation?.state == 'inspecting',
-                width: width,
-                busy: busy('inspect'),
-                onPressed: _inspectHere,
-              ),
-            const _ToolbarDivider(),
-            // the inspection's state at a glance; the page sets it and the patrol speed
-            ActionButton(
-              icon: inspection.icon,
-              label: s.t('act_inspection'),
-              tint: inspection.color,
-              active: state.inspection?.state == 'running',
-              width: width,
-              onPressed:
-                  has('inspection_set') || has('people_set') || has('nav_speed')
-                      ? _openPatrol
-                      : null,
             ),
           ],
         ),
       ),
-    );
-  }
-
-  /// STOP, then the robot driver's own commands (stand up, sit down, gaits, ...).
-  Widget _rightRail(double listHeight) {
-    final commands = client.welcome?.robotCommands ?? const <String>[];
-    final language = s.settings.language;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        StopButton(engaged: client.state.estop, onPressed: _estop),
-        if (commands.isNotEmpty && listHeight >= 60) ...[
-          const SizedBox(height: 8),
-          ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: listHeight),
-            child: Glass(
-              radius: 16,
-              padding: const EdgeInsets.symmetric(vertical: 2),
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    for (final name in commands)
-                      ActionButton(
-                        icon: robotAction(name).icon,
-                        label: robotAction(name).label(language),
-                        width: 58,
-                        busy: _busy.contains(name),
-                        onPressed: () => _runAction(robotAction(name)),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ],
-      ],
     );
   }
 
@@ -1228,10 +1471,9 @@ class _DriveScreenState extends State<DriveScreen> {
       case LinkStatus.lost:
       case LinkStatus.connecting:
       case LinkStatus.idle:
-        final text =
-            client.status == LinkStatus.lost
-                ? s.t('link_lost')
-                : s.t('connecting_to', {'robot': name});
+        final text = client.status == LinkStatus.lost
+            ? s.t('link_lost')
+            : s.t('connecting_to', {'robot': name});
         return IgnorePointer(
           child: Center(
             child: Glass(
@@ -1311,8 +1553,8 @@ class _ViewBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final small = onTap != null;
-    final radius = BorderRadius.circular(small ? 12 : 0);
-    final frame = Border.all(color: Colors.white.withValues(alpha: 0.45), width: 1.5);
+    final radius = BorderRadius.circular(small ? 6 : 0);
+    final frame = Border.all(color: Colors.white.withValues(alpha: 0.35));
     return GestureDetector(
       onTap: onTap,
       child: DecoratedBox(
@@ -1325,20 +1567,6 @@ class _ViewBox extends StatelessWidget {
           child: RepaintBoundary(child: child),
         ),
       ),
-    );
-  }
-}
-
-class _ToolbarDivider extends StatelessWidget {
-  const _ToolbarDivider();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 1,
-      height: 34,
-      margin: const EdgeInsets.symmetric(horizontal: 5),
-      color: Palette.line,
     );
   }
 }
@@ -1356,16 +1584,15 @@ class HoldButton extends StatefulWidget {
 }
 
 class _HoldButtonState extends State<HoldButton> with SingleTickerProviderStateMixin {
-  late final AnimationController _hold = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 900),
-  )..addStatusListener((status) {
-    if (status == AnimationStatus.completed) {
-      HapticFeedback.mediumImpact();
-      widget.onHeld();
-      _hold.value = 0;
-    }
-  });
+  late final AnimationController _hold =
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 900))
+        ..addStatusListener((status) {
+          if (status == AnimationStatus.completed) {
+            HapticFeedback.mediumImpact();
+            widget.onHeld();
+            _hold.value = 0;
+          }
+        });
 
   @override
   void dispose() {
@@ -1381,32 +1608,28 @@ class _HoldButtonState extends State<HoldButton> with SingleTickerProviderStateM
       onTapCancel: () => _hold.reverse(),
       child: AnimatedBuilder(
         animation: _hold,
-        builder:
-            (context, child) => Container(
-              height: 34,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(17),
-                gradient: LinearGradient(
-                  colors: const [Colors.white, Colors.white, Color(0x33FFFFFF), Color(0x33FFFFFF)],
-                  stops: [0, _hold.value, _hold.value, 1],
-                ),
-                border: Border.all(color: Colors.white),
-              ),
-              child:
-                  widget.busy
-                      ? const SizedBox.square(
-                        dimension: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: Palette.stop),
-                      )
-                      : Text(
-                        widget.label,
-                        style: Txt.label.copyWith(
-                          color: _hold.value > 0.5 ? Palette.stop : Colors.white,
-                        ),
-                      ),
+        builder: (context, child) => Container(
+          height: 34,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(17),
+            gradient: LinearGradient(
+              colors: const [Colors.white, Colors.white, Color(0x33FFFFFF), Color(0x33FFFFFF)],
+              stops: [0, _hold.value, _hold.value, 1],
             ),
+            border: Border.all(color: Colors.white),
+          ),
+          child: widget.busy
+              ? const SizedBox.square(
+                  dimension: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2, color: Palette.stop),
+                )
+              : Text(
+                  widget.label,
+                  style: Txt.label.copyWith(color: _hold.value > 0.5 ? Palette.stop : Colors.white),
+                ),
+        ),
       ),
     );
   }
