@@ -324,7 +324,10 @@ class _ConnectScreenState extends State<ConnectScreen> {
         const SizedBox(height: 14),
         _StepRow(
           state: onNetwork ? _Step.done : _Step.warn,
-          text: onNetwork ? s.t('step_wifi_ok') : s.t('step_wifi_other'),
+          text:
+              onNetwork
+                  ? s.t('step_wifi_ok')
+                  : s.t(_local.isEmpty ? 'step_wifi_none' : 'step_wifi_other'),
         ),
         _StepRow(
           state: beacon != null ? _Step.done : _Step.waiting,
