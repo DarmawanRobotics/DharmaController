@@ -30,8 +30,11 @@ and takes the video over WebRTC. There is no ROS on the handheld.
 
 ## Robots and handhelds
 
-One app, one token, one receiver on every robot (`teleop_udp_node`). The start screen has a card
-per robot; tap it to drive. Its address is built in, so nothing has to be typed.
+One app, one token, one receiver on every robot (`teleop_udp_node`). Each robot's address is
+built in, so nothing has to be typed: the handheld drives the robot whose network its Wi-Fi is
+on, and connects by itself as soon as it starts (of two robots on one network, the one that
+answers). To drive another robot or use another controller, tap the version three times and set
+them in the admin settings.
 
 | Robot | Default address | Usual handheld |
 |---|---|---|
@@ -47,8 +50,8 @@ their own app.
 
 The handheld is found by itself from Android's model name: a **Skydroid G12** drives with its own
 sticks (Skydroid's SDK, `tool/skydroid_sdk.sh`), a **Retroid Pocket** with its gamepad, any
-other **phone or tablet** with touch sticks (or a Bluetooth pad). Tap the badge on the start
-screen, or Settings, Controller, to pick one by hand.
+other **phone or tablet** with touch sticks (or a Bluetooth pad). The admin settings pick one by
+hand.
 
 The token is the same for every robot. Build it in so nobody types it:
 
@@ -56,7 +59,8 @@ The token is the same for every robot. Build it in so nobody types it:
 flutter build apk --release --dart-define=TELEOP_TOKEN=<secret>
 ```
 
-or enter it once in the admin settings. Robot pictures live in `assets/images/robots/`.
+or enter it once in the admin settings. Put the robot pictures in `assets/images/robots/`
+(`l1w.png`, `go2.png`, `lite3.png`, `s10.png`); without one a plain drawn robot shows.
 
 ## Features
 
@@ -215,8 +219,8 @@ cd tool/dummy_robot && dart pub get
 dart run bin/dummy_robot.dart --robot lite3      # or l1w, go2, s10; --token to require one
 ```
 
-- On a phone or the Retroid on the same Wi-Fi as the computer: its card lights up on the start
-  screen (broadcast discovery); tap it.
+- On a phone or the Retroid on the same Wi-Fi as the computer: it answers discovery as the model
+  it plays, so the app picks it and connects.
 - On an Android emulator: set the robot's address to `10.0.2.2` in the admin settings.
 - On the computer itself (`flutter run -d macos`, needs Xcode): the app probes `127.0.0.1`.
   A keyboard drives there: W A S D, Q E or the arrows.
