@@ -226,8 +226,12 @@ emulator set the robot's address to `10.0.2.2` in the admin settings. On the com
 (`flutter run -d macos`, needs Xcode) the app probes `127.0.0.1`; a keyboard drives there:
 W A S D, Q E or the arrows, Space STOP, M mode, V views, 1 2 3 speed.
 
+Its cameras and actions come from `assets/robots.json`, as the app's do: `--robot s10` streams
+the front, rear, left, right and 360 views.
+
 `flutter test --dart-define=DUMMY=true test/dummy_live_test.dart` drives the app against a
-running dummy and saves screenshots in `build/screenshots`.
+running dummy (`--dart-define=DUMMY_PORT=9871` for one on another port) and saves screenshots in
+`build/screenshots`.
 
 ## Develop
 

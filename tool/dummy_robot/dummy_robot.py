@@ -17,6 +17,7 @@ import argparse
 import io
 import json
 import math
+import pathlib
 import random
 import socket
 import struct
@@ -26,18 +27,34 @@ from dataclasses import dataclass, field
 import numpy as np
 from PIL import Image, ImageDraw
 
+# names and speed limits of the pretend robots; their cameras and actions come from the app's own
+# assets/robots.json, so the dummy offers exactly what the app expects
 MODELS = {
-    "l1w": ("genisom-l1w-dummy", ["stand_up", "sit_down", "balance_stand_mode", "move_mode",
-                                  "lock_mode", "slow_speed", "normal_speed", "fast_speed",
-                                  "emergency_stop"], [1.2, 0.5, 1.5]),
-    "go2": ("unitree-go2-dummy", ["stand_up", "sit_down", "recovery_stand", "balance_stand",
-                                  "hello", "stretch", "dance", "damp"], [1.0, 0.5, 1.5]),
-    "lite3": ("deep-lite3-dummy", ["stand_up", "sit_down", "balance_stand_mode", "move_mode",
-                                   "slow_speed", "normal_speed", "fast_speed",
-                                   "emergency_stop"], [1.0, 0.4, 1.2]),
-    "s10": ("lynx-s10-dummy", ["stand_up", "sit_down", "gait_walk", "gait_off_road",
-                               "gait_stair", "height_normal", "height_crawl"], [2.0, 0.5, 1.8]),
+    "l1w": ("genisom-l1w-dummy", [1.2, 0.5, 1.5]),
+    "go2": ("unitree-go2-dummy", [1.0, 0.5, 1.5]),
+    "lite3": ("deep-lite3-dummy", [1.0, 0.4, 1.2]),
+    "s10": ("lynx-s10-dummy", [2.0, 0.5, 1.8]),
 }
+
+ROBOTS_JSON = pathlib.Path(__file__).resolve().parents[2] / "assets" / "robots.json"
+
+
+def profile(kind: str) -> tuple[list[dict], list[str]]:
+    """The cameras and the action names of a model, from assets/robots.json."""
+    try:
+        data = json.loads(ROBOTS_JSON.read_text())
+    except (OSError, ValueError):
+        return [{"id": "front"}], ["stand_up", "sit_down"]
+    for robot in data.get("robots", []):
+        if robot.get("id") != kind:
+            continue
+        actions = robot.get("actions", {})
+        names = [a if isinstance(a, str) else a.get("name", "") for a in actions.get("basic", [])]
+        for group in actions.get("more", []):
+            names += [a if isinstance(a, str) else a.get("name", "") for a in group.get("items", [])]
+        return robot.get("cameras", []) or [{"id": "front"}], [n for n in names if n]
+    return [{"id": "front"}], ["stand_up", "sit_down"]
+
 
 PASHUPATI_COMMANDS = [
     "set_mode", "estop", "estop_release", "nav_start", "nav_stop", "nav_pause", "nav_resume",
@@ -126,6 +143,7 @@ class Session:
     lidar: bool = True
     video: bool = False
     fps: float = 12
+    camera_name: str = ""
     results: dict[int, dict] = field(default_factory=dict)
 
 
@@ -133,7 +151,9 @@ class DummyRobot:
     def __init__(self, kind: str, port: int, token: str, name: str, camera: bool):
         self.kind, self.port, self.token, self.camera = kind, port, token, camera
         self.name = name or MODELS[kind][0]
-        self.actions, self.limits = MODELS[kind][1], MODELS[kind][2]
+        self.limits = MODELS[kind][1]
+        self.cameras, self.actions = profile(kind)
+        self.camera_ids = [c["id"] for c in self.cameras]
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
@@ -212,7 +232,8 @@ class DummyRobot:
             self.streams(s, msg.get("streams"))
             self.send({"t": "welcome", "name": self.name, "robot": self.kind,
                        "commands": PASHUPATI_COMMANDS + self.actions,
-                       "robot_commands": self.actions, "limits": self.limits}, addr)
+                       "robot_commands": self.actions, "limits": self.limits,
+                       "cameras": self.camera_ids}, addr)
             if not same:
                 self.send_route()
             return
@@ -243,6 +264,8 @@ class DummyRobot:
         fps = j.get("camera_fps")
         if isinstance(fps, (int, float)) and fps > 0:
             s.fps = max(1.0, min(30.0, float(fps)))
+        if isinstance(j.get("camera_name"), str):
+            s.camera_name = j["camera_name"]
 
     def send_stream(self, stream: int, payload: bytes) -> None:
         """`PSH1`, u8 stream, u32 frame, u16 chunk, u16 count, then up to 1200 bytes."""
@@ -468,6 +491,7 @@ class DummyRobot:
             "mode": self.mode, "nav": self.nav, "nav_msg": self.nav_msg,
             "mission": "" if self.nav == "NAV_INACTIVE" else "hall_loop",
             "localization": self.localization, "recording": self.recording,
+            "camera": self.current_camera(),
             "battery": {"pct": self.battery, "v": 44 + self.battery / 25,
                         "a": -2.5 - speed * 6, "temp": 34.5},
             "driver": {"level": 0, "msg": ""},
@@ -498,6 +522,11 @@ class DummyRobot:
             "net": {"online": True, "ms": 38 + self.rng.randint(0, 25), "loss": 0, "target": "1.1.1.1"},
         }
 
+    def current_camera(self) -> str:
+        s = self.session
+        name = s.camera_name if s else ""
+        return name if name in self.camera_ids else self.camera_ids[0]
+
     def inspect(self) -> None:
         if not self.inspection_on:
             return
@@ -524,12 +553,29 @@ class DummyRobot:
             rows.append(np.stack([rr * np.cos(a), rr * np.sin(a), np.full_like(rr, z)], axis=1))
         return (np.concatenate(rows) * 100).round().astype("<i2").tobytes()
 
+    # where each camera sits: (yaw offset, sideways offset m, field of view, width, height)
+    VIEWS = {
+        "front_left": (0.0, 0.06, 1.4, 320, 180),
+        "front_right": (0.0, -0.06, 1.4, 320, 180),
+        "front": (0.0, 0.0, 1.6, 320, 180),
+        "rear": (math.pi, 0.0, 1.6, 320, 180),
+        "left": (math.pi / 2, 0.0, 1.6, 320, 180),
+        "right": (-math.pi / 2, 0.0, 1.6, 320, 180),
+        "360": (0.0, 0.0, 2 * math.pi, 720, 150),
+    }
+
     def camera_frame(self) -> bytes:
-        """A first-person view of the hall: sky, walls by distance, a tiled floor, a text line."""
-        w, h, fov = 320, 180, 1.4
-        angles = self.yaw + fov / 2 - fov * np.arange(w) / w
-        dist = nearest(ray_hits(self.x, self.y, angles), 1.0)
-        dist = np.where(np.isfinite(dist), dist, 30) * np.cos(angles - self.yaw)
+        """What the camera chosen sees of the hall: sky, walls by distance, a tiled floor."""
+        cam = self.current_camera()
+        turn, side, fov, w, h = self.VIEWS.get(cam, self.VIEWS["front"])
+        cx = self.x - math.sin(self.yaw) * side
+        cy = self.y + math.cos(self.yaw) * side
+        heading = self.yaw + turn
+        angles = heading + fov / 2 - fov * np.arange(w) / w
+        dist = nearest(ray_hits(cx, cy, angles), 1.0)
+        dist = np.where(np.isfinite(dist), dist, 30)
+        if fov < math.pi:
+            dist = dist * np.cos(angles - heading)  # flat lens: no fisheye
         wall_h = np.minimum(h, h * 0.9 / np.maximum(0.3, dist))
         top, bottom = h / 2 - wall_h / 2, h / 2 + wall_h / 2
         rows = np.arange(h)[:, None]
@@ -538,8 +584,8 @@ class DummyRobot:
         img[:] = np.stack([40 + 30 * t, 60 + 40 * t, 90 + 50 * t], axis=-1)  # sky
         floor_row = np.maximum(0.01, (rows - h / 2) / (h / 2))
         fd = 0.55 / floor_row
-        fx = self.x + np.cos(angles)[None, :] * fd
-        fy = self.y + np.sin(angles)[None, :] * fd
+        fx = cx + np.cos(angles)[None, :] * fd
+        fy = cy + np.sin(angles)[None, :] * fd
         tile = ((np.floor(fx) + np.floor(fy)) % 2 == 0)
         fv = np.where(tile, 95, 70) / (1 + fd * 0.15)
         floor = rows > bottom[None, :]
@@ -549,8 +595,14 @@ class DummyRobot:
         wall_rgb = np.stack([shade * 0.75, shade * 0.8, shade], axis=-1)[None, :, :].repeat(h, 0)
         img[wall] = wall_rgb[wall]
         picture = Image.fromarray(np.clip(img, 0, 255).astype(np.uint8))
-        ImageDraw.Draw(picture).text(
-            (6, 4), f"{self.name}  {time.strftime('%H:%M:%S')}  {self.mode.upper()}", fill=(255, 255, 255))
+        draw = ImageDraw.Draw(picture)
+        if cam == "360":  # where the robot faces, on the panorama
+            for label, at in (("F", 0.5), ("L", 0.25), ("R", 0.75), ("B", 0.0)):
+                x = int(at * w) % w
+                draw.line([(x, 0), (x, 10)], fill=(255, 200, 80))
+                draw.text((x + 3, 1), label, fill=(255, 200, 80))
+        draw.text((6, h - 14), f"{cam.upper()}  {time.strftime('%H:%M:%S')}  {self.mode.upper()}",
+                  fill=(255, 255, 255))
         out = io.BytesIO()
         picture.save(out, "JPEG", quality=72)
         return out.getvalue()

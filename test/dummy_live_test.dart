@@ -22,6 +22,7 @@ import 'package:shared_preferences_platform_interface/in_memory_shared_preferenc
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
 const _enabled = bool.fromEnvironment('DUMMY');
+const _port = int.fromEnvironment('DUMMY_PORT', defaultValue: 9870);
 final _frame = GlobalKey();
 
 void main() {
@@ -54,7 +55,7 @@ void main() {
       video: WebRtcVideo(),
     );
     await tester.runAsync(() async {
-      await client.connect(host: '127.0.0.1', port: 9870, token: '');
+      await client.connect(host: '127.0.0.1', port: _port, token: '');
       for (var i = 0; i < 40 && client.status != LinkStatus.connected; i++) {
         await Future<void>.delayed(const Duration(milliseconds: 100));
       }
@@ -112,6 +113,18 @@ void main() {
     await tester.runAsync(() => settings.update(mainView: 'camera'));
     await live(const Duration(seconds: 1));
     await save('live_3_camera');
+
+    // the last camera of the robot (the S10's 360 view), then every action behind More
+    final cameras = client.welcome!.cameras;
+    if (cameras.length > 1) {
+      client.setStreams(cameraName: cameras.last);
+      await live(const Duration(milliseconds: 1500));
+      expect(client.state.camera, cameras.last);
+      await save('live_4_camera_last');
+    }
+    await tester.tap(find.text('LAINNYA'));
+    await live(const Duration(milliseconds: 600));
+    await save('live_5_actions');
 
     client.disconnect();
     await tester.pumpWidget(const SizedBox());
