@@ -75,9 +75,10 @@ class _DriveScreenState extends State<DriveScreen> {
     super.initState();
     _loop = Timer.periodic(const Duration(milliseconds: 30), (_) => _drive());
     _buttons = s.gamepad.presses.listen(_onButton);
-    _keys = s.skydroid.presses.listen(_onKey);
+    _keys = s.skydroid.presses.listen(_onSkydroidKey);
     _levels = s.skydroid.levels.listen(_setGear);
     _lifecycle = AppLifecycleListener(onPause: _suspend, onResume: _resume);
+    HardwareKeyboard.instance.addHandler(_onKey);
     client.addListener(_onClient);
     s.settings.addListener(_syncStreams);
     s.video.addListener(_syncStreams);
@@ -96,6 +97,7 @@ class _DriveScreenState extends State<DriveScreen> {
     _keys?.cancel();
     _levels?.cancel();
     _lifecycle.dispose();
+    HardwareKeyboard.instance.removeHandler(_onKey);
     client.removeListener(_onClient);
     s.settings.removeListener(_syncStreams);
     s.video.removeListener(_syncStreams);
@@ -162,9 +164,35 @@ class _DriveScreenState extends State<DriveScreen> {
     }
   }
 
+  /// A keyboard (a desktop, a phone with one): Space STOP, M AUTO / REMOTE, V swap the views,
+  /// 1 2 3 the speed level. W A S D, Q E and the arrows drive ([Sticks]).
+  bool _onKey(KeyEvent event) {
+    if (event is! KeyDownEvent) return false;
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.space) {
+      _estop();
+      return true;
+    }
+    if (_covers > 0) return false;
+    if (key == LogicalKeyboardKey.keyM) {
+      _setMode(client.state.remote ? 'auto' : 'remote');
+    } else if (key == LogicalKeyboardKey.keyV) {
+      _swapViews();
+    } else if (key == LogicalKeyboardKey.digit1) {
+      _setGear(1);
+    } else if (key == LogicalKeyboardKey.digit2) {
+      _setGear(2);
+    } else if (key == LogicalKeyboardKey.digit3) {
+      _setGear(3);
+    } else {
+      return false;
+    }
+    return true;
+  }
+
   /// The H12's keys: B is STOP everywhere; A switches AUTO / REMOTE, C and D the speed level
   /// (the E switch sets it too).
-  void _onKey(SkydroidKey key) {
+  void _onSkydroidKey(SkydroidKey key) {
     if (key == SkydroidKey.b) {
       _estop();
       return;
