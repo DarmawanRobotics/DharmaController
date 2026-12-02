@@ -30,6 +30,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late final _port = TextEditingController(text: '${_settings.port}');
   late final _token = TextEditingController(text: _settings.token);
   late final _name = TextEditingController(text: _settings.handheldName);
+  final _pin = TextEditingController();
   late double _fps = _settings.cameraFps;
   bool _showToken = false;
 
@@ -43,6 +44,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _port.dispose();
     _token.dispose();
     _name.dispose();
+    _pin.dispose();
     super.dispose();
   }
 
@@ -56,6 +58,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final port = parsed != null && parsed > 0 && parsed < 65536 ? parsed : AppSettings.defaultPort;
     final name = _name.text.trim();
     final token = _token.text;
+    final pin = _pin.text.trim();
+    if (RegExp(r'^\d{4,6}$').hasMatch(pin) && pin != _settings.adminPin) {
+      await _settings.update(adminPin: pin);
+      _pin.clear();
+    }
     if (robots.every(
           (robot) =>
               _settings.hostOf(robot) == (hosts[robot.id]!.isEmpty ? robot.host : hosts[robot.id]),
@@ -222,11 +229,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   List<Widget> _connection() {
-    InputDecoration field(String label, {Widget? suffix}) => InputDecoration(
-      labelText: label,
-      isDense: true,
-      suffixIcon: suffix,
-    );
+    InputDecoration field(String label, {Widget? suffix}) =>
+        InputDecoration(labelText: label, isDense: true, suffixIcon: suffix);
     return [
       _section(t('section_connection')),
       _choice(
@@ -294,6 +298,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
       const SizedBox(height: 12),
       TextField(controller: _name, decoration: field(t('handheld_name'))),
+      const SizedBox(height: 12),
+      TextField(
+        controller: _pin,
+        keyboardType: TextInputType.number,
+        obscureText: true,
+        maxLength: 6,
+        decoration: field(t('pin_new')).copyWith(counterText: '', helperText: t('pin_hint')),
+      ),
       const SizedBox(height: 12),
       Align(
         alignment: Alignment.centerRight,

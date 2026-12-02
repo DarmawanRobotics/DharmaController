@@ -17,8 +17,7 @@ class RobotArt extends StatelessWidget {
       robot.image,
       fit: BoxFit.contain,
       filterQuality: FilterQuality.medium,
-      errorBuilder: (context, error, stack) =>
-          CustomPaint(painter: QuadrupedPainter(const Color(0xFF6B7880), seed: 3)),
+      errorBuilder: (context, error, stack) => CustomPaint(painter: BlueprintRobotPainter()),
     );
   }
 }
@@ -149,4 +148,125 @@ class QuadrupedPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(QuadrupedPainter old) => old.color != color || old.seed != seed;
+}
+
+/// A robot dog as a technical line drawing: outlined body, legs and joints, its sensors in the
+/// accent colour, on a dimensioned floor line. Stands in for a picture that is not there.
+class BlueprintRobotPainter extends CustomPainter {
+  static const _line = Color(0xFF8FA6B0);
+  static const _dim = Color(0xFF4A5C65);
+  static const _fill = Color(0xFF111B21);
+  static const _accent = Color(0xFF4FD1C5);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s = math.min(size.width / 1.6, size.height);
+    final o = Offset((size.width - s * 1.6) / 2, (size.height - s) / 2);
+    Offset p(double x, double y) => o + Offset(x * s, y * s);
+    final hair = s * 0.006 + 0.6;
+
+    final stroke = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = hair * 1.6
+      ..strokeJoin = StrokeJoin.round
+      ..color = _line;
+    final fill = Paint()..color = _fill;
+
+    // the floor: a line with ticks and the robot's length measured under it
+    final floor = Paint()
+      ..color = _dim
+      ..strokeWidth = hair;
+    canvas.drawLine(p(0.12, 0.9), p(1.48, 0.9), floor);
+    for (var x = 0.12; x <= 1.481; x += 0.08) {
+      canvas.drawLine(p(x, 0.9), p(x, 0.915), floor);
+    }
+    final dim = Paint()
+      ..color = _dim
+      ..strokeWidth = hair;
+    canvas.drawLine(p(0.30, 0.97), p(1.36, 0.97), dim);
+    canvas.drawLine(p(0.30, 0.95), p(0.30, 0.99), dim);
+    canvas.drawLine(p(1.36, 0.95), p(1.36, 0.99), dim);
+
+    // a leg: outlined thigh and calf, joints as rings, the foot in the accent colour
+    void leg(double hipX, {required bool front, required bool far, double lift = 0}) {
+      final hip = p(hipX, 0.43);
+      final knee = p(hipX + (front ? -0.11 : 0.11), 0.66 - lift);
+      final foot = p(hipX + (front ? 0.02 : -0.02), 0.875 - lift);
+      final width = s * (far ? 0.045 : 0.055);
+      final edge = Paint()
+        ..strokeWidth = width + hair * 3
+        ..strokeCap = StrokeCap.round
+        ..color = far ? _dim : _line;
+      final body = Paint()
+        ..strokeWidth = width
+        ..strokeCap = StrokeCap.round
+        ..color = _fill;
+      for (final paint in [edge, body]) {
+        canvas.drawLine(hip, knee, paint);
+        canvas.drawLine(knee, foot, paint);
+      }
+      final ring = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = hair * 1.4
+        ..color = far ? _dim : _line;
+      canvas.drawCircle(hip, width * 0.55, fill);
+      canvas.drawCircle(hip, width * 0.55, ring);
+      canvas.drawCircle(knee, width * 0.45, fill);
+      canvas.drawCircle(knee, width * 0.45, ring);
+      canvas.drawCircle(foot, width * 0.42, Paint()..color = far ? _dim : _accent);
+    }
+
+    leg(0.44, front: false, far: true);
+    leg(1.10, front: true, far: true, lift: 0.02);
+
+    // the body with its seams and vents, the head with the camera, the lidar on top
+    final body = RRect.fromRectAndRadius(
+      Rect.fromPoints(p(0.30, 0.27), p(1.22, 0.46)),
+      Radius.circular(s * 0.05),
+    );
+    canvas.drawRRect(body, fill);
+    canvas.drawRRect(body, stroke);
+    final seam = Paint()
+      ..color = _dim
+      ..strokeWidth = hair;
+    canvas.drawLine(p(0.36, 0.335), p(1.15, 0.335), seam);
+    for (var i = 0; i < 4; i++) {
+      final x = 0.40 + i * 0.03;
+      canvas.drawLine(p(x, 0.37), p(x, 0.42), seam);
+    }
+    final head = RRect.fromRectAndRadius(
+      Rect.fromPoints(p(1.17, 0.26), p(1.37, 0.44)),
+      Radius.circular(s * 0.045),
+    );
+    canvas.drawRRect(head, fill);
+    canvas.drawRRect(head, stroke);
+    canvas.drawCircle(
+      p(1.30, 0.35),
+      s * 0.032,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = hair * 1.4
+        ..color = _accent,
+    );
+    canvas.drawCircle(p(1.30, 0.35), s * 0.012, Paint()..color = _accent);
+    final puck = RRect.fromRectAndRadius(
+      Rect.fromPoints(p(0.56, 0.19), p(0.74, 0.27)),
+      Radius.circular(s * 0.015),
+    );
+    canvas.drawRRect(puck, fill);
+    canvas.drawRRect(puck, stroke);
+    canvas.drawLine(
+      p(0.58, 0.225),
+      p(0.72, 0.225),
+      Paint()
+        ..color = _accent
+        ..strokeWidth = hair * 1.6,
+    );
+
+    leg(0.50, front: false, far: false, lift: 0.015);
+    leg(1.04, front: true, far: false);
+  }
+
+  @override
+  bool shouldRepaint(BlueprintRobotPainter oldDelegate) => false;
 }

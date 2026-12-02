@@ -54,6 +54,13 @@ class AppSettings extends ChangeNotifier {
 
   int get port => _prefs.getInt('port') ?? defaultPort;
 
+  /// The PIN of the admin settings (robot, controller, addresses, token): the one set there,
+  /// else the one built in with --dart-define=ADMIN_PIN, else 1234.
+  String get adminPin {
+    final own = _prefs.getString('admin_pin') ?? '';
+    return own.isNotEmpty ? own : const String.fromEnvironment('ADMIN_PIN', defaultValue: '1234');
+  }
+
   /// One token for every robot: the admin settings', else the one built in.
   String get token {
     final own = _prefs.getString('token') ?? '';
@@ -137,6 +144,7 @@ class AppSettings extends ChangeNotifier {
   Future<void> update({
     String? robot,
     String? robotChoice,
+    String? adminPin,
     Map<String, String>? hosts,
     Controller? controller,
     bool autoController = false,
@@ -161,6 +169,8 @@ class AppSettings extends ChangeNotifier {
     final writes = <Future<void>>[
       if (robot != null) _prefs.setString('robot', robot),
       if (robotChoice != null) _prefs.setString('robot_choice', robotChoice),
+      if (adminPin != null && RegExp(r'^\d{4,6}$').hasMatch(adminPin))
+        _prefs.setString('admin_pin', adminPin),
       if (hosts != null)
         for (final MapEntry(key: id, value: host) in hosts.entries)
           _prefs.setString('host_$id', host.trim()),

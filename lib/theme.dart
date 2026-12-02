@@ -120,10 +120,7 @@ ThemeData buildTheme() {
     cardTheme: const CardThemeData(color: Palette.panel, shape: corner, elevation: 0),
     dialogTheme: const DialogThemeData(
       backgroundColor: Palette.panel,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.all(Radius.circular(8)),
-        side: edge,
-      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(8)), side: edge),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(

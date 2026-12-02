@@ -354,6 +354,14 @@ const _en = <String, String>{
   'group_other': 'Other',
   'panel_status': 'Robot',
   'panel_trip': 'Trip',
+  'pin_title': 'Admin PIN',
+  'pin_wrong': 'Wrong PIN',
+  'pin_new': 'New admin PIN (4–6 digits)',
+  'pin_hint': 'Empty: keep the PIN. It guards this page.',
+  'step_wifi': 'Wi-Fi',
+  'step_robot': 'Robot',
+  'step_link': 'Connected',
+  'ready_to_connect': 'The robot answers: ready to connect',
 };
 
 const _id = <String, String>{
@@ -687,4 +695,12 @@ const _id = <String, String>{
   'group_other': 'Lainnya',
   'panel_status': 'Robot',
   'panel_trip': 'Perjalanan',
+  'pin_title': 'PIN admin',
+  'pin_wrong': 'PIN salah',
+  'pin_new': 'PIN admin baru (4–6 angka)',
+  'pin_hint': 'Kosongkan: PIN tetap. PIN mengunci halaman ini.',
+  'step_wifi': 'Wi-Fi',
+  'step_robot': 'Robot',
+  'step_link': 'Terhubung',
+  'ready_to_connect': 'Robot menjawab: siap dihubungkan',
 };
