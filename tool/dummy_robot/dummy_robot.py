@@ -66,35 +66,65 @@ PASHUPATI_COMMANDS = [
 # ---------------------------------------------------------------------------- the world
 
 
-def build_world() -> np.ndarray:
-    """Walls as rows of x0, y0, x1, y1, height: a 24 x 16 m hall with pillars, shelves, crates."""
+def build_world() -> tuple[np.ndarray, np.ndarray]:
+    """Walls as rows of x0, y0, x1, y1, height: a 24 x 16 m hall with pillars, shelves, crates;
+    and each wall's temperature in degrees C, for the thermal camera."""
     walls: list[tuple[float, float, float, float, float]] = []
+    temps: list[float] = []
 
-    def box(cx, cy, w, d, h):
+    def box(cx, cy, w, d, h, temp):
         x0, x1, y0, y1 = cx - w / 2, cx + w / 2, cy - d / 2, cy + d / 2
         walls.extend([(x0, y0, x1, y0, h), (x1, y0, x1, y1, h),
                       (x1, y1, x0, y1, h), (x0, y1, x0, y0, h)])
+        temps.extend([temp] * 4)
 
-    def pillar(cx, cy, r):
+    def pillar(cx, cy, r, temp):
         for i in range(10):
             a, b = 2 * math.pi * i / 10, 2 * math.pi * (i + 1) / 10
             walls.append((cx + r * math.cos(a), cy + r * math.sin(a),
                           cx + r * math.cos(b), cy + r * math.sin(b), 3.0))
+            temps.append(temp)
 
-    walls += [(-4, -4, 20, -4, 3), (20, -4, 20, 4, 3), (20, 6, 20, 12, 3),
-              (20, 12, -4, 12, 3), (-4, 12, -4, -4, 3)]
-    for x in (2.0, 8.0, 14.0):
-        pillar(x, 4, 0.35)
-    box(5, 9.5, 4, 0.6, 1.8)        # shelves
-    box(11, 9.5, 4, 0.6, 1.8)
-    box(16.5, -1.5, 1.2, 1.2, 0.7)  # crates
-    box(17.8, -1.8, 0.8, 0.8, 0.45)
-    box(-1.5, 8, 1.0, 2.5, 1.1)     # cabinet
-    walls.append((6, 1, 10, 1, 0.35))  # a low barrier only the low beams see
-    return np.array(walls, dtype=np.float64)
+    outer = [(-4, -4, 20, -4, 3), (20, -4, 20, 4, 3), (20, 6, 20, 12, 3),
+             (20, 12, -4, 12, 3), (-4, 12, -4, -4, 3)]
+    walls += outer
+    temps += [24.5, 27.0, 26.0, 24.0, 23.5]   # the east wall in the sun
+    pillar(2.0, 4, 0.35, 29.0)                # a pipe runs in the first pillar
+    pillar(8.0, 4, 0.35, 25.0)
+    pillar(14.0, 4, 0.35, 33.0)               # and a warm one in the last
+    box(5, 9.5, 4, 0.6, 1.8, 24.0)            # shelves
+    box(11, 9.5, 4, 0.6, 1.8, 26.5)           # a server rack, warm
+    box(16.5, -1.5, 1.2, 1.2, 0.7, 23.0)      # crates
+    box(17.8, -1.8, 0.8, 0.8, 0.45, 23.0)
+    box(-1.5, 8, 1.0, 2.5, 1.1, 41.0)         # the electrical cabinet, hot
+    walls.append((6, 1, 10, 1, 0.35))          # a low barrier only the low beams see
+    temps.append(22.5)
+    return np.array(walls, dtype=np.float64), np.array(temps, dtype=np.float32)
 
 
-WORLD = build_world()
+WORLD, WALL_TEMP = build_world()
+CABINET = WALL_TEMP.max()
+
+# the ironbow palette of thermal cameras: black, indigo, purple, red, orange, yellow, white
+_IRONBOW_KEYS = np.array([
+    (0.00, 0, 0, 12), (0.12, 26, 0, 78), (0.30, 110, 0, 142), (0.45, 182, 18, 120),
+    (0.60, 228, 70, 40), (0.75, 250, 140, 0), (0.88, 255, 208, 50), (1.00, 255, 252, 230),
+], dtype=np.float32)
+IRONBOW = np.stack([np.interp(np.linspace(0, 1, 256), _IRONBOW_KEYS[:, 0], _IRONBOW_KEYS[:, c])
+                    for c in (1, 2, 3)], axis=-1).astype(np.uint8)
+
+
+def blur(a: np.ndarray, r: int = 2) -> np.ndarray:
+    """A soft box blur (twice), as a thermal sensor's optics smear."""
+    for _ in range(2):
+        for axis in (0, 1):
+            pad = np.pad(a, [(r, r) if i == axis else (0, 0) for i in range(2)], mode="edge")
+            c = np.cumsum(pad, axis=axis, dtype=np.float64)
+            c = np.insert(c, 0, 0, axis=axis)
+            n = a.shape[axis]
+            a = ((np.take(c, range(2 * r + 1, 2 * r + 1 + n), axis=axis)
+                  - np.take(c, range(0, n), axis=axis)) / (2 * r + 1)).astype(np.float32)
+    return a
 
 
 def ray_hits(x: float, y: float, angles: np.ndarray) -> np.ndarray:
@@ -594,6 +624,78 @@ class DummyRobot:
         "360": (0.0, 0.0, 2 * math.pi, 720, 150),
     }
 
+    def thermal(self, cx, cy, angles, heading, w, h, horizon, lens, fov) -> Image.Image:
+        """The PTZ's thermal view: each thing at its temperature, a person walking, the sensor's
+        blur and noise, an automatic range in the ironbow palette, a scale and the spot reading."""
+        hits = np.where(WORLD[None, :, 4] >= 1.0, ray_hits(cx, cy, angles), np.inf)
+        idx = hits.argmin(axis=1)
+        dist = hits[np.arange(w), idx]
+        seen = np.isfinite(dist)
+        dist = np.where(seen, dist, 30.0)
+        wall_t = np.where(seen, WALL_TEMP[idx], 22.0)
+        wall_h = h * 0.9 * lens / np.maximum(0.3, dist)
+        top, bottom = horizon - wall_h / 2, horizon + wall_h / 2
+        rows = np.arange(h, dtype=np.float32)[:, None]
+        ambient = 22.5
+        temp = np.full((h, w), ambient - 1.2, dtype=np.float32)          # ceiling, cool
+        temp -= np.clip((horizon - rows) / h, 0, 1) * 1.5
+        floor = rows > bottom[None, :]
+        fd = 0.55 * lens / np.maximum(0.01, (rows - horizon) / (h / 2))
+        fx = cx + np.cos(angles)[None, :] * fd
+        fy = cy + np.sin(angles)[None, :] * fd
+        tiles = ((np.floor(fx * 2) + np.floor(fy * 2)) % 2) * 0.25          # floor tiles, faint
+        temp = np.where(floor, 21.0 + tiles + 0.8 * np.exp(-fd / 2.5), temp)
+        wall = (rows >= top[None, :]) & ~floor
+        # objects cool towards the air with distance (the atmosphere in between)
+        fade = np.exp(-dist / 30.0)
+        surface = ambient + (wall_t - ambient) * fade
+        # warmer at the top of a pillar's pipe, a hot breaker in the cabinet
+        up = np.clip((bottom[None, :] - rows) / np.maximum(1, wall_h[None, :]), 0, 1)
+        wall_temp = surface[None, :] + up * (wall_t[None, :] > 28) * 3.0
+        hot = (wall_t[None, :] >= CABINET) & (up > 0.45) & (up < 0.62)
+        hot &= (np.arange(w)[None, :] % 40) < 22
+        wall_temp = np.where(hot, ambient + (68.0 - ambient) * fade[None, :], wall_temp)
+        temp = np.where(wall, wall_temp, temp)
+        # a person walking up and down by the shelves
+        px = 9.0 + 3.0 * math.sin(time.time() / 6)
+        py, body = 7.6, 0.24
+        bearing = math.atan2(py - cy, px - cx)
+        pd = math.hypot(px - cx, py - cy)
+        off = np.arctan2(np.sin(angles - bearing), np.cos(angles - bearing))
+        cols = (np.abs(off) < body / pd) & (pd < dist)
+        if cols.any() and abs(math.atan2(math.sin(bearing - heading), math.cos(bearing - heading))) < fov:
+            ppm = h * 0.9 * lens / pd / 2.4                  # pixels per metre at its distance
+            feet, head = horizon + 1.0 * ppm, horizon - 0.75 * ppm
+            shape = 1 - (off / (body / pd)) ** 2
+            person = (rows >= head) & (rows <= feet) & cols[None, :] & (shape[None, :] > 0)
+            skin = np.where(rows < head + 0.25 * ppm, 34.8, 31.5 + 1.5 * shape[None, :])
+            temp = np.where(person, ambient + (skin - ambient) * math.exp(-pd / 30), temp)
+        temp = blur(temp) + np.random.normal(0, 0.12, temp.shape).astype(np.float32)
+        # automatic range, as the camera's AGC: at least 8 degrees across
+        low, high = np.percentile(temp, 1), np.percentile(temp, 99.7)
+        if high - low < 8:
+            mid = (high + low) / 2
+            low, high = mid - 4, mid + 4
+        level = np.clip((temp - low) / (high - low) * 255, 0, 255).astype(np.uint8)
+        picture = Image.fromarray(IRONBOW[level])
+        draw = ImageDraw.Draw(picture)
+        # the scale on the right edge, hottest on top
+        bar_x, bar_top, bar_h = w - 14, 18, h - 44
+        for y in range(bar_h):
+            draw.line([(bar_x, bar_top + y), (bar_x + 6, bar_top + y)],
+                      fill=tuple(int(v) for v in IRONBOW[255 - int(y / bar_h * 255)]))
+        draw.text((w - 46, 4), f"{high:.1f}", fill=(255, 255, 255))
+        draw.text((w - 46, bar_top + bar_h + 2), f"{low:.1f}", fill=(255, 255, 255))
+        # the spot reading at the crosshair, and the hottest point marked
+        spot = float(temp[h // 2, w // 2])
+        draw.line([(w / 2 - 9, h / 2), (w / 2 + 9, h / 2)], fill=(255, 255, 255))
+        draw.line([(w / 2, h / 2 - 9), (w / 2, h / 2 + 9)], fill=(255, 255, 255))
+        draw.text((w / 2 + 8, h / 2 + 4), f"{spot:.1f}C", fill=(255, 255, 255))
+        hy, hx = np.unravel_index(np.argmax(temp), temp.shape)
+        draw.polygon([(hx, hy - 6), (hx - 5, hy - 13), (hx + 5, hy - 13)], fill=(255, 255, 255))
+        draw.text((6, 4), f"MAX {temp.max():.1f}C", fill=(255, 255, 255))
+        return picture
+
     def camera_frame(self) -> bytes:
         """The chosen camera's picture as JPEG; the PTZ's two side by side, visible | thermal."""
         cam = self.current_camera()
@@ -644,21 +746,7 @@ class DummyRobot:
         wall_rgb = np.stack([shade * 0.75, shade * 0.8, shade], axis=-1)[None, :, :].repeat(h, 0)
         img[wall] = wall_rgb[wall]
         if cam == "ptz_thermal":
-            # heat: the floor and walls cool, the pillars and the cabinet warm, an ironbow ramp
-            heat = np.zeros((h, w), dtype=np.float32) + 0.18
-            heat[floor] = 0.25 + 0.1 * np.exp(-np.broadcast_to(fd, (h, w))[floor] / 4)
-            warm = np.zeros(w, dtype=np.float32)
-            for px, py in ((2.0, 4.0), (8.0, 4.0), (14.0, 4.0), (-1.5, 8.0)):
-                bearing = np.arctan2(py - cy, px - cx)
-                off = np.abs(np.arctan2(np.sin(angles - bearing), np.cos(angles - bearing)))
-                warm = np.maximum(warm, np.clip(1 - off / 0.12, 0, 1) * 0.75)
-            heat[wall] = (0.3 + np.broadcast_to(warm[None, :], (h, w)))[wall]
-            heat = np.clip(heat + np.random.uniform(-0.02, 0.02, heat.shape), 0, 1)
-            img = np.stack([
-                np.clip(heat * 2.2 - 0.2, 0, 1),
-                np.clip(heat * 2.0 - 0.9, 0, 1),
-                np.clip(0.5 - np.abs(heat - 0.3) * 1.6, 0, 1) + np.clip(heat - 0.85, 0, 1) * 4,
-            ], axis=-1) * 255
+            return self.thermal(cx, cy, angles, heading, w, h, horizon, lens, fov)
         if cam == "realsense":
             # a depth picture: near red to far blue, no depth (the sky) black
             depth = np.full((h, w), np.nan, dtype=np.float32)
