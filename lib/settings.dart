@@ -31,8 +31,17 @@ class AppSettings extends ChangeNotifier {
     return AppSettings._(prefs);
   }
 
-  /// The robot picked last on the start screen.
+  /// The robot driven last.
   RobotProfile get robot => robotById(_prefs.getString('robot') ?? 'lite3');
+
+  /// The robot set in the admin settings, or null: the one whose network the Wi-Fi is on.
+  RobotProfile? get chosenRobot {
+    final id = _prefs.getString('robot_choice');
+    for (final robot in robots) {
+      if (robot.id == id) return robot;
+    }
+    return null;
+  }
 
   /// The address of [robot].
   String get host => hostOf(robot);
@@ -125,6 +134,7 @@ class AppSettings extends ChangeNotifier {
 
   Future<void> update({
     String? robot,
+    String? robotChoice,
     Map<String, String>? hosts,
     Controller? controller,
     bool autoController = false,
@@ -148,6 +158,7 @@ class AppSettings extends ChangeNotifier {
   }) async {
     final writes = <Future<void>>[
       if (robot != null) _prefs.setString('robot', robot),
+      if (robotChoice != null) _prefs.setString('robot_choice', robotChoice),
       if (hosts != null)
         for (final MapEntry(key: id, value: host) in hosts.entries)
           _prefs.setString('host_$id', host.trim()),

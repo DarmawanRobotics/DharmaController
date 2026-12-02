@@ -249,7 +249,7 @@ void main() {
 
   testWidgets('start screen', skip: !_enabled, (tester) async {
     final services = await _services(tester);
-    await _show(tester, ConnectScreen(services: services));
+    await _show(tester, ConnectScreen(services: services, autoConnect: false));
     await tester.runAsync(() async {
       final context = tester.element(find.byType(ConnectScreen));
       for (final path in ['assets/images/logo.png', for (final r in robots) r.image]) {

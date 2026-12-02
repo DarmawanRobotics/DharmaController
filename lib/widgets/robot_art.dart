@@ -4,46 +4,23 @@ import 'package:flutter/material.dart';
 
 import '../robots.dart';
 
-/// The robot's picture (`assets/images/robots/<id>.png`), or a drawn quadruped in its colour
-/// while there is none.
+/// The robot's picture (`assets/images/robots/<id>.png`), or a plain drawn quadruped while
+/// there is none.
 class RobotArt extends StatelessWidget {
-  const RobotArt({super.key, required this.robot, this.lit = false});
+  const RobotArt({super.key, required this.robot});
 
   final RobotProfile robot;
 
-  /// Online: a brighter glow under it.
-  final bool lit;
-
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        // a pool of light on the floor under the robot
-        DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: RadialGradient(
-              center: const Alignment(0, 0.3),
-              radius: 0.5,
-              colors: [
-                robot.accent.withValues(alpha: lit ? 0.34 : 0.16),
-                robot.accent.withValues(alpha: 0),
-              ],
-            ),
+    return Image.asset(
+      robot.image,
+      fit: BoxFit.contain,
+      filterQuality: FilterQuality.medium,
+      errorBuilder:
+          (context, error, stack) => CustomPaint(
+            painter: QuadrupedPainter(const Color(0xFF5E6B73), seed: robot.id.hashCode),
           ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(10, 6, 10, 2),
-          child: Image.asset(
-            robot.image,
-            fit: BoxFit.contain,
-            filterQuality: FilterQuality.medium,
-            errorBuilder:
-                (context, error, stack) =>
-                    CustomPaint(painter: QuadrupedPainter(robot.accent, seed: robot.id.hashCode)),
-          ),
-        ),
-      ],
     );
   }
 }

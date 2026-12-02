@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
+import '../net/robot_finder.dart';
 import '../net/teleop_client.dart';
 import '../protocol/messages.dart';
 import '../robots.dart';
@@ -11,20 +14,31 @@ import 'settings_screen.dart';
 
 const appVersion = '3.0.0'; // the version in pubspec.yaml (test/version_test.dart)
 
-/// Start screen: the controller in the operator's hands, then one tap on the robot to drive.
-/// Each robot model has its card at its own address; robots heard on the LAN light their card
-/// up, and any other robot that answers is listed under them.
+/// Start screen: the one robot this handheld drives, connected by itself.
+///
+/// The robot is the one set in the admin settings, or else the one whose network the handheld's
+/// Wi-Fi is on. The app connects as soon as it knows, and keeps trying while the robot does not
+/// answer. Another robot or controller: tap the version three times (admin settings).
 class ConnectScreen extends StatefulWidget {
-  const ConnectScreen({super.key, required this.services});
+  const ConnectScreen({super.key, required this.services, this.autoConnect = true});
 
   final Services services;
+
+  /// Connect by itself on start (off in screenshots).
+  final bool autoConnect;
 
   @override
   State<ConnectScreen> createState() => _ConnectScreenState();
 }
 
 class _ConnectScreenState extends State<ConnectScreen> {
+  static const _every = Duration(seconds: 3);
+
+  late bool _auto = widget.autoConnect;
+  List<String> _local = const [];
+  late RobotProfile _robot = s.settings.chosenRobot ?? s.settings.robot;
   String? _target;
+  Timer? _timer;
   int _versionTaps = 0;
   DateTime _firstTap = DateTime.fromMillisecondsSinceEpoch(0);
 
@@ -34,27 +48,67 @@ class _ConnectScreenState extends State<ConnectScreen> {
   void initState() {
     super.initState();
     s.client.addListener(_onClient);
+    s.discovery.addListener(_onDiscovery);
     _startScan();
+    _timer = Timer.periodic(_every, (_) => _tick());
+    unawaited(_resolve(thenConnect: true));
   }
 
   @override
   void dispose() {
+    _timer?.cancel();
     s.client.removeListener(_onClient);
+    s.discovery.removeListener(_onDiscovery);
     s.discovery.stop();
     super.dispose();
   }
 
-  void _startScan() {
-    s.discovery.start(
-      port: s.settings.port,
-      directHosts: [for (final robot in robots) s.settings.hostOf(robot)],
+  void _startScan() => s.discovery.start(
+    port: s.settings.port,
+    directHosts: [for (final robot in robots) s.settings.hostOf(robot)],
+  );
+
+  /// Robot models that answer discovery now (at their address, or naming their model).
+  Set<String> get _answering => {
+    for (final robot in robots)
+      if (s.discovery.beaconOf(s.settings.hostOf(robot)) != null ||
+          s.discovery.robots.any((b) => b.robot == robot.id))
+        robot.id,
+  };
+
+  /// Which robot, from the settings and the Wi-Fi; connects when asked and allowed.
+  Future<void> _resolve({bool thenConnect = false}) async {
+    final local = await localAddresses();
+    if (!mounted) return;
+    final settings = s.settings;
+    final robot = pickRobot(
+      chosen: settings.chosenRobot,
+      onNetwork: robotsOnNetwork(local, settings.hostOf),
+      answering: _answering,
+      last: settings.robot,
     );
+    setState(() {
+      _local = local;
+      _robot = robot;
+    });
+    if (thenConnect && _auto && _target == null && !s.client.isLive) _connect();
   }
 
-  void _stopScan() => s.discovery.stop();
+  void _onDiscovery() {
+    // the robot answering may settle which of several on this network it is
+    if (s.settings.chosenRobot == null && _target == null) unawaited(_resolve());
+  }
 
-  /// Where a robot model answers: its own address, else a robot on the LAN that names the model
-  /// (the dummy robot on a laptop, a robot that got another address).
+  /// Every few seconds: follow the Wi-Fi, and try again while the robot does not answer.
+  void _tick() {
+    if (!mounted || _target != null || s.client.isLive) return;
+    final status = s.client.status;
+    final retry = status == LinkStatus.unreachable || status == LinkStatus.busy;
+    unawaited(_resolve(thenConnect: _auto && (retry || status == LinkStatus.idle)));
+  }
+
+  /// Where the robot answers: its own address, else a robot on the LAN naming its model (the
+  /// dummy robot on a laptop, a robot that got another address).
   (String host, Beacon? beacon) _whereIs(RobotProfile robot) {
     final host = s.settings.hostOf(robot);
     final own = s.discovery.beaconOf(host);
@@ -65,15 +119,27 @@ class _ConnectScreenState extends State<ConnectScreen> {
     return (host, null);
   }
 
-  void _connect(String host, {RobotProfile? robot}) {
+  void _connect() {
     final settings = s.settings;
-    if (robot != null) settings.update(robot: robot.id);
+    final (host, _) = _whereIs(_robot);
+    if (settings.robot.id != _robot.id) settings.update(robot: _robot.id);
     final client =
         s.client
           ..handheldName = settings.handheldName
           ..setStreams(camera: settings.video, lidar: settings.lidar, fps: settings.cameraFps);
-    setState(() => _target = host);
+    setState(() {
+      _auto = true;
+      _target = host;
+    });
     client.connect(host: host, port: settings.port, token: settings.token);
+  }
+
+  void _cancel() {
+    s.client.disconnect();
+    setState(() {
+      _auto = false;
+      _target = null;
+    });
   }
 
   void _onClient() {
@@ -81,11 +147,11 @@ class _ConnectScreenState extends State<ConnectScreen> {
     switch (s.client.status) {
       case LinkStatus.connected:
         _target = null;
-        _stopScan();
+        s.discovery.stop();
         Navigator.of(context)
             .push(
               PageRouteBuilder<void>(
-                transitionDuration: const Duration(milliseconds: 260),
+                transitionDuration: const Duration(milliseconds: 220),
                 pageBuilder: (context, animation, secondary) => DriveScreen(services: s),
                 transitionsBuilder:
                     (context, animation, secondary, child) =>
@@ -93,21 +159,26 @@ class _ConnectScreenState extends State<ConnectScreen> {
               ),
             )
             .then((_) {
-              if (mounted) setState(_startScan);
+              // left the robot on purpose: stay here until asked again
+              if (mounted) setState(() => _auto = false);
+              _startScan();
             });
       case LinkStatus.denied:
+        setState(() {
+          _target = null;
+          _auto = false; // the same token would be refused again
+        });
       case LinkStatus.busy:
       case LinkStatus.unreachable:
         setState(() => _target = null);
       case LinkStatus.idle:
       case LinkStatus.connecting:
       case LinkStatus.lost:
-        break;
+        setState(() {});
     }
   }
 
   void _onVersionTap() {
-    if (_target != null) return; // connecting: the drive screen opens next
     final now = DateTime.now();
     if (now.difference(_firstTap) > const Duration(milliseconds: 1500)) {
       _firstTap = now;
@@ -116,13 +187,17 @@ class _ConnectScreenState extends State<ConnectScreen> {
     _versionTaps++;
     if (_versionTaps < 3) return;
     _versionTaps = 0;
-    _stopScan();
+    if (_target != null) _cancel();
+    s.discovery.stop();
     Navigator.of(context)
         .push(
           MaterialPageRoute<void>(builder: (context) => SettingsScreen(services: s, admin: true)),
         )
         .then((_) {
-          if (mounted) setState(_startScan);
+          if (!mounted) return;
+          _startScan();
+          setState(() => _auto = true);
+          unawaited(_resolve(thenConnect: true));
         });
   }
 
@@ -130,397 +205,234 @@ class _ConnectScreenState extends State<ConnectScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Palette.night,
-      body: DecoratedBox(
-        decoration: const BoxDecoration(
-          gradient: RadialGradient(
-            center: Alignment(-0.8, -1.2),
-            radius: 1.6,
-            colors: [Color(0xFF16252C), Palette.night],
-          ),
-        ),
-        child: SafeArea(
-          child: ListenableBuilder(
-            listenable: Listenable.merge([s.discovery, s.client, s.settings]),
-            builder:
-                (context, _) => Padding(
-                  padding: const EdgeInsets.fromLTRB(18, 10, 18, 8),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _header(),
-                      const SizedBox(height: 10),
-                      Expanded(child: _cards()),
-                      const SizedBox(height: 8),
-                      _footer(),
-                    ],
-                  ),
+      body: SafeArea(
+        child: ListenableBuilder(
+          listenable: Listenable.merge([s.discovery, s.client, s.settings]),
+          builder:
+              (context, _) => Padding(
+                padding: const EdgeInsets.fromLTRB(28, 18, 28, 14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _header(),
+                    const SizedBox(height: 16),
+                    Expanded(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(flex: 5, child: _picture()),
+                          const SizedBox(width: 28),
+                          Expanded(flex: 6, child: _details()),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    _footer(),
+                  ],
                 ),
-          ),
+              ),
         ),
       ),
     );
   }
 
   Widget _header() {
+    final wifi = _local.isEmpty ? s.t('no_network') : _local.first;
     return Row(
       children: [
-        Image.asset('assets/images/logo.png', width: 34, height: 34),
+        Image.asset('assets/images/logo.png', width: 26, height: 26),
         const SizedBox(width: 10),
-        Flexible(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                'PASHUPATI',
-                style: Txt.display.copyWith(fontSize: 24, letterSpacing: 3),
-                maxLines: 1,
+        Text('PASHUPATI', style: Txt.title.copyWith(fontSize: 15, letterSpacing: 2.4)),
+        const Spacer(),
+        Icon(
+          _local.isEmpty ? Icons.wifi_off_rounded : Icons.wifi_rounded,
+          size: 15,
+          color: Palette.muted,
+        ),
+        const SizedBox(width: 6),
+        Text(wifi, style: Txt.figure.copyWith(fontSize: 12.5, color: Palette.muted)),
+      ],
+    );
+  }
+
+  Widget _picture() {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: Palette.panel,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: Palette.line),
+      ),
+      child: Padding(padding: const EdgeInsets.all(18), child: RobotArt(robot: _robot)),
+    );
+  }
+
+  Widget _details() {
+    final settings = s.settings;
+    final client = s.client;
+    final (host, beacon) = _whereIs(_robot);
+    final subnet = subnetOf(host);
+    final onNetwork = host == '127.0.0.1' || _local.any((a) => subnetOf(a) == subnet);
+    final connecting = _target != null;
+    final status = client.status;
+    final failed =
+        !connecting &&
+        const {LinkStatus.unreachable, LinkStatus.denied, LinkStatus.busy}.contains(status);
+    final battery = beacon?.battery;
+    final inUseBy = beacon?.inUseBy ?? '';
+
+    final (linkState, linkText) =
+        connecting
+            ? (_Step.busy, s.t('connecting_to', {'robot': _robot.name}))
+            : switch (status) {
+              LinkStatus.denied => (_Step.failed, s.t('denied')),
+              LinkStatus.busy => (
+                _Step.failed,
+                client.statusDetail.isEmpty
+                    ? s.t('busy')
+                    : '${s.t('busy')}: ${client.statusDetail}',
               ),
-              const SizedBox(height: 2),
-              Text(s.t('tagline'), style: Txt.small, maxLines: 1, overflow: TextOverflow.ellipsis),
-            ],
-          ),
-        ),
-        const SizedBox(width: 16),
-        _ControllerBadge(
-          controller: s.settings.controller,
-          auto: s.settings.chosenController == null,
-          autoLabel: s.t('controller_auto'),
-          detectedLabel: s.t('controller_detected'),
-          detected: s.settings.detected,
-          onChoose:
-              (c) =>
-                  c == null
-                      ? s.settings.update(autoController: true)
-                      : s.settings.update(controller: c),
-        ),
-      ],
-    );
-  }
+              LinkStatus.unreachable => (
+                _Step.failed,
+                _auto ? s.t('unreachable_retrying') : s.t('unreachable'),
+              ),
+              _ => (_Step.waiting, s.t('not_connected')),
+            };
 
-  Widget _cards() {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        for (final (i, robot) in robots.indexed) ...[
-          if (i > 0) const SizedBox(width: 10),
-          Expanded(child: _card(robot)),
-        ],
+        Text(
+          _robot.maker.toUpperCase(),
+          style: Txt.small.copyWith(letterSpacing: 1.6, fontWeight: FontWeight.w600),
+        ),
+        const SizedBox(height: 4),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(_robot.name, style: Txt.display.copyWith(fontSize: 38, letterSpacing: 0.5)),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          [
+            host,
+            if (settings.chosenRobot == null) s.t('robot_from_wifi') else s.t('robot_set'),
+          ].join('   ·   '),
+          style: Txt.figure.copyWith(fontSize: 13, color: Palette.muted),
+        ),
+        const SizedBox(height: 18),
+        const Divider(height: 1, color: Palette.line),
+        const SizedBox(height: 14),
+        _StepRow(
+          state: onNetwork ? _Step.done : _Step.warn,
+          text: onNetwork ? s.t('step_wifi_ok') : s.t('step_wifi_other'),
+        ),
+        _StepRow(
+          state: beacon != null ? _Step.done : _Step.waiting,
+          text:
+              beacon == null
+                  ? s.t('step_robot_wait')
+                  : [
+                    s.t('step_robot_ok'),
+                    if (battery != null) '${battery.round()}%',
+                    if (inUseBy.isNotEmpty) s.t('in_use_by', {'who': inUseBy}),
+                  ].join('  ·  '),
+        ),
+        _StepRow(state: linkState, text: linkText),
+        if (failed && status == LinkStatus.denied)
+          Padding(
+            padding: const EdgeInsets.only(left: 26, top: 2),
+            child: Text(s.t('denied_hint'), style: Txt.small),
+          ),
+        const Spacer(),
+        Row(
+          children: [
+            if (connecting)
+              OutlinedButton(onPressed: _cancel, child: Text(s.t('cancel')))
+            else
+              FilledButton.icon(
+                onPressed: _connect,
+                icon: const Icon(Icons.arrow_forward_rounded, size: 18),
+                label: Text(failed ? s.t('retry') : s.t('connect')),
+              ),
+          ],
+        ),
       ],
-    );
-  }
-
-  Widget _card(RobotProfile robot) {
-    final (host, beacon) = _whereIs(robot);
-    final recommended = robot.recommended;
-    return _RobotCard(
-      robot: robot,
-      host: host,
-      beacon: beacon,
-      selected: s.settings.robot.id == robot.id,
-      connecting: _target == host,
-      onlineLabel: s.t('online'),
-      offlineLabel: s.t('offline'),
-      inUseLabel: _inUse,
-      hint:
-          recommended == null || recommended == s.settings.controller
-              ? null
-              : s.t('for_controller', {'c': recommended.label}),
-      onTap: _target == null ? () => _connect(host, robot: robot) : null,
     );
   }
 
   Widget _footer() {
-    final client = s.client;
-    final known = {for (final robot in robots) _whereIs(robot).$1};
-    final others = s.discovery.robots.where((b) => !known.contains(b.host)).toList();
-    final error = switch (client.status) {
-      LinkStatus.denied => '${s.t('denied')}. ${s.t('denied_hint')}',
-      LinkStatus.busy =>
-        client.statusDetail.isEmpty ? s.t('busy') : '${s.t('busy')}: ${client.statusDetail}',
-      LinkStatus.unreachable =>
-        '${s.t('unreachable')}. ${s.t('unreachable_hint', {'host': client.host})}',
-      _ => null,
+    final settings = s.settings;
+    final controller = settings.controller;
+    return Row(
+      children: [
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: _onVersionTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Text(s.t('version', {'v': appVersion}), style: Txt.small),
+          ),
+        ),
+        const Spacer(),
+        Icon(controller.icon, size: 15, color: Palette.muted),
+        const SizedBox(width: 6),
+        Text(
+          '${controller.label}  ·  ${settings.chosenController == null ? s.t('controller_detected') : 'manual'}',
+          style: Txt.small,
+        ),
+      ],
+    );
+  }
+}
+
+enum _Step { done, busy, waiting, warn, failed }
+
+/// One line of the connection: Wi-Fi, the robot answering, the session.
+class _StepRow extends StatelessWidget {
+  const _StepRow({required this.state, required this.text});
+
+  final _Step state;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final (Widget mark, Color color) = switch (state) {
+      _Step.done => (const Icon(Icons.check_rounded, size: 16, color: Palette.ok), Palette.text),
+      _Step.busy => (
+        const SizedBox.square(
+          dimension: 13,
+          child: CircularProgressIndicator(strokeWidth: 1.8, color: Palette.text),
+        ),
+        Palette.text,
+      ),
+      _Step.waiting => (
+        const Icon(Icons.radio_button_unchecked_rounded, size: 14, color: Palette.muted),
+        Palette.muted,
+      ),
+      _Step.warn => (
+        const Icon(Icons.remove_rounded, size: 16, color: Palette.caution),
+        Palette.muted,
+      ),
+      _Step.failed => (
+        const Icon(Icons.close_rounded, size: 16, color: Palette.stop),
+        Palette.text,
+      ),
     };
-    return SizedBox(
-      height: 34,
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
       child: Row(
         children: [
-          if (s.discovery.scanning) ...[
-            const SizedBox.square(
-              dimension: 12,
-              child: CircularProgressIndicator(strokeWidth: 1.6, color: Palette.auto),
-            ),
-            const SizedBox(width: 8),
-          ],
+          SizedBox(width: 18, child: Center(child: mark)),
+          const SizedBox(width: 8),
           Expanded(
-            child:
-                error != null
-                    ? Row(
-                      children: [
-                        const Icon(Icons.error_outline_rounded, color: Palette.stop, size: 16),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            error,
-                            style: Txt.small.copyWith(color: Palette.text),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ],
-                    )
-                    : ListView(
-                      scrollDirection: Axis.horizontal,
-                      children: [
-                        Center(
-                          child: Text(
-                            others.isEmpty ? s.t('scanning') : '${s.t('other_robots')}:',
-                            style: Txt.small,
-                          ),
-                        ),
-                        for (final beacon in others)
-                          Padding(
-                            padding: const EdgeInsets.only(left: 8),
-                            child: ActionChip(
-                              avatar: Icon(
-                                Icons.circle,
-                                size: 10,
-                                color: beacon.inUseBy.isEmpty ? Palette.ok : Palette.caution,
-                              ),
-                              label: Text('${beacon.name}  ${beacon.host}', style: Txt.small),
-                              visualDensity: VisualDensity.compact,
-                              onPressed: _target == null ? () => _connect(beacon.host) : null,
-                            ),
-                          ),
-                      ],
-                    ),
-          ),
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: _onVersionTap,
-            child: Padding(
-              padding: const EdgeInsets.only(left: 12),
-              child: Center(child: Text(s.t('version', {'v': appVersion}), style: Txt.small)),
+            child: Text(
+              text,
+              style: Txt.body.copyWith(color: color),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  String _inUse(String who) => s.t('in_use_by', {'who': who});
-}
-
-/// The handheld in use, found by itself; a tap picks another by hand (or back to automatic).
-class _ControllerBadge extends StatelessWidget {
-  const _ControllerBadge({
-    required this.controller,
-    required this.auto,
-    required this.autoLabel,
-    required this.detectedLabel,
-    required this.detected,
-    required this.onChoose,
-  });
-
-  final Controller controller;
-  final bool auto;
-  final String autoLabel;
-  final String detectedLabel;
-  final Controller detected;
-
-  /// null: automatic again.
-  final ValueChanged<Controller?> onChoose;
-
-  @override
-  Widget build(BuildContext context) {
-    return PopupMenuButton<Controller?>(
-      tooltip: '',
-      color: Palette.panel,
-      position: PopupMenuPosition.under,
-      onSelected: onChoose,
-      itemBuilder:
-          (context) => [
-            PopupMenuItem<Controller?>(
-              value: null,
-              child: _row(Icons.auto_awesome_rounded, '$autoLabel  ·  ${detected.label}', auto),
-            ),
-            for (final c in Controller.values)
-              PopupMenuItem<Controller?>(
-                value: c,
-                child: _row(c.icon, c.label, !auto && c == controller),
-              ),
-          ],
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(12, 7, 10, 7),
-        decoration: BoxDecoration(
-          color: Palette.panel,
-          borderRadius: BorderRadius.circular(22),
-          border: Border.all(color: Palette.remote.withValues(alpha: 0.6)),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(controller.icon, size: 18, color: Palette.remote),
-            const SizedBox(width: 8),
-            Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(controller.label, style: Txt.label),
-                Text(
-                  auto ? detectedLabel : 'manual',
-                  style: Txt.small.copyWith(
-                    fontSize: 10,
-                    color: auto ? Palette.ok : Palette.caution,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(width: 6),
-            const Icon(Icons.expand_more_rounded, size: 18, color: Palette.muted),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _row(IconData icon, String text, bool on) => Row(
-    children: [
-      Icon(icon, size: 18, color: on ? Palette.remote : Palette.muted),
-      const SizedBox(width: 10),
-      Expanded(child: Text(text, style: Txt.body)),
-      if (on) const Icon(Icons.check_rounded, size: 18, color: Palette.remote),
-    ],
-  );
-}
-
-class _RobotCard extends StatelessWidget {
-  const _RobotCard({
-    required this.robot,
-    required this.host,
-    required this.beacon,
-    required this.selected,
-    required this.connecting,
-    required this.onlineLabel,
-    required this.offlineLabel,
-    required this.inUseLabel,
-    required this.onTap,
-    this.hint,
-  });
-
-  final RobotProfile robot;
-  final String host;
-  final Beacon? beacon;
-  final bool selected;
-  final bool connecting;
-  final String onlineLabel;
-  final String offlineLabel;
-  final String Function(String who) inUseLabel;
-  final String? hint;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final beacon = this.beacon;
-    final online = beacon != null;
-    final inUseBy = beacon?.inUseBy ?? '';
-    final battery = beacon?.battery;
-    final accent = robot.accent;
-    final statusColor = !online ? Palette.muted : (inUseBy.isEmpty ? Palette.ok : Palette.caution);
-    final status = !online ? offlineLabel : (inUseBy.isEmpty ? onlineLabel : inUseLabel(inUseBy));
-    final edge =
-        connecting || selected ? accent : (online ? accent.withValues(alpha: 0.45) : Palette.line);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: edge, width: connecting || selected ? 1.6 : 1),
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color.lerp(Palette.panel, accent, 0.10)!, Palette.panel],
-        ),
-      ),
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(18),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 8,
-                      height: 8,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: statusColor,
-                        boxShadow:
-                            online ? [BoxShadow(color: statusColor, blurRadius: 6)] : const [],
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        status,
-                        style: Txt.small.copyWith(color: online ? Palette.text : Palette.muted),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    if (battery != null)
-                      Text('${battery.round()}%', style: Txt.figure.copyWith(fontSize: 12)),
-                  ],
-                ),
-                Expanded(child: RobotArt(robot: robot, lit: online)),
-                Text(
-                  robot.maker.toUpperCase(),
-                  style: Txt.small.copyWith(color: accent, letterSpacing: 1.2, fontSize: 10.5),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 2),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        robot.name,
-                        style: Txt.title.copyWith(fontSize: 19),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    if (connecting)
-                      SizedBox.square(
-                        dimension: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: accent),
-                      )
-                    else
-                      Icon(
-                        Icons.arrow_forward_rounded,
-                        size: 18,
-                        color: onTap == null ? Palette.line : accent,
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  hint ?? (robot.note.isEmpty ? host : '$host · ${robot.note}'),
-                  style: Txt.small.copyWith(
-                    fontSize: 10.5,
-                    color: hint != null ? Palette.caution : Palette.muted,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
-            ),
-          ),
-        ),
       ),
     );
   }

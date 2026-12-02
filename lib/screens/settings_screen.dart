@@ -126,6 +126,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return ListView(
       padding: const EdgeInsets.only(left: 8, right: 4, bottom: 16),
       children: [
+        if (widget.admin) ..._connection(),
         _section(t('section_control')),
         _choice(
           t('speed'),
@@ -145,34 +146,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   : t('speed_max', {'v': (limits[0] * share).toStringAsFixed(2)}),
         ),
         _switch(t('deadman'), _settings.deadman, (value) => _settings.update(deadman: value)),
-        _choice(
-          t('controller'),
-          SegmentedButton<String>(
-            segments: [
-              ButtonSegment(
-                value: 'auto',
-                icon: const Icon(Icons.auto_awesome_rounded, size: 18),
-                label: Text(t('controller_auto')),
-              ),
-              for (final c in Controller.values)
-                ButtonSegment(
-                  value: c.name,
-                  icon: Icon(c.icon, size: 18),
-                  label: Text(c.shortName),
-                ),
-            ],
-            selected: {_settings.chosenController?.name ?? 'auto'},
-            showSelectedIcon: false,
-            expandedInsets: EdgeInsets.zero,
-            onSelectionChanged:
-                (selection) =>
-                    selection.first == 'auto'
-                        ? _settings.update(autoController: true)
-                        : _settings.update(controller: Controller.values.byName(selection.first)),
-          ),
-          hint:
-              '${_settings.controller.label}: ${t('controller_hint_${_settings.controller.name}')}',
-        ),
         if (_settings.controller == Controller.g12) ...[_section(t('h12_sticks')), _h12Mapping()],
 
         _section(t('section_display')),
@@ -246,8 +219,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           hint: t('stop_dwell_hint'),
         ),
-
-        if (widget.admin) ..._connection(),
       ],
     );
   }
@@ -261,6 +232,44 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
     return [
       _section(t('section_connection')),
+      _choice(
+        t('robot_choice'),
+        SegmentedButton<String>(
+          segments: [
+            ButtonSegment(value: 'auto', label: Text(t('robot_auto'))),
+            for (final robot in robots) ButtonSegment(value: robot.id, label: Text(robot.name)),
+          ],
+          selected: {_settings.chosenRobot?.id ?? 'auto'},
+          showSelectedIcon: false,
+          expandedInsets: EdgeInsets.zero,
+          onSelectionChanged: (selection) => _settings.update(robotChoice: selection.first),
+        ),
+        hint: t('robot_choice_hint'),
+      ),
+      _choice(
+        t('controller'),
+        SegmentedButton<String>(
+          segments: [
+            ButtonSegment(
+              value: 'auto',
+              icon: const Icon(Icons.auto_awesome_rounded, size: 18),
+              label: Text(t('controller_auto')),
+            ),
+            for (final c in Controller.values)
+              ButtonSegment(value: c.name, icon: Icon(c.icon, size: 18), label: Text(c.shortName)),
+          ],
+          selected: {_settings.chosenController?.name ?? 'auto'},
+          showSelectedIcon: false,
+          expandedInsets: EdgeInsets.zero,
+          onSelectionChanged:
+              (selection) =>
+                  selection.first == 'auto'
+                      ? _settings.update(autoController: true)
+                      : _settings.update(controller: Controller.values.byName(selection.first)),
+        ),
+        hint: '${_settings.controller.label}: ${t('controller_hint_${_settings.controller.name}')}',
+      ),
+
       for (final robot in robots) ...[
         TextField(
           controller: _hosts[robot.id],
