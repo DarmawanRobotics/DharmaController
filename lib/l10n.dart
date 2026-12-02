@@ -370,6 +370,8 @@ const _en = <String, String>{
   'ptz_joy_off': 'Sticks drive the robot again',
   'stick_pan_tilt': 'Pan · tilt',
   'stick_zoom': 'Zoom',
+  'ptz_visible': 'Visible',
+  'ptz_thermal': 'Thermal',
 };
 
 const _id = <String, String>{
@@ -719,4 +721,6 @@ const _id = <String, String>{
   'ptz_joy_off': 'Stik menyetir robot lagi',
   'stick_pan_tilt': 'Pan · tilt',
   'stick_zoom': 'Zoom',
+  'ptz_visible': 'Biasa',
+  'ptz_thermal': 'Termal',
 };

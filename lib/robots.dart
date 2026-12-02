@@ -66,6 +66,7 @@ class RobotCamera {
     this.ptz = false,
     this.depth = false,
     this.thermal = false,
+    this.dual = false,
   });
 
   final String id;
@@ -81,8 +82,12 @@ class RobotCamera {
   /// A depth camera (RealSense).
   final bool depth;
 
-  /// A thermal view (the PTZ camera's second sensor).
+  /// A thermal view.
   final bool thermal;
+
+  /// Two pictures side by side in one frame: the PTZ camera's visible (left) and thermal
+  /// (right).
+  final bool dual;
 
   String label(String language) => language == 'id' ? labelId : labelEn;
 }
@@ -161,6 +166,7 @@ class RobotProfile {
                 ptz: c['ptz'] == true,
                 depth: c['depth'] == true,
                 thermal: c['thermal'] == true,
+                dual: c['dual'] == true,
               ),
       ],
       basic: [

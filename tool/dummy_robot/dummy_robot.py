@@ -595,11 +595,24 @@ class DummyRobot:
     }
 
     def camera_frame(self) -> bytes:
-        """What the camera chosen sees of the hall: sky, walls by distance, a tiled floor."""
+        """The chosen camera's picture as JPEG; the PTZ's two side by side, visible | thermal."""
         cam = self.current_camera()
+        if cam == "ptz":
+            left, right = self.render("ptz_visible"), self.render("ptz_thermal")
+            picture = Image.new("RGB", (left.width + right.width, left.height))
+            picture.paste(left, (0, 0))
+            picture.paste(right, (left.width, 0))
+        else:
+            picture = self.render(cam)
+        out = io.BytesIO()
+        picture.save(out, "JPEG", quality=72)
+        return out.getvalue()
+
+    def render(self, cam: str) -> Image.Image:
+        """What a camera sees of the hall: sky, walls by distance, a tiled floor."""
         turn, side, fov, w, h = self.VIEWS.get(cam, self.VIEWS["front"])
         horizon = h / 2
-        if cam in ("ptz", "ptz_thermal"):
+        if cam.startswith("ptz"):
             turn, fov = math.radians(self.ptz_pan), 1.1 / self.ptz_zoom
             # tilting up lowers the horizon in the picture
             horizon = h / 2 + math.radians(self.ptz_tilt) / fov * w * (h / w)
@@ -665,16 +678,14 @@ class DummyRobot:
                 x = int(at * w) % w
                 draw.line([(x, 0), (x, 10)], fill=(255, 200, 80))
                 draw.text((x + 3, 1), label, fill=(255, 200, 80))
-        if cam in ("ptz", "ptz_thermal"):  # a crosshair and the pose, as a PTZ camera's picture has
+        if cam.startswith("ptz"):  # a crosshair and the pose, as a PTZ camera's picture has
             draw.line([(w / 2 - 10, h / 2), (w / 2 + 10, h / 2)], fill=(255, 255, 255))
             draw.line([(w / 2, h / 2 - 10), (w / 2, h / 2 + 10)], fill=(255, 255, 255))
             draw.text((w - 118, 4), f"P{self.ptz_pan:+.0f} T{self.ptz_tilt:+.0f} {self.ptz_zoom:.1f}x",
                       fill=(255, 220, 120))
         draw.text((6, h - 14), f"{cam.upper()}  {time.strftime('%H:%M:%S')}  {self.mode.upper()}",
                   fill=(255, 255, 255))
-        out = io.BytesIO()
-        picture.save(out, "JPEG", quality=72)
-        return out.getvalue()
+        return picture
 
     # ------------------------------------------------------------------ main loop
 

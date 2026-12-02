@@ -125,7 +125,7 @@ void main() {
         final before = client.state.pose!;
         await tester.runAsync(() => client.command('ptz_home'));
         await live(const Duration(milliseconds: 300));
-        await tester.tap(find.text('JOY'));
+        await tester.tap(find.text('JOY PTZ'));
         await live(const Duration(milliseconds: 300));
         services.sticks.touch(left: const Offset(1, 0.3), right: const Offset(1, 0));
         await live(const Duration(milliseconds: 1200));

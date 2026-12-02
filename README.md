@@ -49,14 +49,18 @@ view; the others a camera and a RealSense depth camera) and its actions: four `b
 (gait, posture, tricks, system), as Unitree's app does. Edit the file and rebuild; a test checks
 it.
 
-The Lynx S10 also has a **PTZ camera** with two views, visible and thermal. Over either, keys
-along the bottom pan, tilt and zoom it while held, or **JOY** (also the gamepad's Y) hands the
-sticks to it: the left stick pans and tilts, the right one zooms, and the robot stands still
-until JOY is off. Its pose reads in the line of figures. On the wire: keys held pan, tilt and zoom it
-(`{"t": "ptz", "pan", "tilt", "zoom"}`, -1..1, while held), the middle one sends it home
-(`ptz_home`); while a route is recorded, **PTZ pose** takes the camera's pose into it at the
-robot's place (`ptz_add_pose`). The robot reports the pose in `state.ptz` (pan, tilt in degrees,
-zoom, poses taken). Change an address on one handheld in the admin settings (tap the version three times). A robot that answers discovery with its model (`"robot": "lite3"` in the
+The Lynx S10 also has a **PTZ camera**: one picture with its visible view on the left and its
+thermal view on the right (the robot streams them side by side as camera `ptz`). It moves
+without leaving the sticks: on a **Retroid** the D-pad pans and tilts and L2 / R2 zoom; on a
+**phone** drag the picture to pan and tilt and pinch it to zoom; anywhere **JOY PTZ** (also the
+gamepad's Y) hands the sticks to it (left: pan and tilt, right: zoom) and holds the robot still
+until it is off. Its pan, tilt and zoom read in the line of figures. While a route is recorded,
+**PTZ pose** takes the camera's pose into it at the robot's place. On the wire:
+`{"t": "ptz", "pan", "tilt", "zoom"}` (-1..1, while moving, zeros to stop), `ptz_home`,
+`ptz_add_pose`, and `state.ptz` (pan, tilt in degrees, zoom, poses taken).
+
+Every other camera zooms by hand: pinch its picture (up to 6×), drag to look around,
+double tap for the whole picture again. Change an address on one handheld in the admin settings (tap the version three times). A robot that answers discovery with its model (`"robot": "lite3"` in the
 beacon) lights up its card wherever it is. The big robots (X30 with a G16, M20 with a G20) keep
 their own app.
 

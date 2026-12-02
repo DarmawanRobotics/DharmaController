@@ -26,6 +26,9 @@ class CameraView extends StatefulWidget {
     this.label,
     this.badges = const [],
     this.badgeInset = 8,
+    this.split,
+    this.zoomable = false,
+    this.zoomKey = '',
   });
 
   final ValueListenable<Uint8List?> frames;
@@ -52,6 +55,15 @@ class CameraView extends StatefulWidget {
   /// Room under the badges (a line of figures over the bottom of the big view).
   final double badgeInset;
 
+  /// Two pictures side by side in the frame: their names, left and right.
+  final (String, String)? split;
+
+  /// Pinch to zoom into the picture (digital), drag to look around it, double tap: whole again.
+  final bool zoomable;
+
+  /// The picture's zoom starts over when this changes (another camera).
+  final String zoomKey;
+
   @override
   State<CameraView> createState() => _CameraViewState();
 }
@@ -64,6 +76,8 @@ class _CameraViewState extends State<CameraView> {
   /// Bumped when the video stops, so a decode still running then is thrown away.
   int _generation = 0;
 
+  final _zoom = TransformationController();
+
   @override
   void initState() {
     super.initState();
@@ -73,6 +87,9 @@ class _CameraViewState extends State<CameraView> {
   @override
   void didUpdateWidget(CameraView oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.zoomKey != widget.zoomKey || (oldWidget.zoomable && !widget.zoomable)) {
+      _zoom.value = Matrix4.identity();
+    }
     if (oldWidget.frames != widget.frames) {
       oldWidget.frames.removeListener(_onFrame);
       widget.frames.addListener(_onFrame);
@@ -82,6 +99,7 @@ class _CameraViewState extends State<CameraView> {
   @override
   void dispose() {
     widget.frames.removeListener(_onFrame);
+    _zoom.dispose();
     _image?.dispose();
     super.dispose();
   }
@@ -143,11 +161,20 @@ class _CameraViewState extends State<CameraView> {
       fit: StackFit.expand,
       children: [
         const ColoredBox(color: Colors.black),
-        RawImage(image: image, fit: widget.fit, filterQuality: FilterQuality.low),
-        if (widget.tags.isNotEmpty || widget.people.isNotEmpty)
-          CustomPaint(painter: _TagPainter(widget.tags, size, widget.people, widget.fit)),
+        _zoomed(
+          Stack(
+            fit: StackFit.expand,
+            children: [
+              RawImage(image: image, fit: widget.fit, filterQuality: FilterQuality.medium),
+              if (widget.split == null && (widget.tags.isNotEmpty || widget.people.isNotEmpty))
+                CustomPaint(painter: _TagPainter(widget.tags, size, widget.people, widget.fit)),
+            ],
+          ),
+        ),
+        if (widget.split != null) _SplitNames(names: widget.split!, image: size, fit: widget.fit),
         ?_label(),
         ?_badges(),
+        ?_zoomLevel(),
       ],
     );
   }
@@ -157,11 +184,13 @@ class _CameraViewState extends State<CameraView> {
     return Stack(
       fit: StackFit.expand,
       children: [
-        RTCVideoView(
-          renderer,
-          objectFit: widget.fit == BoxFit.contain
-              ? RTCVideoViewObjectFit.RTCVideoViewObjectFitContain
-              : RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
+        _zoomed(
+          RTCVideoView(
+            renderer,
+            objectFit: widget.fit == BoxFit.contain
+                ? RTCVideoViewObjectFit.RTCVideoViewObjectFitContain
+                : RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
+          ),
         ),
         if (widget.tags.isNotEmpty || widget.people.isNotEmpty)
           ValueListenableBuilder<RTCVideoValue>(
@@ -175,7 +204,45 @@ class _CameraViewState extends State<CameraView> {
           ),
         ?_label(),
         ?_badges(),
+        ?_zoomLevel(),
       ],
+    );
+  }
+
+  /// The picture inside a pinch zoom when [CameraView.zoomable].
+  Widget _zoomed(Widget picture) {
+    if (!widget.zoomable) return picture;
+    return GestureDetector(
+      onDoubleTap: () => _zoom.value = Matrix4.identity(),
+      child: InteractiveViewer(
+        transformationController: _zoom,
+        minScale: 1,
+        maxScale: 6,
+        clipBehavior: Clip.hardEdge,
+        onInteractionUpdate: (_) => setState(() {}),
+        child: SizedBox.expand(child: picture),
+      ),
+    );
+  }
+
+  /// How far the picture is zoomed, while it is.
+  Widget? _zoomLevel() {
+    if (!widget.zoomable) return null;
+    final scale = _zoom.value.getMaxScaleOnAxis();
+    if (scale < 1.05) return null;
+    return Positioned(
+      right: 8,
+      top: 8,
+      child: IgnorePointer(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+          decoration: BoxDecoration(
+            color: const Color(0xB3000000),
+            borderRadius: BorderRadius.circular(6),
+          ),
+          child: Text('${scale.toStringAsFixed(1)}×', style: Txt.figure.copyWith(fontSize: 12)),
+        ),
+      ),
     );
   }
 
@@ -333,4 +400,55 @@ class _GridPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_GridPainter oldDelegate) => false;
+}
+
+/// The names of the two pictures of a side-by-side frame, over each half, and a line between.
+class _SplitNames extends StatelessWidget {
+  const _SplitNames({required this.names, required this.image, required this.fit});
+
+  final (String, String) names;
+  final Size image;
+  final BoxFit fit;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, box) {
+        final size = box.biggest;
+        final fitted = applyBoxFit(fit, image, size);
+        final shown = Alignment.center.inscribe(fitted.destination, Offset.zero & size);
+        // each name over the top middle of its half
+        Widget name(String text, double left) => Positioned(
+          left: left,
+          width: shown.width / 2,
+          top: shown.top + 8,
+          child: Center(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+              decoration: BoxDecoration(
+                color: const Color(0xB3000000),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Text(text.toUpperCase(), style: Txt.micro.copyWith(color: Palette.text)),
+            ),
+          ),
+        );
+        return IgnorePointer(
+          child: Stack(
+            children: [
+              Positioned(
+                left: shown.center.dx - 1,
+                top: shown.top,
+                height: shown.height,
+                width: 2,
+                child: const ColoredBox(color: Color(0xCC000000)),
+              ),
+              name(names.$1, shown.left),
+              name(names.$2, shown.center.dx),
+            ],
+          ),
+        );
+      },
+    );
+  }
 }

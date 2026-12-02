@@ -7,7 +7,7 @@
     "  'depth': true for a depth camera (RealSense); 'panorama': true for a 360 view (shown",
     "  whole); 'ptz': true for a view of the pan-tilt-zoom camera (its",
     "  controls show over it, and a route being recorded can take its poses: ptz_add_pose);",
-    "  'thermal': true for a thermal view.",
+    "  'dual': true for a picture of two side by side (the PTZ's visible left, thermal right).",
     "  The first camera is the one shown at first (and the one WebRTC carries).",
     "actions.basic: on the right rail at once; actions.more: behind 'More', in groups.",
     "  An action is a robot command name; a known one has its icon and label in the app",
@@ -85,8 +85,7 @@
         { "id": "left", "label": { "id": "Kiri", "en": "Left" } },
         { "id": "right", "label": { "id": "Kanan", "en": "Right" } },
         { "id": "360", "label": { "id": "360°", "en": "360°" }, "panorama": true },
-        { "id": "ptz", "label": { "id": "PTZ", "en": "PTZ" }, "ptz": true },
-        { "id": "ptz_thermal", "label": { "id": "Termal", "en": "Thermal" }, "ptz": true, "thermal": true }
+        { "id": "ptz", "label": { "id": "PTZ", "en": "PTZ" }, "ptz": true, "dual": true }
       ],
       "actions": {
         "basic": ["stand_up", "sit_down", "gait_walk", "gait_off_road"],
