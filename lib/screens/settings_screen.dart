@@ -147,17 +147,31 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _switch(t('deadman'), _settings.deadman, (value) => _settings.update(deadman: value)),
         _choice(
           t('controller'),
-          SegmentedButton<Controller>(
+          SegmentedButton<String>(
             segments: [
+              ButtonSegment(
+                value: 'auto',
+                icon: const Icon(Icons.auto_awesome_rounded, size: 18),
+                label: Text(t('controller_auto')),
+              ),
               for (final c in Controller.values)
-                ButtonSegment(value: c, icon: Icon(c.icon, size: 18), label: Text(c.label)),
+                ButtonSegment(
+                  value: c.name,
+                  icon: Icon(c.icon, size: 18),
+                  label: Text(c.shortName),
+                ),
             ],
-            selected: {_settings.controller},
+            selected: {_settings.chosenController?.name ?? 'auto'},
             showSelectedIcon: false,
             expandedInsets: EdgeInsets.zero,
-            onSelectionChanged: (selection) => _settings.update(controller: selection.first),
+            onSelectionChanged:
+                (selection) =>
+                    selection.first == 'auto'
+                        ? _settings.update(autoController: true)
+                        : _settings.update(controller: Controller.values.byName(selection.first)),
           ),
-          hint: t('controller_hint_${_settings.controller.name}'),
+          hint:
+              '${_settings.controller.label}: ${t('controller_hint_${_settings.controller.name}')}',
         ),
         if (_settings.controller == Controller.g12) ...[_section(t('h12_sticks')), _h12Mapping()],
 

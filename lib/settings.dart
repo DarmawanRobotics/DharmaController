@@ -51,11 +51,20 @@ class AppSettings extends ChangeNotifier {
     return own.isEmpty ? builtInToken : own;
   }
 
-  /// The handheld in use: phone, Retroid Pocket or Skydroid G12.
-  Controller get controller => Controller.values.firstWhere(
-    (c) => c.name == _prefs.getString('controller'),
-    orElse: () => Controller.phone,
-  );
+  /// The handheld this app found itself on at start (see [detectController]).
+  Controller detected = Controller.phone;
+
+  /// The controller chosen by hand, or null: the detected one.
+  Controller? get chosenController {
+    final name = _prefs.getString('controller');
+    for (final c in Controller.values) {
+      if (c.name == name) return c;
+    }
+    return null;
+  }
+
+  /// The handheld in use: chosen by hand, else detected.
+  Controller get controller => chosenController ?? detected;
 
   /// The name the robot shows for this handheld (busy messages, logs).
   String get handheldName {
@@ -118,6 +127,7 @@ class AppSettings extends ChangeNotifier {
     String? robot,
     Map<String, String>? hosts,
     Controller? controller,
+    bool autoController = false,
     String? lidarColor,
     bool? lidarTrail,
     int? port,
@@ -142,6 +152,7 @@ class AppSettings extends ChangeNotifier {
         for (final MapEntry(key: id, value: host) in hosts.entries)
           _prefs.setString('host_$id', host.trim()),
       if (controller != null) _prefs.setString('controller', controller.name),
+      if (autoController) _prefs.remove('controller'),
       if (lidarColor != null) _prefs.setString('lidar_color', lidarColor),
       if (lidarTrail != null) _prefs.setBool('lidar_trail', lidarTrail),
       if (port != null) _prefs.setInt('port', port),

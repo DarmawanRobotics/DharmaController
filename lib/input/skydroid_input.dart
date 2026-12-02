@@ -43,6 +43,21 @@ class SkydroidInput extends ChangeNotifier {
   /// tablet); none without the SDK in the build.
   String device = 'none';
 
+  /// Manufacturer and model of this device as Android names it; empty off Android.
+  String model = '';
+
+  /// Asks Android which device this is (no SDK started): [device] and [model].
+  Future<void> probe() async {
+    try {
+      device = await _methods.invokeMethod<String>('device') ?? 'none';
+      model = await _methods.invokeMethod<String>('model') ?? '';
+    } on PlatformException {
+      // keep the defaults
+    } on MissingPluginException {
+      // tests, desktop: no Android side
+    }
+  }
+
   /// The SDK's link to the handheld's controls: connecting, connected, failed: ..., disconnected.
   String state = '';
 

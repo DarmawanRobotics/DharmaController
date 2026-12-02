@@ -182,9 +182,17 @@ class _ConnectScreenState extends State<ConnectScreen> {
           ),
         ),
         const SizedBox(width: 16),
-        _ControllerPicker(
-          selected: s.settings.controller,
-          onSelect: (c) => s.settings.update(controller: c),
+        _ControllerBadge(
+          controller: s.settings.controller,
+          auto: s.settings.chosenController == null,
+          autoLabel: s.t('controller_auto'),
+          detectedLabel: s.t('controller_detected'),
+          detected: s.settings.detected,
+          onChoose:
+              (c) =>
+                  c == null
+                      ? s.settings.update(autoController: true)
+                      : s.settings.update(controller: c),
         ),
       ],
     );
@@ -304,63 +312,87 @@ class _ConnectScreenState extends State<ConnectScreen> {
   String _inUse(String who) => s.t('in_use_by', {'who': who});
 }
 
-/// The three handhelds as one segmented pill.
-class _ControllerPicker extends StatelessWidget {
-  const _ControllerPicker({required this.selected, required this.onSelect});
+/// The handheld in use, found by itself; a tap picks another by hand (or back to automatic).
+class _ControllerBadge extends StatelessWidget {
+  const _ControllerBadge({
+    required this.controller,
+    required this.auto,
+    required this.autoLabel,
+    required this.detectedLabel,
+    required this.detected,
+    required this.onChoose,
+  });
 
-  final Controller selected;
-  final ValueChanged<Controller> onSelect;
+  final Controller controller;
+  final bool auto;
+  final String autoLabel;
+  final String detectedLabel;
+  final Controller detected;
+
+  /// null: automatic again.
+  final ValueChanged<Controller?> onChoose;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
-        color: Palette.panel,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: Palette.line),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (final c in Controller.values)
-            Semantics(
-              button: true,
-              selected: c == selected,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => onSelect(c),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                  decoration: BoxDecoration(
-                    color: c == selected ? Palette.remote : Colors.transparent,
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        c.icon,
-                        size: 16,
-                        color: c == selected ? const Color(0xFF221303) : Palette.muted,
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        c.label,
-                        style: Txt.label.copyWith(
-                          color: c == selected ? const Color(0xFF221303) : Palette.text,
-                        ),
-                      ),
-                    ],
+    return PopupMenuButton<Controller?>(
+      tooltip: '',
+      color: Palette.panel,
+      position: PopupMenuPosition.under,
+      onSelected: onChoose,
+      itemBuilder:
+          (context) => [
+            PopupMenuItem<Controller?>(
+              value: null,
+              child: _row(Icons.auto_awesome_rounded, '$autoLabel  ·  ${detected.label}', auto),
+            ),
+            for (final c in Controller.values)
+              PopupMenuItem<Controller?>(
+                value: c,
+                child: _row(c.icon, c.label, !auto && c == controller),
+              ),
+          ],
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(12, 7, 10, 7),
+        decoration: BoxDecoration(
+          color: Palette.panel,
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(color: Palette.remote.withValues(alpha: 0.6)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(controller.icon, size: 18, color: Palette.remote),
+            const SizedBox(width: 8),
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(controller.label, style: Txt.label),
+                Text(
+                  auto ? detectedLabel : 'manual',
+                  style: Txt.small.copyWith(
+                    fontSize: 10,
+                    color: auto ? Palette.ok : Palette.caution,
                   ),
                 ),
-              ),
+              ],
             ),
-        ],
+            const SizedBox(width: 6),
+            const Icon(Icons.expand_more_rounded, size: 18, color: Palette.muted),
+          ],
+        ),
       ),
     );
   }
+
+  Widget _row(IconData icon, String text, bool on) => Row(
+    children: [
+      Icon(icon, size: 18, color: on ? Palette.remote : Palette.muted),
+      const SizedBox(width: 10),
+      Expanded(child: Text(text, style: Txt.body)),
+      if (on) const Icon(Icons.check_rounded, size: 18, color: Palette.remote),
+    ],
+  );
 }
 
 class _RobotCard extends StatelessWidget {

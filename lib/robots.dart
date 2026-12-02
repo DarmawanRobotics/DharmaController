@@ -40,6 +40,19 @@ extension ControllerInfo on Controller {
   };
 }
 
+/// The handheld this app runs on, from what Android calls it ([model]: manufacturer and model)
+/// and what Skydroid's SDK recognizes ([skydroidDevice]: none without the SDK, UNKNOWN on a
+/// device it does not know).
+Controller detectController({required String model, required String skydroidDevice}) {
+  final name = model.toLowerCase();
+  if (!const {'', 'none', 'unknown'}.contains(skydroidDevice.toLowerCase())) return Controller.g12;
+  if (name.contains('skydroid') || RegExp(r'\b[gh](1[0-9]|20|30)(pro)?\b').hasMatch(name)) {
+    return Controller.g12;
+  }
+  if (name.contains('retroid')) return Controller.retroid;
+  return Controller.phone;
+}
+
 /// One robot model: what it is called, where it listens, how it looks on the start screen.
 class RobotProfile {
   const RobotProfile({

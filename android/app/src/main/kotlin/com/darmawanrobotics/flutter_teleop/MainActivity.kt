@@ -28,6 +28,7 @@ class MainActivity : FlutterActivity(), GamepadsCompatibleActivity {
             when (call.method) {
                 "available" -> result.success(SkydroidSticks.available())
                 "device" -> result.success(SkydroidSticks.device())
+                "model" -> result.success("${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}")
                 else -> result.notImplemented()
             }
         }

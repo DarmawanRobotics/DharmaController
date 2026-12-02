@@ -92,4 +92,19 @@ void main() {
     expect(settings.hostOf(robotById('go2')), robotById('go2').host);
     expect(settings.token, 'secret');
   });
+
+  test('the handheld is found by itself, and a choice by hand wins', () async {
+    expect(detectController(model: 'Retroid Pocket 4', skydroidDevice: 'none'), Controller.retroid);
+    expect(detectController(model: 'SKYDROID G12', skydroidDevice: 'none'), Controller.g12);
+    expect(detectController(model: 'rockchip G12', skydroidDevice: 'UNKNOWN'), Controller.g12);
+    expect(detectController(model: 'Xiaomi 2201117TG', skydroidDevice: 'G12'), Controller.g12);
+    expect(detectController(model: 'samsung SM-A546E', skydroidDevice: 'none'), Controller.phone);
+    final settings = await settingsWith({})
+      ..detected = Controller.retroid;
+    expect(settings.controller, Controller.retroid);
+    await settings.update(controller: Controller.phone);
+    expect(settings.controller, Controller.phone);
+    await settings.update(autoController: true);
+    expect(settings.controller, Controller.retroid);
+  });
 }

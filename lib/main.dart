@@ -8,6 +8,7 @@ import 'net/discovery.dart';
 import 'net/teleop_client.dart';
 import 'net/webrtc_video.dart';
 import 'screens/connect_screen.dart';
+import 'robots.dart';
 import 'settings.dart';
 import 'theme.dart';
 
@@ -24,6 +25,12 @@ Future<void> main() async {
     discovery: Discovery(),
     gamepad: GamepadInput()..start(),
     video: WebRtcVideo(),
+  );
+  // which handheld this is: the G12, a Retroid Pocket or any phone
+  await services.skydroid.probe();
+  services.settings.detected = detectController(
+    model: services.skydroid.model,
+    skydroidDevice: services.skydroid.device,
   );
   // the G12's own sticks, when the SDK is built in and this is a Skydroid handheld; when the G12
   // is the chosen controller, also when the SDK does not know the handheld's model

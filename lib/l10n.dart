@@ -295,6 +295,8 @@ const _en = <String, String>{
   'help_h12':
       'G12: left stick drives, right stick turns, A AUTO / REMOTE, B STOP, C / D speed, switch E speed level',
   'controller': 'Controller',
+  'controller_auto': 'Auto',
+  'controller_detected': 'detected',
   'controller_hint_phone':
       'Sticks on the touch screen (a Bluetooth pad or the keyboard also drives)',
   'controller_hint_retroid': 'The Retroid Pocket sticks and buttons',
@@ -588,6 +590,8 @@ const _id = <String, String>{
   'help_h12':
       'G12: stik kiri jalan, stik kanan putar, A AUTO / REMOTE, B STOP, C / D kecepatan, switch E level kecepatan',
   'controller': 'Controller',
+  'controller_auto': 'Otomatis',
+  'controller_detected': 'terdeteksi otomatis',
   'controller_hint_phone': 'Stik di layar sentuh (gamepad Bluetooth atau keyboard juga bisa)',
   'controller_hint_retroid': 'Stik dan tombol Retroid Pocket',
   'controller_hint_g12': 'Stik dan tombol Skydroid G12 (SDK Skydroid)',
