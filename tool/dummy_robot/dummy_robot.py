@@ -599,7 +599,7 @@ class DummyRobot:
         cam = self.current_camera()
         turn, side, fov, w, h = self.VIEWS.get(cam, self.VIEWS["front"])
         horizon = h / 2
-        if cam == "ptz":
+        if cam in ("ptz", "ptz_thermal"):
             turn, fov = math.radians(self.ptz_pan), 1.1 / self.ptz_zoom
             # tilting up lowers the horizon in the picture
             horizon = h / 2 + math.radians(self.ptz_tilt) / fov * w * (h / w)
@@ -630,6 +630,22 @@ class DummyRobot:
         wall = (rows >= top[None, :]) & (rows <= bottom[None, :])
         wall_rgb = np.stack([shade * 0.75, shade * 0.8, shade], axis=-1)[None, :, :].repeat(h, 0)
         img[wall] = wall_rgb[wall]
+        if cam == "ptz_thermal":
+            # heat: the floor and walls cool, the pillars and the cabinet warm, an ironbow ramp
+            heat = np.zeros((h, w), dtype=np.float32) + 0.18
+            heat[floor] = 0.25 + 0.1 * np.exp(-np.broadcast_to(fd, (h, w))[floor] / 4)
+            warm = np.zeros(w, dtype=np.float32)
+            for px, py in ((2.0, 4.0), (8.0, 4.0), (14.0, 4.0), (-1.5, 8.0)):
+                bearing = np.arctan2(py - cy, px - cx)
+                off = np.abs(np.arctan2(np.sin(angles - bearing), np.cos(angles - bearing)))
+                warm = np.maximum(warm, np.clip(1 - off / 0.12, 0, 1) * 0.75)
+            heat[wall] = (0.3 + np.broadcast_to(warm[None, :], (h, w)))[wall]
+            heat = np.clip(heat + np.random.uniform(-0.02, 0.02, heat.shape), 0, 1)
+            img = np.stack([
+                np.clip(heat * 2.2 - 0.2, 0, 1),
+                np.clip(heat * 2.0 - 0.9, 0, 1),
+                np.clip(0.5 - np.abs(heat - 0.3) * 1.6, 0, 1) + np.clip(heat - 0.85, 0, 1) * 4,
+            ], axis=-1) * 255
         if cam == "realsense":
             # a depth picture: near red to far blue, no depth (the sky) black
             depth = np.full((h, w), np.nan, dtype=np.float32)
@@ -649,7 +665,7 @@ class DummyRobot:
                 x = int(at * w) % w
                 draw.line([(x, 0), (x, 10)], fill=(255, 200, 80))
                 draw.text((x + 3, 1), label, fill=(255, 200, 80))
-        if cam == "ptz":  # a crosshair and the pose, as a PTZ camera's picture has
+        if cam in ("ptz", "ptz_thermal"):  # a crosshair and the pose, as a PTZ camera's picture has
             draw.line([(w / 2 - 10, h / 2), (w / 2 + 10, h / 2)], fill=(255, 255, 255))
             draw.line([(w / 2, h / 2 - 10), (w / 2, h / 2 + 10)], fill=(255, 255, 255))
             draw.text((w - 118, 4), f"P{self.ptz_pan:+.0f} T{self.ptz_tilt:+.0f} {self.ptz_zoom:.1f}x",

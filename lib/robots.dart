@@ -65,6 +65,7 @@ class RobotCamera {
     this.panorama = false,
     this.ptz = false,
     this.depth = false,
+    this.thermal = false,
   });
 
   final String id;
@@ -79,6 +80,9 @@ class RobotCamera {
 
   /// A depth camera (RealSense).
   final bool depth;
+
+  /// A thermal view (the PTZ camera's second sensor).
+  final bool thermal;
 
   String label(String language) => language == 'id' ? labelId : labelEn;
 }
@@ -156,6 +160,7 @@ class RobotProfile {
                 panorama: c['panorama'] == true,
                 ptz: c['ptz'] == true,
                 depth: c['depth'] == true,
+                thermal: c['thermal'] == true,
               ),
       ],
       basic: [

@@ -1154,7 +1154,9 @@ class _DriveScreenState extends State<DriveScreen> {
                       c.id,
                       c.label(language),
                       color: Palette.text,
-                      icon: c.panorama ? Icons.panorama_horizontal_rounded : null,
+                      icon: c.panorama
+                          ? Icons.panorama_horizontal_rounded
+                          : (c.thermal ? Icons.local_fire_department_rounded : null),
                     ),
                 ],
                 selected: camera.id,
