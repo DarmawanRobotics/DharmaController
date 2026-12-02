@@ -249,9 +249,10 @@ running dummy (`--dart-define=DUMMY_PORT=9871` for one on another port) and save
 lib/
 ├── protocol/   messages.dart (JSON of the teleop protocol), streams.dart (camera / lidar / route)
 ├── net/        teleop_client.dart (session, commands, joystick), discovery.dart,
-│               webrtc_video.dart + whep.dart (camera over WebRTC)
+│               webrtc_video.dart + whep.dart (camera over WebRTC), robot_finder.dart
 ├── input/      gamepad_input.dart (gamepads, normalized)
-├── widgets/    hud, camera (tag and person boxes), map, glance (AI, people, load), trip
+├── widgets/    industrial (bars, tiles, switches), camera (tags, people, badges), map, ptz_pad,
+│               robot_art, pin_pad, hud
 ├── screens/    connect, drive (home), patrol (inspection), routes, settings
 ├── robot_actions.dart   icons and labels of known robot commands
 └── l10n.dart            Indonesian and English text
