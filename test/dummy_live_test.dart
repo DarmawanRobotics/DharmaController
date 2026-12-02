@@ -1,6 +1,6 @@
 // Drives the app against the dummy robot on this computer and saves what the screens look like
 // in build/screenshots. Off in normal test runs; start the dummy first:
-//   (cd tool/dummy_robot && dart run bin/dummy_robot.dart --robot lite3) &
+//   tool/dummy_robot/run.sh --robot lite3 &
 //   flutter test --dart-define=DUMMY=true test/dummy_live_test.dart
 import 'dart:convert';
 import 'dart:io';

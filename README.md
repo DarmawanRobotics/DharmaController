@@ -210,20 +210,21 @@ too.
 
 ## Dummy robot
 
-A pretend robot for trying the app without one (`tool/dummy_robot`): a hall with pillars,
-shelves and crates, a 5-layer lidar, a camera view, a patrol loop with stop points, battery,
-inspection, people and the trip meter. It drives in REMOTE, records routes and patrols in AUTO.
+A pretend robot for trying every screen without one (`tool/dummy_robot/dummy_robot.py`, Python
+with numpy and Pillow): a hall with pillars, shelves and crates, a 5-layer lidar, a camera view,
+a patrol loop with stop points, battery, inspection, people and the trip meter. It drives in
+REMOTE, records routes and patrols in AUTO.
 
 ```bash
-cd tool/dummy_robot && dart pub get
-dart run bin/dummy_robot.dart --robot lite3      # or l1w, go2, s10; --token to require one
+tool/dummy_robot/run.sh --robot lite3     # or l1w, go2, s10; --token to require one
 ```
 
-- On a phone or the Retroid on the same Wi-Fi as the computer: it answers discovery as the model
-  it plays, so the app picks it and connects.
-- On an Android emulator: set the robot's address to `10.0.2.2` in the admin settings.
-- On the computer itself (`flutter run -d macos`, needs Xcode): the app probes `127.0.0.1`.
-  A keyboard drives there: W A S D, Q E or the arrows.
+`run.sh` makes its own `.venv` the first time. Put the computer and the handheld on the same
+network, a phone's hotspot is fine: off the robots' networks the app probes every address of its
+network, finds the dummy (it names the model it plays) and connects by itself. On an Android
+emulator set the robot's address to `10.0.2.2` in the admin settings. On the computer itself
+(`flutter run -d macos`, needs Xcode) the app probes `127.0.0.1`; a keyboard drives there:
+W A S D, Q E or the arrows, Space STOP, M mode, V views, 1 2 3 speed.
 
 `flutter test --dart-define=DUMMY=true test/dummy_live_test.dart` drives the app against a
 running dummy and saves screenshots in `build/screenshots`.

@@ -18,11 +18,33 @@ class RobotArt extends StatelessWidget {
       fit: BoxFit.contain,
       filterQuality: FilterQuality.medium,
       errorBuilder:
-          (context, error, stack) => CustomPaint(
-            painter: QuadrupedPainter(const Color(0xFF5E6B73), seed: robot.id.hashCode),
-          ),
+          (context, error, stack) =>
+              CustomPaint(painter: QuadrupedPainter(const Color(0xFF6B7880), seed: 3)),
     );
   }
+}
+
+/// A soft oval shadow on the floor under the robot.
+class FloorShadow extends StatelessWidget {
+  const FloorShadow({super.key});
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(painter: _FloorPainter());
+}
+
+class _FloorPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawOval(
+      Offset.zero & size,
+      Paint()
+        ..color = Colors.black.withValues(alpha: 0.6)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, size.height * 0.45),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_FloorPainter oldDelegate) => false;
 }
 
 /// A side view of a four-legged robot: body, head with its sensor, legs with knees, a lidar puck.
@@ -44,9 +66,6 @@ class QuadrupedPainter extends CustomPainter {
     final x0 = (1.6 - bodyLength) / 2;
     final x1 = x0 + bodyLength;
     final bodyBottom = bodyTop + 0.21;
-
-    final shade = Paint()..color = Colors.black.withValues(alpha: 0.35);
-    canvas.drawOval(Rect.fromPoints(p(x0 - 0.05, 0.9), p(x1 + 0.05, 0.97)), shade);
 
     final limb =
         Paint()

@@ -63,9 +63,14 @@ class _ConnectScreenState extends State<ConnectScreen> {
     super.dispose();
   }
 
+  /// Probes every robot's address; off the robots' networks (a hotspot) the whole network too.
   void _startScan() => s.discovery.start(
     port: s.settings.port,
     directHosts: [for (final robot in robots) s.settings.hostOf(robot)],
+    sweep:
+        robotsOnNetwork(_local, s.settings.hostOf).isEmpty
+            ? {for (final a in _local) subnetOf(a)}.whereType<String>().toList()
+            : const [],
   );
 
   /// Robot models that answer discovery now (at their address, or naming their model).
@@ -87,10 +92,12 @@ class _ConnectScreenState extends State<ConnectScreen> {
       answering: _answering,
       last: settings.robot,
     );
+    final networkChanged = local.join() != _local.join();
     setState(() {
       _local = local;
       _robot = robot;
     });
+    if (networkChanged && _target == null && !s.client.isLive) _startScan();
     if (thenConnect && _auto && _target == null && !s.client.isLive) _connect();
   }
 
@@ -210,23 +217,32 @@ class _ConnectScreenState extends State<ConnectScreen> {
           listenable: Listenable.merge([s.discovery, s.client, s.settings]),
           builder:
               (context, _) => Padding(
-                padding: const EdgeInsets.fromLTRB(28, 18, 28, 14),
+                padding: const EdgeInsets.fromLTRB(32, 16, 32, 10),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     _header(),
-                    const SizedBox(height: 16),
                     Expanded(
                       child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Expanded(flex: 5, child: _picture()),
-                          const SizedBox(width: 28),
-                          Expanded(flex: 6, child: _details()),
+                          Expanded(flex: 11, child: _picture()),
+                          const SizedBox(width: 36),
+                          // on a short screen the column shrinks as a whole instead of overflowing
+                          Expanded(
+                            flex: 10,
+                            child: LayoutBuilder(
+                              builder:
+                                  (context, box) => FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    alignment: Alignment.centerLeft,
+                                    child: SizedBox(width: box.maxWidth, child: _details()),
+                                  ),
+                            ),
+                          ),
                         ],
                       ),
                     ),
-                    const SizedBox(height: 12),
+                    const Divider(height: 1, color: Palette.line),
                     _footer(),
                   ],
                 ),
@@ -237,32 +253,49 @@ class _ConnectScreenState extends State<ConnectScreen> {
   }
 
   Widget _header() {
-    final wifi = _local.isEmpty ? s.t('no_network') : _local.first;
     return Row(
       children: [
-        Image.asset('assets/images/logo.png', width: 26, height: 26),
+        Image.asset('assets/images/logo.png', width: 24, height: 24),
         const SizedBox(width: 10),
-        Text('PASHUPATI', style: Txt.title.copyWith(fontSize: 15, letterSpacing: 2.4)),
+        Text('PASHUPATI', style: Txt.title.copyWith(fontSize: 14, letterSpacing: 3)),
+        const SizedBox(width: 10),
+        Container(width: 1, height: 14, color: Palette.line),
+        const SizedBox(width: 10),
+        Text(s.t('app_role'), style: Txt.small),
         const Spacer(),
-        Icon(
-          _local.isEmpty ? Icons.wifi_off_rounded : Icons.wifi_rounded,
-          size: 15,
-          color: Palette.muted,
+        _Chip(
+          icon: _local.isEmpty ? Icons.wifi_off_rounded : Icons.wifi_rounded,
+          text: _local.isEmpty ? s.t('no_network') : _local.first,
+          color: _local.isEmpty ? Palette.caution : Palette.muted,
         ),
-        const SizedBox(width: 6),
-        Text(wifi, style: Txt.figure.copyWith(fontSize: 12.5, color: Palette.muted)),
       ],
     );
   }
 
+  /// The robot standing on a soft floor shadow.
   Widget _picture() {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: Palette.panel,
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: Palette.line),
-      ),
-      child: Padding(padding: const EdgeInsets.all(18), child: RobotArt(robot: _robot)),
+    return LayoutBuilder(
+      builder: (context, box) {
+        final width = box.maxWidth;
+        return Stack(
+          alignment: Alignment.center,
+          children: [
+            Positioned(
+              bottom: box.maxHeight * 0.15,
+              left: width * 0.15,
+              right: width * 0.15,
+              height: 22,
+              child: const FloorShadow(),
+            ),
+            Positioned.fill(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(8, box.maxHeight * 0.12, 8, box.maxHeight * 0.18),
+                child: RobotArt(robot: _robot),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -297,67 +330,119 @@ class _ConnectScreenState extends State<ConnectScreen> {
               ),
               _ => (_Step.waiting, s.t('not_connected')),
             };
+    final steps = [
+      (
+        onNetwork ? _Step.done : _Step.warn,
+        onNetwork
+            ? s.t('step_wifi_ok')
+            : s.t(_local.isEmpty ? 'step_wifi_none' : 'step_wifi_other'),
+      ),
+      (
+        beacon != null ? _Step.done : (connecting ? _Step.busy : _Step.waiting),
+        beacon == null
+            ? s.t('step_robot_wait')
+            : [
+              s.t('step_robot_ok'),
+              if (battery != null) '${battery.round()}%',
+              if (inUseBy.isNotEmpty) s.t('in_use_by', {'who': inUseBy}),
+            ].join('  ·  '),
+      ),
+      (linkState, linkText),
+    ];
 
     return Column(
+      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           _robot.maker.toUpperCase(),
-          style: Txt.small.copyWith(letterSpacing: 1.6, fontWeight: FontWeight.w600),
+          style: Txt.small.copyWith(
+            letterSpacing: 2,
+            fontWeight: FontWeight.w700,
+            color: Palette.auto,
+          ),
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: 2),
         FittedBox(
           fit: BoxFit.scaleDown,
           alignment: Alignment.centerLeft,
-          child: Text(_robot.name, style: Txt.display.copyWith(fontSize: 38, letterSpacing: 0.5)),
+          child: Text(_robot.name, style: Txt.display.copyWith(fontSize: 40, letterSpacing: 0.4)),
         ),
         const SizedBox(height: 6),
-        Text(
-          [
-            host,
-            if (settings.chosenRobot == null) s.t('robot_from_wifi') else s.t('robot_set'),
-          ].join('   ·   '),
-          style: Txt.figure.copyWith(fontSize: 13, color: Palette.muted),
-        ),
-        const SizedBox(height: 18),
-        const Divider(height: 1, color: Palette.line),
-        const SizedBox(height: 14),
-        _StepRow(
-          state: onNetwork ? _Step.done : _Step.warn,
-          text:
-              onNetwork
-                  ? s.t('step_wifi_ok')
-                  : s.t(_local.isEmpty ? 'step_wifi_none' : 'step_wifi_other'),
-        ),
-        _StepRow(
-          state: beacon != null ? _Step.done : _Step.waiting,
-          text:
-              beacon == null
-                  ? s.t('step_robot_wait')
-                  : [
-                    s.t('step_robot_ok'),
-                    if (battery != null) '${battery.round()}%',
-                    if (inUseBy.isNotEmpty) s.t('in_use_by', {'who': inUseBy}),
-                  ].join('  ·  '),
-        ),
-        _StepRow(state: linkState, text: linkText),
-        if (failed && status == LinkStatus.denied)
-          Padding(
-            padding: const EdgeInsets.only(left: 26, top: 2),
-            child: Text(s.t('denied_hint'), style: Txt.small),
-          ),
-        const Spacer(),
         Row(
           children: [
-            if (connecting)
-              OutlinedButton(onPressed: _cancel, child: Text(s.t('cancel')))
-            else
-              FilledButton.icon(
-                onPressed: _connect,
-                icon: const Icon(Icons.arrow_forward_rounded, size: 18),
-                label: Text(failed ? s.t('retry') : s.t('connect')),
-              ),
+            Text(host, style: Txt.figure.copyWith(fontSize: 13, color: Palette.muted)),
+            const SizedBox(width: 10),
+            _Chip(
+              text: settings.chosenRobot == null ? s.t('robot_from_wifi') : s.t('robot_set'),
+              color: Palette.muted,
+            ),
           ],
+        ),
+        const SizedBox(height: 14),
+        Container(
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: Palette.panel,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: Palette.line),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                height: 2,
+                child:
+                    connecting
+                        ? const LinearProgressIndicator(
+                          minHeight: 2,
+                          color: Palette.auto,
+                          backgroundColor: Colors.transparent,
+                        )
+                        : null,
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+                child: Column(
+                  children: [
+                    for (final (i, (state, text)) in steps.indexed)
+                      _StepRow(state: state, text: text, last: i == steps.length - 1),
+                  ],
+                ),
+              ),
+              if (status == LinkStatus.denied && !connecting)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(46, 0, 14, 12),
+                  child: Text(s.t('denied_hint'), style: Txt.small),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        SizedBox(
+          width: double.infinity,
+          height: 46,
+          child:
+              connecting
+                  ? OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      side: const BorderSide(color: Palette.line),
+                      foregroundColor: Palette.text,
+                    ),
+                    onPressed: _cancel,
+                    child: Text(s.t('cancel'), style: Txt.label.copyWith(fontSize: 15)),
+                  )
+                  : FilledButton(
+                    style: FilledButton.styleFrom(
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    ),
+                    onPressed: _connect,
+                    child: Text(
+                      failed ? s.t('retry') : s.t('connect'),
+                      style: Txt.label.copyWith(fontSize: 15, color: const Color(0xFF221303)),
+                    ),
+                  ),
         ),
       ],
     );
@@ -366,77 +451,139 @@ class _ConnectScreenState extends State<ConnectScreen> {
   Widget _footer() {
     final settings = s.settings;
     final controller = settings.controller;
-    return Row(
-      children: [
-        GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: _onVersionTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 6),
-            child: Text(s.t('version', {'v': appVersion}), style: Txt.small),
+    return SizedBox(
+      height: 34,
+      child: Row(
+        children: [
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: _onVersionTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Text(s.t('version', {'v': appVersion}), style: Txt.small),
+            ),
           ),
-        ),
-        const Spacer(),
-        Icon(controller.icon, size: 15, color: Palette.muted),
-        const SizedBox(width: 6),
-        Text(
-          '${controller.label}  ·  ${settings.chosenController == null ? s.t('controller_detected') : 'manual'}',
-          style: Txt.small,
-        ),
-      ],
+          const Spacer(),
+          Icon(controller.icon, size: 14, color: Palette.muted),
+          const SizedBox(width: 6),
+          Text(controller.label, style: Txt.small.copyWith(color: Palette.text)),
+          const SizedBox(width: 6),
+          Text(
+            settings.chosenController == null ? s.t('controller_detected') : 'manual',
+            style: Txt.small,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A small rounded label.
+class _Chip extends StatelessWidget {
+  const _Chip({required this.text, required this.color, this.icon});
+
+  final String text;
+  final Color color;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: Palette.line),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[Icon(icon, size: 13, color: color), const SizedBox(width: 5)],
+          Text(text, style: Txt.figure.copyWith(fontSize: 11.5, color: color)),
+        ],
+      ),
     );
   }
 }
 
 enum _Step { done, busy, waiting, warn, failed }
 
-/// One line of the connection: Wi-Fi, the robot answering, the session.
+/// One step of the connection on a thin timeline: Wi-Fi, the robot answering, the session.
 class _StepRow extends StatelessWidget {
-  const _StepRow({required this.state, required this.text});
+  const _StepRow({required this.state, required this.text, this.last = false});
 
   final _Step state;
   final String text;
+  final bool last;
 
   @override
   Widget build(BuildContext context) {
     final (Widget mark, Color color) = switch (state) {
-      _Step.done => (const Icon(Icons.check_rounded, size: 16, color: Palette.ok), Palette.text),
+      _Step.done => (_dot(Palette.ok, Icons.check_rounded), Palette.text),
       _Step.busy => (
         const SizedBox.square(
-          dimension: 13,
-          child: CircularProgressIndicator(strokeWidth: 1.8, color: Palette.text),
+          dimension: 18,
+          child: Padding(
+            padding: EdgeInsets.all(2),
+            child: CircularProgressIndicator(strokeWidth: 1.8, color: Palette.auto),
+          ),
         ),
         Palette.text,
       ),
-      _Step.waiting => (
-        const Icon(Icons.radio_button_unchecked_rounded, size: 14, color: Palette.muted),
-        Palette.muted,
-      ),
-      _Step.warn => (
-        const Icon(Icons.remove_rounded, size: 16, color: Palette.caution),
-        Palette.muted,
-      ),
-      _Step.failed => (
-        const Icon(Icons.close_rounded, size: 16, color: Palette.stop),
-        Palette.text,
-      ),
+      _Step.waiting => (_ring(), Palette.muted),
+      _Step.warn => (_dot(Palette.caution, Icons.priority_high_rounded), Palette.muted),
+      _Step.failed => (_dot(Palette.stop, Icons.close_rounded), Palette.text),
     };
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 5),
+    return IntrinsicHeight(
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SizedBox(width: 18, child: Center(child: mark)),
-          const SizedBox(width: 8),
+          SizedBox(
+            width: 20,
+            child: Column(
+              children: [
+                const SizedBox(height: 7),
+                mark,
+                if (!last)
+                  Expanded(
+                    child: Container(
+                      width: 1,
+                      margin: const EdgeInsets.symmetric(vertical: 3),
+                      color: Palette.line,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
           Expanded(
-            child: Text(
-              text,
-              style: Txt.body.copyWith(color: color),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+            child: Padding(
+              padding: EdgeInsets.only(top: 7, bottom: last ? 3 : 11),
+              child: Text(
+                text,
+                style: Txt.body.copyWith(color: color),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
           ),
         ],
       ),
     );
   }
+
+  static Widget _dot(Color color, IconData icon) => Container(
+    width: 18,
+    height: 18,
+    decoration: BoxDecoration(shape: BoxShape.circle, color: color.withValues(alpha: 0.16)),
+    child: Icon(icon, size: 12, color: color),
+  );
+
+  static Widget _ring() => Container(
+    width: 18,
+    height: 18,
+    decoration: BoxDecoration(
+      shape: BoxShape.circle,
+      border: Border.all(color: Palette.muted.withValues(alpha: 0.6), width: 1.4),
+    ),
+  );
 }

@@ -1,0 +1,629 @@
+#!/usr/bin/env python3
+"""A pretend robot that speaks the teleop protocol v1 (Pashupati's teleop_udp_node).
+
+Run it on a laptop to try every screen of the app without a robot:
+
+    tool/dummy_robot/run.sh --robot lite3        # makes its own .venv the first time
+
+Put the laptop and the handheld on the same network (a phone's hotspot is fine): the app finds
+the dummy by itself and connects. It walks around a simulated hall: drive it in REMOTE, record a
+route, start a patrol in AUTO. Telemetry and a 5-layer lidar scan at 10 Hz, camera JPEGs at the
+rate the app asks, the loaded route, inspection, people, battery and the trip meter.
+"""
+
+from __future__ import annotations
+
+import argparse
+import io
+import json
+import math
+import random
+import socket
+import struct
+import time
+from dataclasses import dataclass, field
+
+import numpy as np
+from PIL import Image, ImageDraw
+
+MODELS = {
+    "l1w": ("genisom-l1w-dummy", ["stand_up", "sit_down", "balance_stand_mode", "move_mode",
+                                  "lock_mode", "slow_speed", "normal_speed", "fast_speed",
+                                  "emergency_stop"], [1.2, 0.5, 1.5]),
+    "go2": ("unitree-go2-dummy", ["stand_up", "sit_down", "recovery_stand", "balance_stand",
+                                  "hello", "stretch", "dance", "damp"], [1.0, 0.5, 1.5]),
+    "lite3": ("deep-lite3-dummy", ["stand_up", "sit_down", "balance_stand_mode", "move_mode",
+                                   "slow_speed", "normal_speed", "fast_speed",
+                                   "emergency_stop"], [1.0, 0.4, 1.2]),
+    "s10": ("lynx-s10-dummy", ["stand_up", "sit_down", "gait_walk", "gait_off_road",
+                               "gait_stair", "height_normal", "height_crawl"], [2.0, 0.5, 1.8]),
+}
+
+PASHUPATI_COMMANDS = [
+    "set_mode", "estop", "estop_release", "nav_start", "nav_stop", "nav_pause", "nav_resume",
+    "record_start", "record_stop", "mark_stop", "load_route", "get_route", "list_routes",
+    "localize", "record_tags", "inspection_set", "inspection_models", "inspection_categories",
+    "people_set", "nav_speed", "trip_reset",
+]
+
+# ---------------------------------------------------------------------------- the world
+
+
+def build_world() -> np.ndarray:
+    """Walls as rows of x0, y0, x1, y1, height: a 24 x 16 m hall with pillars, shelves, crates."""
+    walls: list[tuple[float, float, float, float, float]] = []
+
+    def box(cx, cy, w, d, h):
+        x0, x1, y0, y1 = cx - w / 2, cx + w / 2, cy - d / 2, cy + d / 2
+        walls.extend([(x0, y0, x1, y0, h), (x1, y0, x1, y1, h),
+                      (x1, y1, x0, y1, h), (x0, y1, x0, y0, h)])
+
+    def pillar(cx, cy, r):
+        for i in range(10):
+            a, b = 2 * math.pi * i / 10, 2 * math.pi * (i + 1) / 10
+            walls.append((cx + r * math.cos(a), cy + r * math.sin(a),
+                          cx + r * math.cos(b), cy + r * math.sin(b), 3.0))
+
+    walls += [(-4, -4, 20, -4, 3), (20, -4, 20, 4, 3), (20, 6, 20, 12, 3),
+              (20, 12, -4, 12, 3), (-4, 12, -4, -4, 3)]
+    for x in (2.0, 8.0, 14.0):
+        pillar(x, 4, 0.35)
+    box(5, 9.5, 4, 0.6, 1.8)        # shelves
+    box(11, 9.5, 4, 0.6, 1.8)
+    box(16.5, -1.5, 1.2, 1.2, 0.7)  # crates
+    box(17.8, -1.8, 0.8, 0.8, 0.45)
+    box(-1.5, 8, 1.0, 2.5, 1.1)     # cabinet
+    walls.append((6, 1, 10, 1, 0.35))  # a low barrier only the low beams see
+    return np.array(walls, dtype=np.float64)
+
+
+WORLD = build_world()
+
+
+def ray_hits(x: float, y: float, angles: np.ndarray) -> np.ndarray:
+    """Distance from (x, y) along each angle to each wall (rays x walls); inf where it misses."""
+    dx, dy = np.cos(angles)[:, None], np.sin(angles)[:, None]
+    x0, y0, x1, y1 = (WORLD[:, i][None, :] for i in range(4))
+    ex, ey = x1 - x0, y1 - y0
+    denom = dx * ey - dy * ex
+    with np.errstate(divide="ignore", invalid="ignore"):
+        t = ((x0 - x) * ey - (y0 - y) * ex) / denom
+        u = ((x0 - x) * dy - (y0 - y) * dx) / denom
+    ok = (np.abs(denom) > 1e-9) & (t > 0.05) & (u >= 0) & (u <= 1)
+    return np.where(ok, t, np.inf)
+
+
+def nearest(hits: np.ndarray, z: float) -> np.ndarray:
+    """Per ray, the nearest wall at least [z] tall."""
+    return np.where(WORLD[None, :, 4] >= z, hits, np.inf).min(axis=1)
+
+
+def default_route() -> list[list[float]]:
+    points: list[list[float]] = []
+
+    def line(x0, y0, x1, y1):
+        n = round(math.hypot(x1 - x0, y1 - y0) / 0.3)
+        points.extend([[x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n, 0.0] for i in range(n)])
+
+    line(0, 0, 17, 0)
+    line(17, 0, 17, 7)
+    line(17, 7, 0, 7)
+    line(0, 7, 0, 0)
+    points.append([0.0, 0.0, 0.0])
+    points[30][2], points[60][2], points[100][2] = 8, 5, 8  # stop points, seconds
+    return points
+
+
+# ---------------------------------------------------------------------------- the robot
+
+
+@dataclass
+class Session:
+    addr: tuple[str, int]
+    name: str
+    heard: float = field(default_factory=time.monotonic)
+    camera: bool = True
+    lidar: bool = True
+    video: bool = False
+    fps: float = 12
+    results: dict[int, dict] = field(default_factory=dict)
+
+
+class DummyRobot:
+    def __init__(self, kind: str, port: int, token: str, name: str, camera: bool):
+        self.kind, self.port, self.token, self.camera = kind, port, token, camera
+        self.name = name or MODELS[kind][0]
+        self.actions, self.limits = MODELS[kind][1], MODELS[kind][2]
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+        self.sock.bind(("0.0.0.0", port))
+        self.sock.setblocking(False)
+        self.session: Session | None = None
+        self.rng = random.Random(7)
+        self.pending: list[tuple[float, Session, int, str]] = []  # slow commands: due, session, id
+
+        self.x = self.y = self.yaw = 0.0
+        self.vx = self.vy = self.wz = 0.0
+        self.jx = self.jy = self.jz = 0.0
+        self.joy_at = 0.0
+        self.mode, self.estop = "auto", False
+        self.nav, self.nav_msg = "NAV_INACTIVE", ""
+        self.lap = self.target = 0
+        self.dwell_left = 0.0
+        self.patrol_speed = 0.6
+        self.recording, self.recorded = False, []
+        self.route = default_route()
+        self.localization = 'apriltag "base_map" (auto start)'
+        self.battery = 87.0
+        self.trip_m = self.trip_s = self.trip_top = 0.0
+        self.trip_since = time.time()
+        self.inspection_on, self.inspection_interval = True, 2.0
+        self.model = "qwen3-vl:2b-instruct"
+        self.inspections = self.reports = 0
+        self.last_finding, self.last_inspection = "none", time.monotonic()
+        self.people_on = True
+        self.categories = [
+            {"name": "trash", "desc": "any loose item lying on the floor", "report": True, "builtin": True},
+            {"name": "spill", "desc": "liquid, a wet patch or a puddle", "report": True, "builtin": True},
+            {"name": "stain", "desc": "a dry dirty mark or smear", "report": False, "builtin": True},
+        ]
+        self.seq = 0
+        self.frame = 0
+
+    # ------------------------------------------------------------------ network
+
+    def send(self, msg: dict, addr) -> None:
+        try:
+            self.sock.sendto(json.dumps(msg, separators=(",", ":")).encode(), addr)
+        except OSError:
+            pass
+
+    def to_app(self, msg: dict) -> None:
+        if self.session:
+            self.send(msg, self.session.addr)
+
+    def on_datagram(self, data: bytes, addr) -> None:
+        try:
+            msg = json.loads(data)
+        except ValueError:
+            return
+        if not isinstance(msg, dict):
+            return
+        kind = msg.get("t")
+        if kind == "discover":
+            self.send({"t": "beacon", "name": self.name, "secured": bool(self.token),
+                       "in_use_by": self.session.name if self.session else "",
+                       "mode": self.mode, "battery": round(self.battery), "robot": self.kind}, addr)
+            return
+        if self.token and msg.get("k") != self.token:
+            self.send({"t": "denied"}, addr)
+            return
+        s = self.session
+        same = s is not None and s.addr == addr
+        if kind == "hello":
+            if s and not same and time.monotonic() - s.heard < 3:
+                self.send({"t": "busy", "msg": s.name}, addr)
+                return
+            if not same:
+                s = self.session = Session(addr, str(msg.get("name", "handheld")))
+                print(f"{s.name} connected from {addr[0]}")
+            s.heard = time.monotonic()
+            self.streams(s, msg.get("streams"))
+            self.send({"t": "welcome", "name": self.name, "robot": self.kind,
+                       "commands": PASHUPATI_COMMANDS + self.actions,
+                       "robot_commands": self.actions, "limits": self.limits}, addr)
+            if not same:
+                self.send_route()
+            return
+        if not same:
+            return
+        s.heard = time.monotonic()
+        if kind == "joy":
+            self.jx, self.jy, self.jz = (float(msg.get(k) or 0) for k in ("vx", "vy", "wz"))
+            self.joy_at = time.monotonic()
+        elif kind == "ping":
+            self.to_app({"t": "pong", "ts": msg.get("ts")})
+        elif kind == "streams":
+            self.streams(s, msg)
+        elif kind == "cmd":
+            self.on_command(s, msg)
+        elif kind == "bye":
+            print(f"{s.name} left")
+            self.session = None
+            self.jx = self.jy = self.jz = 0.0
+
+    @staticmethod
+    def streams(s: Session, j) -> None:
+        if not isinstance(j, dict):
+            return
+        s.camera = j.get("camera") is not False
+        s.lidar = j.get("lidar") is not False
+        s.video = j.get("video") is True
+        fps = j.get("camera_fps")
+        if isinstance(fps, (int, float)) and fps > 0:
+            s.fps = max(1.0, min(30.0, float(fps)))
+
+    def send_stream(self, stream: int, payload: bytes) -> None:
+        """`PSH1`, u8 stream, u32 frame, u16 chunk, u16 count, then up to 1200 bytes."""
+        if not self.session:
+            return
+        chunk = 1200
+        count = max(1, -(-len(payload) // chunk))
+        self.frame = (self.frame + 1) & 0xFFFFFFFF
+        for i in range(count):
+            head = b"PSH1" + struct.pack("<BIHH", stream, self.frame, i, count)
+            try:
+                self.sock.sendto(head + payload[i * chunk:(i + 1) * chunk], self.session.addr)
+            except OSError:
+                return
+
+    def send_route(self) -> None:
+        self.send_stream(3, json.dumps({"t": "route", "points": self.route}).encode())
+
+    # ------------------------------------------------------------------ commands
+
+    def on_command(self, s: Session, msg: dict) -> None:
+        cid = msg.get("id")
+        if not isinstance(cid, int):
+            return
+        if cid in s.results:
+            self.to_app(s.results[cid])
+            return
+        name = str(msg.get("name"))
+        args = msg.get("args") if isinstance(msg.get("args"), dict) else {}
+        print("cmd", name, json.dumps(args) if args else "")
+
+        def answer(ok: bool, text: str = "", data=None):
+            ack = {"t": "ack", "id": cid, "ok": ok, "msg": text}
+            if data is not None:
+                ack["data"] = data
+            s.results[cid] = ack
+            if len(s.results) > 200:
+                s.results.pop(next(iter(s.results)))
+            self.to_app(ack)
+
+        def later(seconds: float, action: str):
+            self.to_app({"t": "ack", "id": cid, "ok": None})  # running
+            self.pending.append((time.monotonic() + seconds, s, cid, action))
+
+        if name == "set_mode":
+            if args.get("mode") not in ("auto", "remote"):
+                return answer(False, "unknown mode")
+            self.mode = args["mode"]
+            answer(True)
+        elif name == "estop":
+            self.estop = True
+            if self.nav != "NAV_INACTIVE":
+                self.nav = "PAUSED"
+            answer(True)
+        elif name == "estop_release":
+            self.estop = False
+            answer(True)
+        elif name == "nav_start":
+            if len(self.route) < 2:
+                return answer(False, "no route loaded")
+            self.nav, self.target = "JOINING", self.nearest_point()
+            answer(True)
+        elif name == "nav_pause":
+            self.nav = "PAUSED"
+            answer(True)
+        elif name == "nav_resume":
+            self.nav = "FOLLOWING"
+            answer(True)
+        elif name == "nav_stop":
+            self.nav, self.nav_msg = "NAV_INACTIVE", ""
+            answer(True)
+        elif name == "nav_speed":
+            self.patrol_speed = max(0.2, min(1.2, float(args.get("speed") or 0.6)))
+            answer(True)
+        elif name == "record_start":
+            self.recording, self.recorded = True, [[self.x, self.y, 0.0]]
+            answer(True)
+        elif name == "mark_stop":
+            if not self.recording:
+                return answer(False, "not recording")
+            self.recorded.append([self.x, self.y, float(args.get("dwell") or 10)])
+            answer(True)
+        elif name == "record_stop":
+            self.recording = False
+            if len(self.recorded) > 1:
+                self.route = list(self.recorded)
+                self.send_route()
+            answer(True, f"saved {len(self.recorded)} points")
+        elif name == "list_routes":
+            answer(True, "", ["/home/robot/routes/hall_loop.csv", "/home/robot/routes/recorded.csv"])
+        elif name == "load_route":
+            recorded = "recorded" in str(args.get("file")) and len(self.recorded) > 1
+            self.route = list(self.recorded) if recorded else default_route()
+            self.send_route()
+            answer(True)
+        elif name == "get_route":
+            self.send_route()
+            answer(True)
+        elif name == "localize":
+            later(1.2, "localize")
+        elif name == "record_tags":
+            later(1.5, "")
+        elif name == "trip_reset":
+            self.trip_m = self.trip_s = self.trip_top = 0.0
+            self.trip_since = time.time()
+            answer(True)
+        elif name == "inspection_set":
+            if "enabled" in args:
+                self.inspection_on = args["enabled"] is True
+            if "interval" in args:
+                self.inspection_interval = float(args["interval"] or 0)
+            if isinstance(args.get("model"), str):
+                self.model = args["model"]
+            if isinstance(args.get("categories"), list):
+                self.categories = [{**c, "builtin": False} for c in args["categories"] if isinstance(c, dict)]
+            answer(True)
+        elif name == "inspection_models":
+            answer(True, "", [{"name": m, "installed": True, "active": m == self.model}
+                              for m in ("qwen3-vl:2b-instruct", "moondream:latest")])
+        elif name == "inspection_categories":
+            answer(True, "", self.categories)
+        elif name == "people_set":
+            self.people_on = args.get("enabled") is True
+            answer(True)
+        elif name in self.actions:
+            later(0.9, "")  # the robot's own actions take a moment
+        else:
+            answer(False, "unknown command")
+
+    def finish_pending(self, now: float) -> None:
+        for item in [p for p in self.pending if p[0] <= now]:
+            self.pending.remove(item)
+            _, s, cid, action = item
+            if action == "localize":
+                self.localization = 'apriltag "base_map" (manual)'
+            ack = {"t": "ack", "id": cid, "ok": True, "msg": ""}
+            s.results[cid] = ack
+            if self.session is s:
+                self.to_app(ack)
+
+    def nearest_point(self) -> int:
+        return min(range(len(self.route)),
+                   key=lambda i: (self.route[i][0] - self.x) ** 2 + (self.route[i][1] - self.y) ** 2)
+
+    # ------------------------------------------------------------------ motion
+
+    def step(self, dt: float, now: float) -> None:
+        cx = cy = cz = 0.0
+        if self.estop:
+            pass
+        elif self.mode == "remote":
+            if now - self.joy_at < 0.5:
+                cx, cy, cz = self.jx, self.jy, self.jz
+        elif self.nav in ("JOINING", "FOLLOWING", "APPROACHING"):
+            cx, cy, cz = self.follow()
+        elif self.nav == "DWELLING":
+            self.dwell_left -= dt
+            self.nav_msg = f"inspecting {math.ceil(self.dwell_left)} s"
+            if self.dwell_left <= 0:
+                self.nav, self.nav_msg = "FOLLOWING", f"lap {self.lap}"
+                self.target = (self.target + 1) % len(self.route)
+        k = min(1.0, dt * 8)  # a little inertia
+        self.vx += (cx - self.vx) * k
+        self.vy += (cy - self.vy) * k
+        self.wz += (cz - self.wz) * k
+        c, s = math.cos(self.yaw), math.sin(self.yaw)
+        nx = self.x + (self.vx * c - self.vy * s) * dt
+        ny = self.y + (self.vx * s + self.vy * c) * dt
+        dist = math.hypot(nx - self.x, ny - self.y)
+        if dist > 0:
+            free = nearest(ray_hits(self.x, self.y, np.array([math.atan2(ny - self.y, nx - self.x)])), 0.2)[0]
+            if free < 0.35 + dist:  # walls stop it
+                self.vx = self.vy = 0.0
+                dist = 0.0
+            else:
+                self.x, self.y = nx, ny
+                self.trip_m += dist
+                self.trip_s += dt if dist > 0.001 else 0
+        self.yaw = math.atan2(math.sin(self.yaw + self.wz * dt), math.cos(self.yaw + self.wz * dt))
+        speed = dist / dt if dt > 0 else 0
+        self.trip_top = max(self.trip_top, speed)
+        self.battery = max(5.0, self.battery - dt * (0.002 + speed * 0.01))
+        if self.recording and self.recorded:
+            lx, ly, _ = self.recorded[-1]
+            if math.hypot(lx - self.x, ly - self.y) > 0.3:
+                self.recorded.append([self.x, self.y, 0.0])
+
+    def follow(self) -> tuple[float, float, float]:
+        """Pure pursuit along the route; stops at the stop points."""
+        if len(self.route) < 2:
+            return 0.0, 0.0, 0.0
+        goal = self.route[self.target]
+        while math.hypot(goal[0] - self.x, goal[1] - self.y) < 0.4:
+            if goal[2] > 0 and self.nav != "JOINING":
+                self.nav, self.dwell_left = "DWELLING", goal[2]
+                return 0.0, 0.0, 0.0
+            self.target += 1
+            if self.target >= len(self.route):
+                self.target, self.lap = 0, self.lap + 1
+            if self.nav == "JOINING":
+                self.nav = "FOLLOWING"
+            self.nav_msg = f"lap {self.lap}"
+            goal = self.route[self.target]
+        ahead_stop = any(p[2] > 0 for p in self.route[self.target:self.target + 12])
+        if self.nav in ("FOLLOWING", "APPROACHING"):
+            self.nav = "APPROACHING" if ahead_stop else "FOLLOWING"
+        bearing = math.atan2(goal[1] - self.y, goal[0] - self.x)
+        err = math.atan2(math.sin(bearing - self.yaw), math.cos(bearing - self.yaw))
+        return self.patrol_speed * max(0.0, math.cos(err)), 0.0, max(-1.2, min(1.2, err * 2.2))
+
+    # ------------------------------------------------------------------ telemetry
+
+    def state(self) -> dict:
+        now = time.time()
+        speed = math.hypot(self.vx, self.vy)
+        ahead = nearest(ray_hits(self.x, self.y, np.array([self.yaw])), 0.2)[0]
+        sec = int(now)
+        people = (1 + sec % 3) if self.people_on and (sec // 10) % 2 == 0 else 0
+        self.seq += 1
+        last_age = int(time.monotonic() - self.last_inspection)
+        return {
+            "t": "state", "seq": self.seq, "pose": [self.x, self.y, self.yaw],
+            "mode": self.mode, "nav": self.nav, "nav_msg": self.nav_msg,
+            "mission": "" if self.nav == "NAV_INACTIVE" else "hall_loop",
+            "localization": self.localization, "recording": self.recording,
+            "battery": {"pct": self.battery, "v": 44 + self.battery / 25,
+                        "a": -2.5 - speed * 6, "temp": 34.5},
+            "driver": {"level": 0, "msg": ""},
+            "cmd": [self.vx, self.vy, self.wz],
+            "health": {"ok": self.battery > 15, "issues": [] if self.battery > 15 else ["battery low"],
+                       "cpu": 28 + 10 * math.sin(now / 4), "gpu": 40 + 15 * math.sin(now / 2.5),
+                       "ram": 47, "ram_used": 7.3, "ram_total": 15.3, "temp": 52 + 4 * math.sin(now / 9)},
+            "estop": self.estop,
+            "field": "stop" if ahead < 0.6 else ("limited" if ahead < 1.2 else "clear"),
+            "tags": [[3, 0.42, 0.36, 0.55, 0.37, 0.55, 0.55, 0.42, 0.54]] if sec % 20 < 6 else [],
+            "inspection": {
+                "on": self.inspection_on, "state": "running" if self.inspection_on else "off",
+                "model": self.model, "interval": self.inspection_interval,
+                "count": self.inspections, "reports": self.reports,
+                "queue": self.inspections % 4 if self.inspection_interval > 0 else 0, "queue_max": 8,
+                "last": {"cat": self.last_finding, "reported": self.last_finding != "none", "ms": 820,
+                         "age": last_age, "source": "periodic",
+                         "desc": "clean floor" if self.last_finding == "none" else f"a {self.last_finding} by the shelf"},
+            },
+            "people": {"on": self.people_on, "state": "running" if self.people_on else "off",
+                       "count": people, "ms": 45, "age": 0, "backend": "dummy",
+                       "boxes": [[0.12 + i * 0.25, 0.3, 0.24 + i * 0.25, 0.9, 0.8 + i * 0.05]
+                                 for i in range(people)]},
+            "speed": {"target": self.patrol_speed, "min": 0.2, "max": 1.2},
+            "trip": {"m": self.trip_m, "s": self.trip_s, "v": speed,
+                     "avg": self.trip_m / self.trip_s if self.trip_s else 0,
+                     "max": self.trip_top, "since": self.trip_since},
+            "net": {"online": True, "ms": 38 + self.rng.randint(0, 25), "loss": 0, "target": "1.1.1.1"},
+        }
+
+    def inspect(self) -> None:
+        if not self.inspection_on:
+            return
+        every = 1.5 if self.inspection_interval <= 0 else self.inspection_interval
+        if time.monotonic() - self.last_inspection < every:
+            return
+        self.last_inspection = time.monotonic()
+        self.inspections += 1
+        roll = self.rng.random()
+        self.last_finding = "trash" if roll < 0.08 else ("spill" if roll < 0.12 else "none")
+        if self.last_finding != "none":
+            self.reports += 1
+
+    def scan(self) -> bytes:
+        """Rays every 0.5 degrees at five heights: int16 cm (x, y, z) in the robot frame."""
+        angles = np.linspace(0, 2 * np.pi, 720, endpoint=False)
+        hits = ray_hits(self.x, self.y, angles + self.yaw)
+        rows = []
+        for z in (-0.12, 0.15, 0.45, 0.9, 1.35):
+            r = nearest(hits, z + 0.3)
+            keep = np.isfinite(r) & (r < 30)
+            rr = r[keep] + np.random.uniform(-0.015, 0.015, keep.sum())
+            a = angles[keep]
+            rows.append(np.stack([rr * np.cos(a), rr * np.sin(a), np.full_like(rr, z)], axis=1))
+        return (np.concatenate(rows) * 100).round().astype("<i2").tobytes()
+
+    def camera_frame(self) -> bytes:
+        """A first-person view of the hall: sky, walls by distance, a tiled floor, a text line."""
+        w, h, fov = 320, 180, 1.4
+        angles = self.yaw + fov / 2 - fov * np.arange(w) / w
+        dist = nearest(ray_hits(self.x, self.y, angles), 1.0)
+        dist = np.where(np.isfinite(dist), dist, 30) * np.cos(angles - self.yaw)
+        wall_h = np.minimum(h, h * 0.9 / np.maximum(0.3, dist))
+        top, bottom = h / 2 - wall_h / 2, h / 2 + wall_h / 2
+        rows = np.arange(h)[:, None]
+        img = np.zeros((h, w, 3), dtype=np.float32)
+        t = np.clip(rows / (h / 2), 0, 1)
+        img[:] = np.stack([40 + 30 * t, 60 + 40 * t, 90 + 50 * t], axis=-1)  # sky
+        floor_row = np.maximum(0.01, (rows - h / 2) / (h / 2))
+        fd = 0.55 / floor_row
+        fx = self.x + np.cos(angles)[None, :] * fd
+        fy = self.y + np.sin(angles)[None, :] * fd
+        tile = ((np.floor(fx) + np.floor(fy)) % 2 == 0)
+        fv = np.where(tile, 95, 70) / (1 + fd * 0.15)
+        floor = rows > bottom[None, :]
+        img[floor] = np.stack([fv, fv + 6, fv + 4], axis=-1)[floor]
+        shade = 220 / (1 + dist * 0.25)
+        wall = (rows >= top[None, :]) & (rows <= bottom[None, :])
+        wall_rgb = np.stack([shade * 0.75, shade * 0.8, shade], axis=-1)[None, :, :].repeat(h, 0)
+        img[wall] = wall_rgb[wall]
+        picture = Image.fromarray(np.clip(img, 0, 255).astype(np.uint8))
+        ImageDraw.Draw(picture).text(
+            (6, 4), f"{self.name}  {time.strftime('%H:%M:%S')}  {self.mode.upper()}", fill=(255, 255, 255))
+        out = io.BytesIO()
+        picture.save(out, "JPEG", quality=72)
+        return out.getvalue()
+
+    # ------------------------------------------------------------------ main loop
+
+    def run(self) -> None:
+        last = time.monotonic()
+        next_state = next_frame = last
+        while True:
+            now = time.monotonic()
+            while True:
+                try:
+                    data, addr = self.sock.recvfrom(65535)
+                except BlockingIOError:
+                    break
+                except OSError:
+                    break
+                self.on_datagram(data, addr)
+            self.step(now - last, now)
+            last = now
+            self.finish_pending(now)
+            s = self.session
+            if s and now - s.heard > 3:
+                print(f"{s.name} went silent")
+                self.session, self.jx, self.jy, self.jz = None, 0.0, 0.0, 0.0
+                s = None
+            if s and now >= next_state:
+                next_state = now + 0.1
+                self.to_app(self.state())
+                if s.lidar:
+                    self.send_stream(2, self.scan())
+                self.inspect()
+            if s and self.camera and s.camera and not s.video and now >= next_frame:
+                next_frame = now + 1 / s.fps
+                self.send_stream(1, self.camera_frame())
+            time.sleep(0.01)
+
+
+def addresses() -> list[str]:
+    found = set()
+    try:
+        probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        probe.connect(("1.1.1.1", 80))  # no packet is sent: only picks the outgoing interface
+        found.add(probe.getsockname()[0])
+        probe.close()
+    except OSError:
+        pass
+    try:
+        found.update(a for a in socket.gethostbyname_ex(socket.gethostname())[2] if not a.startswith("127."))
+    except OSError:
+        pass
+    return sorted(found)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--robot", choices=sorted(MODELS), default="lite3", help="the model it plays")
+    parser.add_argument("--port", type=int, default=9870)
+    parser.add_argument("--token", default="", help="the token the app must send (default: any)")
+    parser.add_argument("--name", default="", help="the robot's name in the app")
+    parser.add_argument("--no-camera", action="store_true")
+    args = parser.parse_args()
+    robot = DummyRobot(args.robot, args.port, args.token, args.name, not args.no_camera)
+    print(f'Dummy {args.robot} "{robot.name}" on UDP {args.port} '
+          f'({"token set" if args.token else "any token"})')
+    print(f"  this computer: {', '.join(addresses()) or 'no network'}  (and 127.0.0.1)")
+    print("  The app finds it on the same network by itself. Ctrl-C to stop.")
+    try:
+        robot.run()
+    except KeyboardInterrupt:
+        print("\nbye")
+
+
+if __name__ == "__main__":
+    main()

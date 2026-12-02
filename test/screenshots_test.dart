@@ -15,7 +15,6 @@ import 'package:flutter_teleop/net/discovery.dart';
 import 'package:flutter_teleop/net/teleop_client.dart';
 import 'package:flutter_teleop/net/webrtc_video.dart';
 import 'package:flutter_teleop/protocol/messages.dart';
-import 'package:flutter_teleop/robots.dart';
 import 'package:flutter_teleop/screens/connect_screen.dart';
 import 'package:flutter_teleop/screens/drive_screen.dart';
 import 'package:flutter_teleop/screens/patrol_screen.dart';
@@ -252,10 +251,12 @@ void main() {
     await _show(tester, ConnectScreen(services: services, autoConnect: false));
     await tester.runAsync(() async {
       final context = tester.element(find.byType(ConnectScreen));
-      for (final path in ['assets/images/logo.png', for (final r in robots) r.image]) {
+      for (final path in ['assets/images/logo.png']) {
         await precacheImage(AssetImage(path), context);
       }
+      await Future<void>.delayed(const Duration(milliseconds: 200)); // the asset list
     });
+    await tester.pump();
     await _save(tester, '01_start');
   });
 

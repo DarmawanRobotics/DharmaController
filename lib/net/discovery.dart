@@ -17,6 +17,7 @@ class Discovery extends ChangeNotifier {
   bool _wanted = false;
   int _port = 9870;
   List<String> _directHosts = const [];
+  List<String> _sweep = const [];
   final _robots = <String, Beacon>{};
 
   /// Robots heard recently, by name.
@@ -28,9 +29,16 @@ class Discovery extends ChangeNotifier {
 
   /// Probes every 2 s; each of [directHosts] also gets a unicast probe (networks that drop
   /// broadcasts, robots on another subnet). On a desktop the dummy robot on this computer too.
-  Future<void> start({required int port, List<String> directHosts = const []}) async {
+  /// [sweep]: networks ('172.20.10') whose every address gets a probe too, for a robot on a
+  /// network that drops broadcasts (a phone's hotspot) at an address nobody told the app.
+  Future<void> start({
+    required int port,
+    List<String> directHosts = const [],
+    List<String> sweep = const [],
+  }) async {
     _wanted = true;
     _port = port;
+    _sweep = sweep;
     _directHosts = [
       ...directHosts,
       if (Platform.isMacOS || Platform.isLinux || Platform.isWindows) '127.0.0.1',
@@ -76,6 +84,12 @@ class Discovery extends ChangeNotifier {
     for (final host in _directHosts.toSet()) {
       final direct = InternetAddress.tryParse(host);
       if (direct != null) targets.add(direct);
+    }
+    for (final net in _sweep.take(2)) {
+      for (var i = 1; i < 255; i++) {
+        final address = InternetAddress.tryParse('$net.$i');
+        if (address != null) targets.add(address);
+      }
     }
     for (final target in targets) {
       try {
