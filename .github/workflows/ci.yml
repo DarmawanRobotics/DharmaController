@@ -99,6 +99,9 @@ jobs:
           [ -n "$KEYSTORE_BASE64" ] || exit 0
           echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
           echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+      # Skydroid's SDK (tool/skydroid_sdk.sh) so the APK reads the G12's own sticks
+      - name: Skydroid SDK
+        run: tool/skydroid_sdk.sh fetch
       - run: flutter build apk --release
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -108,3 +111,7 @@ jobs:
         with:
           name: pashupati-controller-apk
           path: build/app/outputs/flutter-apk/app-release.apk
+      - name: The G12's sticks in the APK
+        run: |
+          tool/skydroid_sdk.sh check build/app/outputs/flutter-apk/app-release.apk ||
+            echo "::warning title=No G12 sticks::this APK drives with a gamepad or the touch sticks only"
