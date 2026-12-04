@@ -3,10 +3,11 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:gamepads/gamepads.dart';
 
+import '../app/app_settings.dart';
+import '../app/services.dart';
 import '../net/webrtc_video.dart';
 import '../robots/robot_actions.dart';
 import '../robots/robots.dart';
-import '../settings.dart';
 import '../theme/theme.dart';
 import 'connect_screen.dart' show appVersion;
 

@@ -6,13 +6,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:gamepads/gamepads.dart';
 
+import '../app/app_settings.dart';
+import '../app/services.dart';
 import '../input/skydroid_input.dart';
 import '../l10n/l10n.dart' show categoryLabel;
 import '../net/teleop_client.dart';
 import '../protocol/messages.dart' show Battery, RobotState, formatDistance, formatDuration;
 import '../robots/robot_actions.dart';
 import '../robots/robots.dart';
-import '../settings.dart';
 import '../theme/theme.dart';
 import '../widgets/camera_view.dart';
 import '../widgets/hud.dart';

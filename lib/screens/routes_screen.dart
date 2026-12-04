@@ -2,9 +2,9 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../app/services.dart';
 import '../net/teleop_client.dart';
 import '../protocol/messages.dart';
-import '../settings.dart';
 import '../theme/theme.dart';
 
 /// The routes recorded on the robot, newest first: when each was recorded, how long it is, its

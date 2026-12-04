@@ -3,11 +3,11 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../app/services.dart';
 import '../net/robot_finder.dart';
 import '../net/teleop_client.dart';
 import '../protocol/messages.dart';
 import '../robots/robots.dart';
-import '../settings.dart';
 import '../theme/theme.dart';
 import '../widgets/pin_pad.dart';
 import '../widgets/robot_art.dart';
