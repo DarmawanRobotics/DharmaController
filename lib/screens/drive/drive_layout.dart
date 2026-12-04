@@ -12,9 +12,9 @@ abstract final class DriveLayout {
 /// What the see-through panels are made of, as solid as the settings say ([opacity], 0 to 1).
 Color glassColor(double opacity) => Palette.veil.withValues(alpha: opacity);
 
-/// A panel that floats over the view.
+/// A panel over the view: a plate with a firm edge, so it stands off a bright map as well.
 BoxDecoration glassBox(double opacity, [double radius = Shape.panel]) => BoxDecoration(
   color: glassColor(opacity),
   borderRadius: BorderRadius.circular(radius),
-  border: Border.all(color: Palette.tint.withAlpha(0x1A)),
+  border: Border.all(color: Palette.edge),
 );

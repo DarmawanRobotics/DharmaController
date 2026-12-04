@@ -8,7 +8,7 @@ class Glass extends StatelessWidget {
     super.key,
     required this.child,
     this.padding = const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-    this.radius = 12,
+    this.radius = Shape.control,
     this._color,
     this._border,
   });

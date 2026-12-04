@@ -16,7 +16,7 @@ class ViewBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final small = onTap != null;
-    final radius = BorderRadius.circular(small ? 14 : 0);
+    final radius = BorderRadius.circular(small ? Shape.panel : 0);
     final frame = Border.all(color: Palette.tint.withValues(alpha: 0.35));
     return GestureDetector(
       onTap: onTap,

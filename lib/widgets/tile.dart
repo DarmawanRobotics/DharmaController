@@ -45,7 +45,7 @@ class Tile extends StatelessWidget {
             ? tint.withValues(alpha: 0.16)
             : (framed ? Palette.raised : Colors.transparent),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: BorderRadius.circular(Shape.control),
           side: BorderSide(
             color: active
                 ? tint.withValues(alpha: 0.8)
@@ -53,7 +53,7 @@ class Tile extends StatelessWidget {
           ),
         ),
         child: InkWell(
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: BorderRadius.circular(Shape.control),
           onTap: busy || !enabled
               ? null
               : () {
