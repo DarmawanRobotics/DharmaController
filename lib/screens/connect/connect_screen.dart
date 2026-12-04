@@ -163,7 +163,12 @@ class _ConnectScreenState extends State<ConnectScreen> with SingleTickerProvider
       _auto = true;
       _target = host;
     });
-    client.connect(host: host, port: settings.port, token: settings.token);
+    client.connect(
+      host: host,
+      port: settings.port,
+      token: settings.token,
+      key: settings.key, // as typed: a text that is no key is refused, never taken as "no key"
+    );
   }
 
   void _cancel() {

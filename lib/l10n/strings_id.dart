@@ -376,4 +376,8 @@ const stringsId = <String, String>{
   'about_controller': 'Controller',
   'about_device': 'Perangkat ini',
   'about_handheld': 'Nama handheld',
+  'link_key': 'Kunci enkripsi (protokol v2)',
+  'link_key_hint': '64 digit hex, sama dengan kunci di robot. Kosong: protokol v1, tanpa enkripsi.',
+  'link_key_bad': 'Kunci harus 64 digit hex',
+  'link_key_new': 'Buat kunci baru',
 };

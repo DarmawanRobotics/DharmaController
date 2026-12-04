@@ -61,6 +61,13 @@ class AppSettings extends ChangeNotifier {
     return own.isEmpty ? builtInToken : own;
   }
 
+  /// The key of protocol v2 (64 hex digits, docs/protocol-v2.md): the admin settings', else the
+  /// one built in. With one the link is sealed and never falls back; empty: protocol v1.
+  String get key {
+    final own = _prefs.getString('key') ?? '';
+    return own.isEmpty ? builtInKey : own;
+  }
+
   /// The handheld this app found itself on at start (see [detectController]).
   Controller detected = Controller.phone;
 
@@ -150,6 +157,7 @@ class AppSettings extends ChangeNotifier {
     bool? lidarTrail,
     int? port,
     String? token,
+    String? key,
     String? handheldName,
     String? language,
     bool? video,
@@ -179,6 +187,7 @@ class AppSettings extends ChangeNotifier {
       if (lidarTrail != null) _prefs.setBool('lidar_trail', lidarTrail),
       if (port != null) _prefs.setInt('port', port),
       if (token != null) _prefs.setString('token', token),
+      if (key != null) _prefs.setString('key', key.trim()),
       if (handheldName != null) _prefs.setString('name', handheldName.trim()),
       if (language != null) _prefs.setString('language', language),
       if (video != null) _prefs.setBool('camera', video),

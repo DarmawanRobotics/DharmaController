@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../app/app_settings.dart';
 import '../../../app/services.dart';
+import '../../../protocol/v2/key.dart';
 import '../../../robots/robots.dart';
 import '../../../widgets/form_rows.dart';
 import '../widgets/settings_page.dart';
@@ -23,9 +24,11 @@ class _ConnectionSectionState extends State<ConnectionSection> {
   };
   late final _port = TextEditingController(text: '${_settings.port}');
   late final _token = TextEditingController(text: _settings.token);
+  late final _key = TextEditingController(text: _settings.key);
   late final _name = TextEditingController(text: _settings.handheldName);
   final _pin = TextEditingController();
   bool _showToken = false;
+  bool _showKey = false;
 
   AppSettings get _settings => widget.services.settings;
   String t(String key, [Map<String, Object> args = const {}]) => widget.services.t(key, args);
@@ -37,10 +40,14 @@ class _ConnectionSectionState extends State<ConnectionSection> {
     }
     _port.dispose();
     _token.dispose();
+    _key.dispose();
     _name.dispose();
     _pin.dispose();
     super.dispose();
   }
+
+  /// What is typed for the key is no key (not 64 hex digits).
+  bool get _keyBad => _key.text.trim().isNotEmpty && parseTeleopKey(_key.text) == null;
 
   /// Keeps the connection fields: on Save and when leaving the page.
   Future<void> _save() async {
@@ -52,6 +59,7 @@ class _ConnectionSectionState extends State<ConnectionSection> {
     final port = parsed != null && parsed > 0 && parsed < 65536 ? parsed : AppSettings.defaultPort;
     final name = _name.text.trim();
     final token = _token.text;
+    final key = _key.text.trim();
     final pin = _pin.text.trim();
     if (RegExp(r'^\d{4,6}$').hasMatch(pin) && pin != _settings.adminPin) {
       await _settings.update(adminPin: pin);
@@ -63,10 +71,11 @@ class _ConnectionSectionState extends State<ConnectionSection> {
         ) &&
         port == _settings.port &&
         token == _settings.token &&
+        key == _settings.key &&
         name == _settings.handheldName) {
       return;
     }
-    await _settings.update(hosts: hosts, port: port, token: token, handheldName: name);
+    await _settings.update(hosts: hosts, port: port, token: token, key: key, handheldName: name);
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t('saved'))));
   }
@@ -150,6 +159,42 @@ class _ConnectionSectionState extends State<ConnectionSection> {
                 icon: Icon(_showToken ? Icons.visibility_off_rounded : Icons.visibility_rounded),
               ),
             ),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _key,
+            obscureText: !_showKey,
+            autocorrect: false,
+            enableSuggestions: false,
+            onChanged: (_) => setState(() {}),
+            decoration:
+                field(
+                  t('link_key'),
+                  suffix: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        tooltip: t('link_key_new'),
+                        onPressed: () => setState(() {
+                          // shown, so it can be copied to the robot
+                          _key.text = generateTeleopKey();
+                          _showKey = true;
+                        }),
+                        icon: const Icon(Icons.autorenew_rounded),
+                      ),
+                      IconButton(
+                        onPressed: () => setState(() => _showKey = !_showKey),
+                        icon: Icon(
+                          _showKey ? Icons.visibility_off_rounded : Icons.visibility_rounded,
+                        ),
+                      ),
+                    ],
+                  ),
+                ).copyWith(
+                  helperText: t('link_key_hint'),
+                  helperMaxLines: 2,
+                  errorText: _keyBad ? t('link_key_bad') : null,
+                ),
           ),
           const SizedBox(height: 12),
           TextField(controller: _name, decoration: field(t('handheld_name'))),

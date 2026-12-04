@@ -385,4 +385,8 @@ const stringsEn = <String, String>{
   'about_controller': 'Controller',
   'about_device': 'This device',
   'about_handheld': 'Handheld name',
+  'link_key': 'Encryption key (protocol v2)',
+  'link_key_hint': '64 hex digits, the same as on the robot. Empty: protocol v1, not encrypted.',
+  'link_key_bad': 'The key must be 64 hex digits',
+  'link_key_new': 'Make a new key',
 };
