@@ -5,6 +5,7 @@ import '../l10n/l10n.dart';
 import '../net/discovery.dart';
 import '../net/teleop_client.dart';
 import '../net/webrtc_video.dart';
+import '../net/wire.dart' show Refused;
 import 'app_settings.dart';
 
 /// Everything the screens share, created once in main().
@@ -35,6 +36,13 @@ class Services {
   final WebRtcVideo video;
 
   String t(String key, [Map<String, Object> args = const {}]) => tr(settings.language, key, args);
+
+  /// Why the robot refused this handheld, in words: what was wrong and what to do about it.
+  (String, String) get deniedWords => switch (client.statusDetail) {
+    Refused.key => (t('denied_key'), t('denied_key_hint')),
+    Refused.version => (t('denied_version'), t('denied_version_hint')),
+    _ => (t('denied'), t('denied_hint')),
+  };
 
   /// Label of a navigation state (falls back to the state name).
   String navLabel(String nav) {

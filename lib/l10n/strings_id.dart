@@ -380,4 +380,8 @@ const stringsId = <String, String>{
   'link_key_hint': '64 digit hex, sama dengan kunci di robot. Kosong: protokol v1, tanpa enkripsi.',
   'link_key_bad': 'Kunci harus 64 digit hex',
   'link_key_new': 'Buat kunci baru',
+  'denied_key': 'Kunci enkripsi ditolak robot',
+  'denied_key_hint': 'Samakan kunci di setelan admin dengan kunci di robot (64 digit hex).',
+  'denied_version': 'Versi protokol tidak cocok',
+  'denied_version_hint': 'Robot memakai versi protokol v2 yang lain. Perbarui aplikasi atau robot.',
 };

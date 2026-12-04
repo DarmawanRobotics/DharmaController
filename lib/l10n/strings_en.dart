@@ -389,4 +389,9 @@ const stringsEn = <String, String>{
   'link_key_hint': '64 hex digits, the same as on the robot. Empty: protocol v1, not encrypted.',
   'link_key_bad': 'The key must be 64 hex digits',
   'link_key_new': 'Make a new key',
+  'denied_key': 'The robot refused the encryption key',
+  'denied_key_hint': 'Set the same key in the admin settings as on the robot (64 hex digits).',
+  'denied_version': 'The protocol versions do not match',
+  'denied_version_hint':
+      'The robot speaks another version of protocol v2. Update the app or the robot.',
 };

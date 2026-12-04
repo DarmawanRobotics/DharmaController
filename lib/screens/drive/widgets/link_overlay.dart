@@ -57,7 +57,7 @@ class LinkOverlay extends StatelessWidget {
       case LinkStatus.busy:
       case LinkStatus.unreachable:
         final (title, hint) = switch (client.status) {
-          LinkStatus.denied => (s.t('denied'), s.t('denied_hint')),
+          LinkStatus.denied => s.deniedWords,
           LinkStatus.busy => (s.t('busy'), client.statusDetail),
           _ => (s.t('unreachable'), s.t('unreachable_hint', {'host': client.host})),
         };

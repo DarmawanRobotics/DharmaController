@@ -64,7 +64,7 @@ class RobotDetails extends StatelessWidget {
     final message = connecting
         ? s.t('connecting_to', {'robot': robot.name})
         : switch (status) {
-            LinkStatus.denied => '${s.t('denied')}. ${s.t('denied_hint')}',
+            LinkStatus.denied => '${s.deniedWords.$1}. ${s.deniedWords.$2}',
             LinkStatus.busy =>
               client.statusDetail.isEmpty ? s.t('busy') : '${s.t('busy')}: ${client.statusDetail}',
             LinkStatus.unreachable => auto ? s.t('unreachable_retrying') : s.t('unreachable'),
