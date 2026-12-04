@@ -58,10 +58,10 @@ class _ConnectButtonState extends State<ConnectButton> with SingleTickerProvider
         boxShadow: connecting
             ? const []
             : [
+                // the key's lower edge
                 BoxShadow(
-                  color: Palette.remote.withValues(alpha: 0.45),
-                  blurRadius: 22,
-                  offset: const Offset(0, 6),
+                  color: Color.lerp(Palette.remote, const Color(0xFF000000), 0.4)!,
+                  offset: const Offset(0, 3),
                 ),
               ],
       ),

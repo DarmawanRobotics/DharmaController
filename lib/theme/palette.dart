@@ -24,9 +24,7 @@ class PaletteData {
     required this.tint,
     required this.shade,
     required this.ink,
-    required this.glow,
     required this.faint,
-    required this.shine,
   });
 
   final Brightness brightness;
@@ -72,14 +70,8 @@ class PaletteData {
   /// Text on a fill of [auto], [remote] or [caution].
   final Color ink;
 
-  /// The lit top of the start screen's backdrop.
-  final Color glow;
-
   /// A mark that is there but not lit: a step still to come.
   final Color faint;
-
-  /// The far end of the sheen across a robot's name.
-  final Color shine;
 }
 
 /// Dark glass over the video: indoors and at night.
@@ -105,9 +97,7 @@ const darkPalette = PaletteData(
   tint: Color(0xFFFFFFFF),
   shade: Color(0xFF000000),
   ink: Color(0xFF080D10),
-  glow: Color(0xFF14232A),
   faint: Color(0xFF3A4A52),
-  shine: Color(0xFFBFEFEA),
 );
 
 /// Paper white with dark text: outdoors, where a dark screen mirrors the sky. The driver
@@ -134,9 +124,7 @@ const lightPalette = PaletteData(
   tint: Color(0xFF000000),
   shade: Color(0xFFFFFFFF),
   ink: Color(0xFFFFFFFF),
-  glow: Color(0xFFFFFFFF),
   faint: Color(0xFFB4C0C6),
-  shine: Color(0xFF0A6F68),
 );
 
 /// The set of a look by its name in the settings: 'dark', else the light one.
@@ -197,14 +185,8 @@ abstract final class Palette {
   /// Text on a fill of [auto], [remote] or [caution].
   static Color get ink => _now.ink;
 
-  /// The lit top of the start screen's backdrop.
-  static Color get glow => _now.glow;
-
   /// A mark that is there but not lit: a step still to come.
   static Color get faint => _now.faint;
-
-  /// The far end of the sheen across a robot's name.
-  static Color get shine => _now.shine;
 
   static Color forMode(String mode) => mode == 'remote' ? remote : auto;
 }

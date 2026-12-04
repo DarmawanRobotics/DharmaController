@@ -95,17 +95,9 @@ class RobotDetails extends StatelessWidget {
         FittedBox(
           fit: BoxFit.scaleDown,
           alignment: Alignment.centerLeft,
-          child: ShaderMask(
-            blendMode: BlendMode.srcIn,
-            shaderCallback: (rect) => LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [Palette.tint, Palette.shine],
-            ).createShader(rect),
-            child: Text(
-              robot.name,
-              style: Txt.display.copyWith(fontSize: 48, letterSpacing: 0.2, height: 1),
-            ),
+          child: Text(
+            robot.name,
+            style: Txt.display.copyWith(fontSize: 48, letterSpacing: 0.2, height: 1),
           ),
         ),
         const SizedBox(height: 12),
