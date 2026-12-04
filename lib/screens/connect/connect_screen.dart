@@ -3,18 +3,23 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../app/services.dart';
-import '../net/robot_finder.dart';
-import '../net/teleop_client.dart';
-import '../protocol/messages.dart';
-import '../robots/robots.dart';
-import '../theme/theme.dart';
-import '../widgets/pin_pad.dart';
-import '../widgets/robot_art.dart';
-import 'drive_screen.dart';
-import 'settings_screen.dart';
-
-const appVersion = '3.0.0'; // the version in pubspec.yaml (test/version_test.dart)
+import '../../app/services.dart';
+import '../../app/version.dart';
+import '../../net/robot_finder.dart';
+import '../../net/teleop_client.dart';
+import '../../protocol/messages.dart';
+import '../../robots/robots.dart';
+import '../../theme/theme.dart';
+import '../../widgets/pin_pad.dart';
+import '../../widgets/robot_art.dart';
+import '../drive_screen.dart';
+import '../settings_screen.dart';
+import 'widgets/connect_backdrop.dart';
+import 'widgets/connect_button.dart';
+import 'widgets/header_pill.dart';
+import 'widgets/link_stepper.dart';
+import 'widgets/robot_fact.dart';
+import 'widgets/robot_stage.dart';
 
 /// Start screen: the one robot this handheld drives, connected by itself.
 ///
@@ -256,7 +261,7 @@ class _ConnectScreenState extends State<ConnectScreen> with SingleTickerProvider
         builder: (context, _) => Stack(
           children: [
             // a soft light on the robot, and a faint grid fading out around it
-            const Positioned.fill(child: CustomPaint(painter: _Backdrop())),
+            const Positioned.fill(child: CustomPaint(painter: ConnectBackdrop())),
             SafeArea(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(28, 14, 28, 8),
@@ -301,13 +306,13 @@ class _ConnectScreenState extends State<ConnectScreen> with SingleTickerProvider
         const SizedBox(width: 10),
         Text('PASHUPATI', style: Txt.title.copyWith(fontSize: 14, letterSpacing: 3.2)),
         const Spacer(),
-        _Pill(
+        HeaderPill(
           icon: _local.isEmpty ? Icons.wifi_off_rounded : Icons.wifi_rounded,
           text: _local.isEmpty ? s.t('no_network') : _local.first,
           color: _local.isEmpty ? Palette.caution : Palette.muted,
         ),
         const SizedBox(width: 8),
-        _Pill(icon: controller.icon, text: controller.label, color: Palette.muted),
+        HeaderPill(icon: controller.icon, text: controller.label, color: Palette.muted),
       ],
     );
   }
@@ -326,7 +331,7 @@ class _ConnectScreenState extends State<ConnectScreen> with SingleTickerProvider
             children: [
               Positioned.fill(
                 child: CustomPaint(
-                  painter: _Stage(
+                  painter: RobotStage(
                     phase: t,
                     floor: box.maxHeight * 0.8,
                     accent: s.client.status == LinkStatus.connecting || _target != null
@@ -375,9 +380,9 @@ class _ConnectScreenState extends State<ConnectScreen> with SingleTickerProvider
     final battery = beacon?.battery;
     final inUseBy = beacon?.inUseBy ?? '';
 
-    final wifi = onNetwork ? _Step.done : _Step.warn;
-    final robot = beacon != null ? _Step.done : (connecting ? _Step.busy : _Step.waiting);
-    final link = connecting ? _Step.busy : (failed ? _Step.failed : _Step.waiting);
+    final wifi = onNetwork ? LinkStep.done : LinkStep.warn;
+    final robot = beacon != null ? LinkStep.done : (connecting ? LinkStep.busy : LinkStep.waiting);
+    final link = connecting ? LinkStep.busy : (failed ? LinkStep.failed : LinkStep.waiting);
     final message = connecting
         ? s.t('connecting_to', {'robot': _robot.name})
         : switch (status) {
@@ -431,15 +436,15 @@ class _ConnectScreenState extends State<ConnectScreen> with SingleTickerProvider
           runSpacing: 8,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            _Fact(icon: Icons.lan_outlined, text: host),
-            if (battery != null) _BatteryFact(percent: battery),
+            RobotFact(icon: Icons.lan_outlined, text: host),
+            if (battery != null) BatteryFact(percent: battery),
             if (inUseBy.isNotEmpty)
-              _Fact(
+              RobotFact(
                 icon: Icons.person_rounded,
                 text: s.t('in_use_by', {'who': inUseBy}),
                 color: Palette.caution,
               ),
-            _Fact(
+            RobotFact(
               icon: settings.chosenRobot == null
                   ? Icons.wifi_find_rounded
                   : Icons.push_pin_outlined,
@@ -448,7 +453,7 @@ class _ConnectScreenState extends State<ConnectScreen> with SingleTickerProvider
           ],
         ),
         const SizedBox(height: 22),
-        _Stepper(
+        LinkStepper(
           steps: [(wifi, s.t('step_wifi')), (robot, s.t('step_robot')), (link, s.t('step_link'))],
         ),
         const SizedBox(height: 12),
@@ -462,7 +467,7 @@ class _ConnectScreenState extends State<ConnectScreen> with SingleTickerProvider
           ),
         ),
         const SizedBox(height: 10),
-        _ConnectButton(
+        ConnectButton(
           connecting: connecting,
           label: connecting ? s.t('cancel') : (failed ? s.t('retry') : s.t('connect')),
           onPressed: connecting ? _cancel : _connect,
@@ -488,403 +493,6 @@ class _ConnectScreenState extends State<ConnectScreen> with SingleTickerProvider
           style: Txt.small.copyWith(color: Palette.muted.withValues(alpha: 0.6)),
         ),
       ],
-    );
-  }
-}
-
-/// A faint grid that fades away from a soft light where the robot stands.
-class _Backdrop extends CustomPainter {
-  const _Backdrop();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final light = Offset(size.width * 0.3, size.height * 0.5);
-    canvas.drawRect(
-      Offset.zero & size,
-      Paint()
-        ..shader = RadialGradient(
-          colors: const [Color(0xFF14232A), Palette.night],
-          stops: const [0, 1],
-        ).createShader(Rect.fromCircle(center: light, radius: size.width * 0.45)),
-    );
-  }
-
-  @override
-  bool shouldRepaint(_Backdrop oldDelegate) => false;
-}
-
-/// A quiet rounded label in the header.
-class _Pill extends StatelessWidget {
-  const _Pill({required this.icon, required this.text, required this.color});
-
-  final IconData icon;
-  final String text;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      decoration: BoxDecoration(
-        color: const Color(0x0DFFFFFF),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 14, color: color),
-          const SizedBox(width: 6),
-          Text(text, style: Txt.figure.copyWith(fontSize: 12, color: color)),
-        ],
-      ),
-    );
-  }
-}
-
-/// A fact under the robot's name: its address, battery, who drives it.
-class _Fact extends StatelessWidget {
-  const _Fact({required this.icon, required this.text, this.color = Palette.text});
-
-  final IconData icon;
-  final String text;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(9, 5, 11, 5),
-      decoration: BoxDecoration(
-        color: const Color(0x12FFFFFF),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0x14FFFFFF)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 14, color: color.withValues(alpha: 0.75)),
-          const SizedBox(width: 6),
-          Text(text, style: Txt.figure.copyWith(fontSize: 13, color: color)),
-        ],
-      ),
-    );
-  }
-}
-
-/// The robot's battery as a little gauge and its percentage.
-class _BatteryFact extends StatelessWidget {
-  const _BatteryFact({required this.percent});
-
-  final double percent;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = percent < 20 ? Palette.stop : (percent < 35 ? Palette.caution : Palette.ok);
-    return Container(
-      padding: const EdgeInsets.fromLTRB(10, 5, 11, 5),
-      decoration: BoxDecoration(
-        color: const Color(0x12FFFFFF),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0x14FFFFFF)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 22,
-            height: 10,
-            padding: const EdgeInsets.all(1.5),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(3),
-              border: Border.all(color: Palette.muted, width: 1.2),
-            ),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: FractionallySizedBox(
-                widthFactor: (percent / 100).clamp(0.05, 1.0),
-                heightFactor: 1,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(1.5)),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 7),
-          Text('${percent.round()}%', style: Txt.figure.copyWith(fontSize: 13)),
-        ],
-      ),
-    );
-  }
-}
-
-/// A floor in perspective under the robot, lit around it, and sonar rings going out from where
-/// it stands.
-class _Stage extends CustomPainter {
-  _Stage({required this.phase, required this.floor, required this.accent});
-
-  /// 0..1 through the loop.
-  final double phase;
-
-  /// Where the floor meets the robot's feet.
-  final double floor;
-  final Color accent;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, floor);
-    // light on the floor
-    canvas.drawOval(
-      Rect.fromCenter(center: center, width: size.width * 1.1, height: size.height * 0.5),
-      Paint()
-        ..shader =
-            RadialGradient(
-              colors: [accent.withValues(alpha: 0.16), accent.withValues(alpha: 0)],
-            ).createShader(
-              Rect.fromCenter(center: center, width: size.width * 1.1, height: size.height * 0.5),
-            ),
-    );
-    // the floor's lines: towards a vanishing point above, and across, closer together far off
-    final horizon = floor - size.height * 0.42;
-    final vanish = Offset(size.width / 2, horizon);
-    final line = Paint()..strokeWidth = 1;
-    for (var i = -6; i <= 6; i++) {
-      final foot = Offset(size.width / 2 + i * size.width * 0.16, size.height + 20);
-      line.shader = LinearGradient(
-        begin: Alignment.bottomCenter,
-        end: Alignment.topCenter,
-        colors: [accent.withValues(alpha: 0.12), accent.withValues(alpha: 0)],
-      ).createShader(Rect.fromPoints(vanish, foot));
-      canvas.drawLine(foot, Offset.lerp(foot, vanish, 0.55)!, line);
-    }
-    for (var k = 0; k < 7; k++) {
-      final f = math.pow(0.72, k).toDouble();
-      final y = horizon + (size.height + 20 - horizon) * (0.45 + 0.55 * f);
-      canvas.drawLine(
-        Offset(0, y),
-        Offset(size.width, y),
-        Paint()
-          ..color = accent.withValues(alpha: 0.07 * f + 0.01)
-          ..strokeWidth = 1,
-      );
-    }
-    // sonar rings going out from the robot's feet
-    for (var r = 0; r < 3; r++) {
-      final p = (phase + r / 3) % 1;
-      final w = size.width * (0.3 + 0.8 * p);
-      canvas.drawOval(
-        Rect.fromCenter(center: center, width: w, height: w * 0.22),
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.5
-          ..color = accent.withValues(alpha: 0.45 * (1 - p)),
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(_Stage old) =>
-      old.phase != phase || old.floor != floor || old.accent != accent;
-}
-
-enum _Step { done, busy, waiting, warn, failed }
-
-/// Wi-Fi, robot, connection as three nodes on a line that fills as each is reached.
-class _Stepper extends StatelessWidget {
-  const _Stepper({required this.steps});
-
-  final List<(_Step, String)> steps;
-
-  static Color _color(_Step step) => switch (step) {
-    _Step.done => Palette.ok,
-    _Step.busy => Palette.auto,
-    _Step.warn => Palette.caution,
-    _Step.failed => Palette.stop,
-    _Step.waiting => const Color(0xFF3A4A52),
-  };
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        for (final (i, (step, label)) in steps.indexed) ...[
-          if (i > 0)
-            Expanded(
-              child: Container(
-                height: 2,
-                margin: const EdgeInsets.only(bottom: 18),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(1),
-                  gradient: LinearGradient(colors: [_color(steps[i - 1].$1), _color(step)]),
-                ),
-              ),
-            ),
-          Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _node(step),
-              const SizedBox(height: 6),
-              Text(
-                label,
-                style: Txt.label.copyWith(
-                  fontSize: 12.5,
-                  color: step == _Step.waiting ? Palette.muted : Palette.text,
-                ),
-              ),
-            ],
-          ),
-        ],
-      ],
-    );
-  }
-
-  Widget _node(_Step step) {
-    final color = _color(step);
-    final icon = switch (step) {
-      _Step.done => Icons.check_rounded,
-      _Step.warn => Icons.priority_high_rounded,
-      _Step.failed => Icons.close_rounded,
-      _ => null,
-    };
-    return SizedBox.square(
-      dimension: 24,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          Container(
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: step == _Step.waiting ? Colors.transparent : color.withValues(alpha: 0.18),
-              border: Border.all(color: color, width: 1.6),
-            ),
-          ),
-          if (step == _Step.busy)
-            const SizedBox.square(
-              dimension: 24,
-              child: CircularProgressIndicator(strokeWidth: 2, color: Palette.auto),
-            ),
-          if (icon != null) Icon(icon, size: 14, color: color),
-        ],
-      ),
-    );
-  }
-}
-
-/// The one button: connect, or cancel with a light sweeping through it while connecting.
-class _ConnectButton extends StatefulWidget {
-  const _ConnectButton({required this.connecting, required this.label, required this.onPressed});
-
-  final bool connecting;
-  final String label;
-  final VoidCallback onPressed;
-
-  @override
-  State<_ConnectButton> createState() => _ConnectButtonState();
-}
-
-class _ConnectButtonState extends State<_ConnectButton> with SingleTickerProviderStateMixin {
-  late final AnimationController _sweep = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1400),
-  );
-
-  @override
-  void didUpdateWidget(_ConnectButton old) {
-    super.didUpdateWidget(old);
-    _run();
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    _run();
-  }
-
-  void _run() {
-    if (widget.connecting && !_sweep.isAnimating) _sweep.repeat();
-    if (!widget.connecting && _sweep.isAnimating) _sweep.stop();
-  }
-
-  @override
-  void dispose() {
-    _sweep.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final connecting = widget.connecting;
-    final ink = connecting ? Palette.text : const Color(0xFF221303);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(40),
-        boxShadow: connecting
-            ? const []
-            : [
-                BoxShadow(
-                  color: Palette.remote.withValues(alpha: 0.45),
-                  blurRadius: 22,
-                  offset: const Offset(0, 6),
-                ),
-              ],
-      ),
-      child: Material(
-        color: connecting ? const Color(0x14FFFFFF) : Palette.remote,
-        shape: StadiumBorder(
-          side: BorderSide(color: connecting ? Palette.edge : Colors.transparent),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: widget.onPressed,
-          child: Stack(
-            children: [
-              if (connecting)
-                Positioned.fill(
-                  child: AnimatedBuilder(
-                    animation: _sweep,
-                    builder: (context, _) => FractionallySizedBox(
-                      alignment: Alignment(-1 + 2 * _sweep.value, 0),
-                      widthFactor: 0.4,
-                      child: const DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            colors: [Color(0x004FD1C5), Color(0x404FD1C5), Color(0x004FD1C5)],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(26, 12, 22, 12),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (connecting) ...[
-                      SizedBox.square(
-                        dimension: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: ink),
-                      ),
-                      const SizedBox(width: 10),
-                    ],
-                    Text(
-                      widget.label,
-                      style: Txt.label.copyWith(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.4,
-                        color: ink,
-                      ),
-                    ),
-                    if (!connecting) ...[
-                      const SizedBox(width: 10),
-                      Icon(Icons.arrow_forward_rounded, size: 20, color: ink),
-                    ],
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

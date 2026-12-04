@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../screens/connect_screen.dart';
+import '../screens/connect/connect_screen.dart';
 import '../theme/theme.dart';
 import 'services.dart';
 
