@@ -170,7 +170,10 @@ class DriveController extends ChangeNotifier {
     // WebRTC carries the robot's default camera; the others come as JPEG frames
     final onDefault = cameras.isEmpty || client.cameraName == cameras.first.id;
     final stream = client.welcome?.video;
-    final whep = settings.video && client.isLive && stream != null && onDefault
+    // a sealed session keeps the picture inside it: the WebRTC request would carry the password
+    // over the network in the clear
+    final sealed = client.protocol == 2;
+    final whep = settings.video && client.isLive && stream != null && onDefault && !sealed
         ? stream.whep(client.host)
         : null;
     s.video.want(whep, client.token);
