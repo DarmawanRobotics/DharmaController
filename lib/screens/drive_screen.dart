@@ -29,7 +29,7 @@ import '../widgets/tile.dart';
 import '../widgets/toast.dart';
 import '../widgets/touch_stick.dart';
 import 'patrol_screen.dart';
-import 'routes_screen.dart';
+import 'routes/routes_screen.dart';
 import 'settings_screen.dart';
 
 /// Home while connected: the camera and the map (tap the small box to swap them), STOP and the
