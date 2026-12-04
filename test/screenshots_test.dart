@@ -21,7 +21,7 @@ import 'package:flutter_teleop/protocol/messages.dart';
 import 'package:flutter_teleop/robots/robots.dart';
 import 'package:flutter_teleop/screens/connect/connect_screen.dart';
 import 'package:flutter_teleop/screens/drive_screen.dart';
-import 'package:flutter_teleop/screens/patrol_screen.dart';
+import 'package:flutter_teleop/screens/patrol/patrol_screen.dart';
 import 'package:flutter_teleop/screens/routes/routes_screen.dart';
 import 'package:flutter_teleop/screens/settings_screen.dart';
 import 'package:flutter_teleop/theme/theme.dart';

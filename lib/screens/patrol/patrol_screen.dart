@@ -2,25 +2,14 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../l10n/l10n.dart';
-import '../net/teleop_client.dart';
-import '../protocol/messages.dart';
-import '../theme/theme.dart';
-import '../widgets/glass.dart';
-
-/// Colour, icon and label key of the inspection state, for this page and the toolbar button.
-({Color color, IconData icon, String key}) inspectionLook(InspectionStatus? status) {
-  if (status == null) {
-    return (color: Palette.muted, icon: Icons.visibility_off_rounded, key: 'insp_missing');
-  }
-  return switch (status.state) {
-    'running' => (color: Palette.ok, icon: Icons.visibility_rounded, key: 'insp_running'),
-    'loading' => (color: Palette.caution, icon: Icons.hourglass_top_rounded, key: 'insp_loading'),
-    'error' => (color: Palette.stop, icon: Icons.error_rounded, key: 'insp_error'),
-    'off' => (color: Palette.muted, icon: Icons.visibility_off_rounded, key: 'insp_off'),
-    _ => (color: Palette.caution, icon: Icons.link_off_rounded, key: 'insp_offline'),
-  };
-}
+import '../../l10n/l10n.dart';
+import '../../net/teleop_client.dart';
+import '../../protocol/messages.dart';
+import '../../theme/theme.dart';
+import '../../widgets/glass.dart';
+import 'inspection_look.dart';
+import 'widgets/model_tile.dart';
+import 'widgets/type_dialog.dart';
 
 /// Inspection and patrol, live on the robot: the VLM inspection on or off, its pace and model,
 /// what it saw last, person detection on or off, and the patrol speed.
@@ -129,9 +118,9 @@ class _PatrolScreenState extends State<PatrolScreen> {
 
   Future<void> _editType(InspectionCategory? type) async {
     final types = _types ?? const <InspectionCategory>[];
-    final edited = await showDialog<_TypeEdit>(
+    final edited = await showDialog<TypeEdit>(
       context: context,
-      builder: (context) => _TypeDialog(
+      builder: (context) => TypeDialog(
         type: type,
         taken: {for (final other in types) other.name},
         canDelete: type != null && types.length > 1,
@@ -487,7 +476,7 @@ class _PatrolScreenState extends State<PatrolScreen> {
       for (final model in models)
         Padding(
           padding: const EdgeInsets.only(bottom: 8),
-          child: _ModelTile(
+          child: ModelTile(
             name: model.name,
             note: fullModelName(model.name) == current
                 ? t('model_active')
@@ -582,211 +571,6 @@ class _PatrolScreenState extends State<PatrolScreen> {
           if (hint != null) ...[const SizedBox(height: 4), Text(hint, style: Txt.small)],
         ],
       ),
-    );
-  }
-}
-
-/// One model the robot can inspect with; tap to switch to it.
-class _ModelTile extends StatelessWidget {
-  const _ModelTile({
-    required this.name,
-    required this.note,
-    required this.active,
-    required this.working,
-    required this.onTap,
-  });
-
-  final String name;
-  final String note;
-  final bool active;
-
-  /// Switching to it, or the robot is loading it.
-  final bool working;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Palette.panel,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: BorderSide(color: active ? Palette.ok : Palette.line),
-      ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          child: Row(
-            children: [
-              Icon(
-                active ? Icons.check_circle_rounded : Icons.memory_rounded,
-                color: active ? Palette.ok : Palette.muted,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      name,
-                      style: Txt.label.copyWith(fontSize: 15),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 2),
-                    Text(note, style: Txt.small, maxLines: 2, overflow: TextOverflow.ellipsis),
-                  ],
-                ),
-              ),
-              if (working)
-                const SizedBox.square(
-                  dimension: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2, color: Palette.auto),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// What the type dialog gives back: the type as edited, or that it is to be deleted.
-class _TypeEdit {
-  const _TypeEdit({this.name = '', this.desc = '', this.report = true, this.delete = false});
-
-  final String name;
-
-  /// Empty: keep the description the type has (a built-in one included).
-  final String desc;
-  final bool report;
-  final bool delete;
-}
-
-/// Adds a finding type (name, description, reported) or changes or deletes one.
-class _TypeDialog extends StatefulWidget {
-  const _TypeDialog({
-    required this.type,
-    required this.taken,
-    required this.canDelete,
-    required this.t,
-    required this.language,
-  });
-
-  /// Null for a new type.
-  final InspectionCategory? type;
-
-  /// Names already in use.
-  final Set<String> taken;
-  final bool canDelete;
-  final String Function(String key, [Map<String, Object> args]) t;
-  final String language;
-
-  @override
-  State<_TypeDialog> createState() => _TypeDialogState();
-}
-
-class _TypeDialogState extends State<_TypeDialog> {
-  late final _name = TextEditingController(text: widget.type?.name ?? '');
-  late final _desc = TextEditingController(
-    text: widget.type != null && (widget.type!.ownDesc || !widget.type!.builtin)
-        ? widget.type!.desc
-        : '',
-  );
-  late bool _report = widget.type?.report ?? true;
-  String? _nameError;
-  String? _descError;
-
-  String t(String key) => widget.t(key);
-
-  @override
-  void dispose() {
-    _name.dispose();
-    _desc.dispose();
-    super.dispose();
-  }
-
-  void _save() {
-    final type = widget.type;
-    final name = type?.name ?? findingTypeName(_name.text);
-    final desc = _desc.text.trim().split(RegExp(r'\s+')).join(' ');
-    setState(() {
-      _nameError = name == null
-          ? t('type_name_error')
-          : (type == null && widget.taken.contains(name) ? t('type_name_taken') : null);
-      _descError = desc.isEmpty && type == null && !builtinFindingTypes.contains(name)
-          ? t('type_desc_required')
-          : null;
-    });
-    if (_nameError != null || _descError != null) return;
-    Navigator.pop(context, _TypeEdit(name: name!, desc: desc, report: _report));
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final type = widget.type;
-    return AlertDialog(
-      backgroundColor: Palette.panel,
-      title: Text(type == null ? t('type_add') : t('type_edit'), style: Txt.title),
-      content: SizedBox(
-        width: 460,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (type == null)
-                TextField(
-                  key: const ValueKey('type-name'),
-                  controller: _name,
-                  autofocus: true,
-                  decoration: InputDecoration(
-                    labelText: t('type_name'),
-                    hintText: 'unattended_bag',
-                    errorText: _nameError,
-                  ),
-                )
-              else
-                Text(categoryLabel(widget.language, type.name), style: Txt.body),
-              const SizedBox(height: 8),
-              TextField(
-                key: const ValueKey('type-desc'),
-                controller: _desc,
-                maxLength: 200,
-                minLines: 2,
-                maxLines: 4,
-                decoration: InputDecoration(
-                  labelText: t('type_desc'),
-                  hintText: type != null && type.builtin ? type.desc : t('type_desc_hint'),
-                  hintMaxLines: 3,
-                  errorText: _descError,
-                ),
-              ),
-              Material(
-                type: MaterialType.transparency,
-                child: SwitchListTile(
-                  key: const ValueKey('type-report'),
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(t('type_report'), style: Txt.body),
-                  value: _report,
-                  onChanged: (report) => setState(() => _report = report),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-      actions: [
-        if (widget.canDelete)
-          TextButton(
-            key: const ValueKey('type-delete'),
-            onPressed: () => Navigator.pop(context, const _TypeEdit(delete: true)),
-            child: Text(t('type_delete'), style: const TextStyle(color: Palette.stop)),
-          ),
-        TextButton(onPressed: () => Navigator.pop(context), child: Text(t('cancel'))),
-        FilledButton(key: const ValueKey('type-save'), onPressed: _save, child: Text(t('save'))),
-      ],
     );
   }
 }

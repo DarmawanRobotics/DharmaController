@@ -28,7 +28,8 @@ import '../widgets/status_cell.dart';
 import '../widgets/tile.dart';
 import '../widgets/toast.dart';
 import '../widgets/touch_stick.dart';
-import 'patrol_screen.dart';
+import 'patrol/inspection_look.dart';
+import 'patrol/patrol_screen.dart';
 import 'routes/routes_screen.dart';
 import 'settings_screen.dart';
 
