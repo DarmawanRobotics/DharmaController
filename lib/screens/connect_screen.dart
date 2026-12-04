@@ -52,6 +52,9 @@ class _ConnectScreenState extends State<ConnectScreen> with SingleTickerProvider
 
   Services get s => widget.services;
 
+  /// The drive screen is open over this one.
+  bool _driving = false;
+
   @override
   void initState() {
     super.initState();
@@ -130,6 +133,8 @@ class _ConnectScreenState extends State<ConnectScreen> with SingleTickerProvider
   void _tick() {
     if (!mounted || _target != null || s.client.isLive) return;
     final status = s.client.status;
+    // the drive screen let the robot go itself (the app in the background, leaving): not behind it
+    if (_driving && status == LinkStatus.idle) return;
     final retry = status == LinkStatus.unreachable || status == LinkStatus.busy;
     unawaited(_resolve(thenConnect: _auto && (retry || status == LinkStatus.idle)));
   }
@@ -174,6 +179,9 @@ class _ConnectScreenState extends State<ConnectScreen> with SingleTickerProvider
       case LinkStatus.connected:
         _target = null;
         s.discovery.stop();
+        // connected again under the drive screen (after busy or unreachable): it is already there
+        if (_driving) return;
+        _driving = true;
         Navigator.of(context)
             .push(
               PageRouteBuilder<void>(
@@ -184,6 +192,7 @@ class _ConnectScreenState extends State<ConnectScreen> with SingleTickerProvider
               ),
             )
             .then((_) {
+              _driving = false;
               // left the robot on purpose: stay here until asked again
               if (mounted) setState(() => _auto = false);
               _startScan();
