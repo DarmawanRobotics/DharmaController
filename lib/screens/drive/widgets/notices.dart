@@ -1,0 +1,109 @@
+import 'package:flutter/material.dart';
+
+import '../../../app/app_settings.dart';
+import '../../../app/services.dart';
+import '../../../net/teleop_client.dart';
+import '../../../theme/theme.dart';
+import '../../../widgets/segments.dart';
+import '../../../widgets/toast.dart';
+import '../drive_controller.dart';
+import 'estop_banner.dart';
+import 'status_pill.dart';
+
+/// The camera choice (when the camera is the big view), the recording or patrol state, the
+/// e-stop, a missing controller and the last message.
+class Notices extends StatelessWidget {
+  const Notices({super.key, required this.c, required this.mapMain});
+
+  final DriveController c;
+
+  /// The map is the big view (else the camera).
+  final bool mapMain;
+
+  Services get s => c.s;
+  TeleopClient get client => c.client;
+
+  @override
+  Widget build(BuildContext context) {
+    final status = StatusPill.of(c);
+    final cameras = c.offer.cameras;
+    final camera = c.offer.camera;
+    final language = s.settings.language;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (!mapMain && cameras.length > 1 && camera != null)
+          Padding(
+            key: const ValueKey('cameras'),
+            padding: const EdgeInsets.only(bottom: 8),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Segments<String>(
+                height: 32,
+                fontSize: cameras.length > 5 ? 10 : 11,
+                padding: cameras.length > 5 ? 7 : 10,
+                minWidth: cameras.length > 5 ? 34 : 44,
+                segments: [
+                  for (final c in cameras)
+                    Segment(
+                      c.id,
+                      c.label(language),
+                      color: Palette.text,
+                      icon: c.panorama
+                          ? Icons.panorama_horizontal_rounded
+                          : (c.thermal ? Icons.local_fire_department_rounded : null),
+                    ),
+                ],
+                selected: camera.id,
+                onSelect: c.pickCamera,
+              ),
+            ),
+          ),
+        if (!s.sticks.any(s.settings))
+          IgnorePointer(
+            key: const ValueKey('no-gamepad'),
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: ToastView(
+                toast: Toast(
+                  s.t(s.settings.controller == Controller.g12 ? 'no_h12' : 'no_gamepad'),
+                  color: Palette.caution,
+                  icon: Icons.videogame_asset_off_rounded,
+                ),
+              ),
+            ),
+          ),
+        if (status != null)
+          IgnorePointer(
+            key: const ValueKey('status'),
+            child: Padding(padding: const EdgeInsets.only(bottom: 8), child: status),
+          ),
+        if (client.state.estop)
+          Padding(
+            key: const ValueKey('estop'),
+            padding: const EdgeInsets.only(bottom: 8),
+            child: EstopBanner(c: c),
+          ),
+        IgnorePointer(
+          key: const ValueKey('toast'),
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 220),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
+            // in from above, out the same way
+            transitionBuilder: (child, animation) => FadeTransition(
+              opacity: animation,
+              child: SlideTransition(
+                position: Tween(begin: const Offset(0, -0.4), end: Offset.zero).animate(animation),
+                child: child,
+              ),
+            ),
+            child: c.toast == null
+                ? const SizedBox.shrink()
+                : ToastView(key: ValueKey(c.toast), toast: c.toast!),
+          ),
+        ),
+      ],
+    );
+  }
+}

@@ -14,9 +14,7 @@ import '../../widgets/estop_button.dart';
 import '../../widgets/glass.dart';
 import '../../widgets/map/map_view.dart';
 import '../../widgets/ptz_pad.dart';
-import '../../widgets/segments.dart';
 import '../../widgets/tile.dart';
-import '../../widgets/toast.dart';
 import '../../widgets/touch_stick.dart';
 import '../patrol/inspection_look.dart';
 import '../patrol/patrol_screen.dart';
@@ -26,8 +24,8 @@ import 'drive_controller.dart';
 import 'drive_input.dart';
 import 'drive_layout.dart';
 import 'widgets/camera_badges.dart';
-import 'widgets/hold_button.dart';
 import 'widgets/info_strip.dart';
+import 'widgets/notices.dart';
 import 'widgets/status_bar.dart';
 import 'widgets/view_box.dart';
 import 'widgets/view_buttons.dart';
@@ -307,7 +305,7 @@ class _DriveScreenState extends State<DriveScreen> {
           left: side + 18,
           right: DriveLayout.railWidth + 4,
           top: viewTop,
-          child: _notices(mapMain),
+          child: Notices(c: c, mapMain: mapMain),
         ),
 
         // the robot's actions behind "More", sliding out of the rail
@@ -364,91 +362,6 @@ class _DriveScreenState extends State<DriveScreen> {
   // ---------------------------------------------------------------- the left column
 
   // ---------------------------------------------------------------- over the view
-
-  /// The camera choice (when the camera is the big view), the recording or patrol state, the
-  /// e-stop, a missing controller and the last message.
-  Widget _notices(bool mapMain) {
-    final status = _statusPill();
-    final cameras = c.offer.cameras;
-    final camera = c.offer.camera;
-    final language = s.settings.language;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (!mapMain && cameras.length > 1 && camera != null)
-          Padding(
-            key: const ValueKey('cameras'),
-            padding: const EdgeInsets.only(bottom: 8),
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Segments<String>(
-                height: 32,
-                fontSize: cameras.length > 5 ? 10 : 11,
-                padding: cameras.length > 5 ? 7 : 10,
-                minWidth: cameras.length > 5 ? 34 : 44,
-                segments: [
-                  for (final c in cameras)
-                    Segment(
-                      c.id,
-                      c.label(language),
-                      color: Palette.text,
-                      icon: c.panorama
-                          ? Icons.panorama_horizontal_rounded
-                          : (c.thermal ? Icons.local_fire_department_rounded : null),
-                    ),
-                ],
-                selected: camera.id,
-                onSelect: c.pickCamera,
-              ),
-            ),
-          ),
-        if (!s.sticks.any(s.settings))
-          IgnorePointer(
-            key: const ValueKey('no-gamepad'),
-            child: Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: ToastView(
-                toast: Toast(
-                  s.t(s.settings.controller == Controller.g12 ? 'no_h12' : 'no_gamepad'),
-                  color: Palette.caution,
-                  icon: Icons.videogame_asset_off_rounded,
-                ),
-              ),
-            ),
-          ),
-        if (status != null)
-          IgnorePointer(
-            key: const ValueKey('status'),
-            child: Padding(padding: const EdgeInsets.only(bottom: 8), child: status),
-          ),
-        if (client.state.estop)
-          Padding(
-            key: const ValueKey('estop'),
-            padding: const EdgeInsets.only(bottom: 8),
-            child: _estopBanner(),
-          ),
-        IgnorePointer(
-          key: const ValueKey('toast'),
-          child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 220),
-            switchInCurve: Curves.easeOutCubic,
-            switchOutCurve: Curves.easeInCubic,
-            // in from above, out the same way
-            transitionBuilder: (child, animation) => FadeTransition(
-              opacity: animation,
-              child: SlideTransition(
-                position: Tween(begin: const Offset(0, -0.4), end: Offset.zero).animate(animation),
-                child: child,
-              ),
-            ),
-            child: c.toast == null
-                ? const SizedBox.shrink()
-                : ToastView(key: ValueKey(c.toast), toast: c.toast!),
-          ),
-        ),
-      ],
-    );
-  }
 
   // ---------------------------------------------------------------- the rail and its drawer
 
@@ -739,83 +652,6 @@ class _DriveScreenState extends State<DriveScreen> {
             ],
           ),
         ),
-      ),
-    );
-  }
-
-  /// Recording or patrol state, under the top bar.
-  Widget? _statusPill() {
-    final state = client.state;
-    final since = c.recordingSince;
-    final String text;
-    final Color color;
-    final IconData icon;
-    if (state.recording && since != null) {
-      final elapsed = DateTime.now().difference(since);
-      String two(int value) => value.toString().padLeft(2, '0');
-      text = [
-        '${s.t('rec')} ${two(elapsed.inMinutes)}:${two(elapsed.inSeconds % 60)}',
-        if (c.marks.isNotEmpty) s.t('stop_count', {'n': c.marks.length}),
-      ].join('  ·  ');
-      color = Palette.stop;
-      icon = Icons.fiber_manual_record_rounded;
-    } else if (state.nav != 'NAV_INACTIVE') {
-      final label = s.navLabel(state.nav);
-      text = state.navMessage.isEmpty ? label : '$label  ·  ${state.navMessage}';
-      color = switch (state.nav) {
-        'FOLLOWING' || 'JOINING' || 'APPROACHING' || 'DWELLING' => Palette.auto,
-        'GOAL_REACHED' => Palette.ok,
-        'PAUSED' || 'NO_PATH' || 'TF_UNAVAILABLE' => Palette.caution,
-        _ => Palette.stop,
-      };
-      icon = Icons.route_rounded;
-    } else {
-      return null;
-    }
-    return Glass(
-      color: const Color(0xE60B1216),
-      border: color.withValues(alpha: 0.5),
-      radius: 22,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 14, color: color),
-          const SizedBox(width: 6),
-          Flexible(
-            child: Text(text, style: Txt.label, maxLines: 1, overflow: TextOverflow.ellipsis),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _estopBanner() {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(24),
-        gradient: const LinearGradient(colors: [Color(0xF2D7262B), Color(0xF2FF4D4F)]),
-        boxShadow: [BoxShadow(color: Palette.stop.withValues(alpha: 0.45), blurRadius: 18)],
-      ),
-      child: Row(
-        children: [
-          const Icon(Icons.pan_tool_rounded, color: Colors.white, size: 18),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              s.t('estop_on'),
-              style: Txt.label.copyWith(color: Colors.white),
-              maxLines: 2,
-            ),
-          ),
-          const SizedBox(width: 8),
-          HoldButton(
-            label: s.t('estop_release'),
-            busy: c.busy.contains('estop_release'),
-            onHeld: () => c.run('estop_release', label: s.t('estop_released')),
-          ),
-        ],
       ),
     );
   }
