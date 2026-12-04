@@ -4,11 +4,13 @@ import '../../../theme/theme.dart';
 
 /// A fact under the robot's name: its address, battery, who drives it.
 class RobotFact extends StatelessWidget {
-  const RobotFact({super.key, required this.icon, required this.text, this.color = Palette.text});
+  const RobotFact({super.key, required this.icon, required this.text, Color? color})
+    : _color = color;
 
   final IconData icon;
   final String text;
-  final Color color;
+  Color get color => _color ?? Palette.text;
+  final Color? _color;
 
   @override
   Widget build(BuildContext context) {

@@ -22,7 +22,7 @@ class LidarStats extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.radar_rounded, size: 13, color: Palette.auto),
+              Icon(Icons.radar_rounded, size: 13, color: Palette.auto),
               const SizedBox(width: 5),
               Text(text, style: Txt.figure.copyWith(fontSize: 11.5, color: Palette.muted)),
             ],

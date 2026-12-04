@@ -39,7 +39,7 @@ class ModelList extends StatelessWidget {
     final error = this.error;
     final status = this.status;
     if (models == null) {
-      return const Padding(
+      return Padding(
         padding: EdgeInsets.all(16),
         child: Center(child: CircularProgressIndicator(color: Palette.auto)),
       );

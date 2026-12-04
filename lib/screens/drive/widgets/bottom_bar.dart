@@ -44,7 +44,7 @@ class BottomBar extends StatelessWidget {
       IconData icon,
       String label,
       VoidCallback onPressed, {
-      Color tint = Palette.text,
+      Color? tint,
       bool active = false,
       bool isBusy = false,
     }) => Tile(

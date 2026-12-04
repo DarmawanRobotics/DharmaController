@@ -16,7 +16,7 @@ class CameraBackdrop extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.videocam_off_rounded, color: Palette.muted, size: 28),
+            Icon(Icons.videocam_off_rounded, color: Palette.muted, size: 28),
             const SizedBox(height: 8),
             Text(text, style: Txt.small),
           ],

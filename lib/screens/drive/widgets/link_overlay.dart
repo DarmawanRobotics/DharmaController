@@ -42,7 +42,7 @@ class LinkOverlay extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const SizedBox.square(
+                  SizedBox.square(
                     dimension: 18,
                     child: CircularProgressIndicator(strokeWidth: 2, color: Palette.caution),
                   ),
@@ -77,7 +77,7 @@ class LinkOverlay extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Icon(Icons.wifi_off_rounded, color: Palette.caution, size: 26),
+                      Icon(Icons.wifi_off_rounded, color: Palette.caution, size: 26),
                       const SizedBox(height: 10),
                       Text(title, style: Txt.title),
                       if (hint.isNotEmpty) ...[

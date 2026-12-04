@@ -136,7 +136,7 @@ class _TypeDialogState extends State<TypeDialog> {
           TextButton(
             key: const ValueKey('type-delete'),
             onPressed: () => Navigator.pop(context, const TypeEdit(delete: true)),
-            child: Text(t('type_delete'), style: const TextStyle(color: Palette.stop)),
+            child: Text(t('type_delete'), style: TextStyle(color: Palette.stop)),
           ),
         TextButton(onPressed: () => Navigator.pop(context), child: Text(t('cancel'))),
         FilledButton(key: const ValueKey('type-save'), onPressed: _save, child: Text(t('save'))),

@@ -9,15 +9,18 @@ class Glass extends StatelessWidget {
     required this.child,
     this.padding = const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
     this.radius = 12,
-    this.color = Palette.glass,
-    this.border = Palette.line,
-  });
+    Color? color,
+    Color? border,
+  }) : _color = color,
+       _border = border;
 
   final Widget child;
   final EdgeInsetsGeometry padding;
   final double radius;
-  final Color color;
-  final Color border;
+  Color get color => _color ?? Palette.glass;
+  final Color? _color;
+  Color get border => _border ?? Palette.line;
+  final Color? _border;
 
   @override
   Widget build(BuildContext context) {

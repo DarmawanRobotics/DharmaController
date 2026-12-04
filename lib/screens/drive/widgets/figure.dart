@@ -12,12 +12,13 @@ TextStyle figureStyle(Color color, [double size = 12.5]) => Txt.figure.copyWith(
 
 /// One figure of the quiet line along the bottom of the view.
 class Figure extends StatelessWidget {
-  const Figure(this.icon, this.text, {super.key, this.color = Palette.text});
+  const Figure(this.icon, this.text, {super.key, Color? color}) : _color = color;
 
   /// What the figure is about. Not drawn: the line is text only.
   final IconData icon;
   final String text;
-  final Color color;
+  Color get color => _color ?? Palette.text;
+  final Color? _color;
 
   @override
   Widget build(BuildContext context) {

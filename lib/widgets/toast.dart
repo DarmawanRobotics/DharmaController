@@ -4,10 +4,11 @@ import '../theme/theme.dart';
 
 /// Message shown briefly under the icons.
 class Toast {
-  const Toast(this.text, {this.color = Palette.text, this.icon});
+  const Toast(this.text, {Color? color, this.icon}) : _color = color;
 
   final String text;
-  final Color color;
+  Color get color => _color ?? Palette.text;
+  final Color? _color;
   final IconData? icon;
 }
 

@@ -30,11 +30,13 @@ class StatusCell extends StatelessWidget {
 
 /// An icon and a value in one line, for a [StatusCell].
 class CellValue extends StatelessWidget {
-  const CellValue({super.key, required this.text, this.icon, this.color = Palette.text, this.lead});
+  const CellValue({super.key, required this.text, this.icon, Color? color, this.lead})
+    : _color = color;
 
   final String text;
   final IconData? icon;
-  final Color color;
+  Color get color => _color ?? Palette.text;
+  final Color? _color;
 
   /// Drawn before the text instead of [icon] (signal bars, a status light).
   final Widget? lead;

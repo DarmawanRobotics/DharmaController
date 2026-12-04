@@ -10,18 +10,19 @@ class Tile extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.onPressed,
-    this.tint = Palette.text,
+    Color? tint,
     this.active = false,
     this.busy = false,
     this.width = 64,
     this.height = 46,
     this.framed = true,
-  });
+  }) : _tint = tint;
 
   final IconData icon;
   final String label;
   final VoidCallback? onPressed;
-  final Color tint;
+  Color get tint => _tint ?? Palette.text;
+  final Color? _tint;
 
   /// Lit: recording, patrolling, the mode it is in.
   final bool active;

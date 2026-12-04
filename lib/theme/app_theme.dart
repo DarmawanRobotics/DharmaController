@@ -4,7 +4,7 @@ import 'palette.dart';
 import 'typography.dart';
 
 ThemeData buildTheme() {
-  const scheme = ColorScheme.dark(
+  final scheme = ColorScheme.dark(
     primary: Palette.remote,
     onPrimary: Color(0xFF221303),
     secondary: Palette.auto,
@@ -14,7 +14,7 @@ ThemeData buildTheme() {
     onSurface: Palette.text,
   );
   const corner = RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(12)));
-  const edge = BorderSide(color: Palette.edge);
+  final edge = BorderSide(color: Palette.edge);
   return ThemeData(
     useMaterial3: true,
     colorScheme: scheme,
@@ -22,9 +22,9 @@ ThemeData buildTheme() {
     scaffoldBackgroundColor: Palette.night,
     visualDensity: VisualDensity.compact,
     dividerColor: Palette.line,
-    appBarTheme: const AppBarTheme(backgroundColor: Palette.bar, elevation: 0),
-    cardTheme: const CardThemeData(color: Palette.panel, shape: corner, elevation: 0),
-    dialogTheme: const DialogThemeData(
+    appBarTheme: AppBarTheme(backgroundColor: Palette.bar, elevation: 0),
+    cardTheme: CardThemeData(color: Palette.panel, shape: corner, elevation: 0),
+    dialogTheme: DialogThemeData(
       backgroundColor: Palette.panel,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(8)), side: edge),
     ),
@@ -41,7 +41,7 @@ ThemeData buildTheme() {
     segmentedButtonTheme: SegmentedButtonThemeData(
       style: ButtonStyle(
         shape: const WidgetStatePropertyAll(corner),
-        side: const WidgetStatePropertyAll(edge),
+        side: WidgetStatePropertyAll(edge),
         textStyle: WidgetStatePropertyAll(
           Txt.label.copyWith(fontWeight: FontWeight.w700, letterSpacing: 0.4),
         ),
@@ -53,7 +53,7 @@ ThemeData buildTheme() {
         ),
       ),
     ),
-    inputDecorationTheme: const InputDecorationTheme(
+    inputDecorationTheme: InputDecorationTheme(
       isDense: true,
       filled: true,
       fillColor: Palette.night,
@@ -70,14 +70,14 @@ ThemeData buildTheme() {
       trackColor: WidgetStateProperty.resolveWith(
         (states) => states.contains(WidgetState.selected) ? Palette.auto : Palette.raised,
       ),
-      trackOutlineColor: const WidgetStatePropertyAll(Palette.edge),
+      trackOutlineColor: WidgetStatePropertyAll(Palette.edge),
     ),
-    sliderTheme: const SliderThemeData(
+    sliderTheme: SliderThemeData(
       activeTrackColor: Palette.auto,
       thumbColor: Palette.auto,
       inactiveTrackColor: Palette.raised,
     ),
-    snackBarTheme: const SnackBarThemeData(
+    snackBarTheme: SnackBarThemeData(
       backgroundColor: Palette.raised,
       contentTextStyle: Txt.body,
       shape: corner,

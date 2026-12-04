@@ -53,7 +53,7 @@ class _HoldButtonState extends State<HoldButton> with SingleTickerProviderStateM
             border: Border.all(color: Colors.white),
           ),
           child: widget.busy
-              ? const SizedBox.square(
+              ? SizedBox.square(
                   dimension: 16,
                   child: CircularProgressIndicator(strokeWidth: 2, color: Palette.stop),
                 )

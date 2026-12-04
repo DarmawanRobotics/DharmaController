@@ -264,7 +264,7 @@ class _CameraViewState extends State<CameraView> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.videocam_rounded, size: 11, color: Palette.stop),
+              Icon(Icons.videocam_rounded, size: 11, color: Palette.stop),
               const SizedBox(width: 4),
               Text(label.toUpperCase(), style: Txt.micro.copyWith(color: Palette.text)),
             ],

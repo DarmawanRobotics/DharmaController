@@ -5,17 +5,13 @@ import '../theme/theme.dart';
 /// Something the robot reports, shown over the picture: a dark pill without an edge (it is not
 /// a button; one that opens a page ends in a chevron).
 class InfoBadge extends StatelessWidget {
-  const InfoBadge({
-    super.key,
-    required this.icon,
-    required this.text,
-    this.color = Palette.text,
-    this.onTap,
-  });
+  const InfoBadge({super.key, required this.icon, required this.text, Color? color, this.onTap})
+    : _color = color;
 
   final IconData icon;
   final String text;
-  final Color color;
+  Color get color => _color ?? Palette.text;
+  final Color? _color;
   final VoidCallback? onTap;
 
   @override

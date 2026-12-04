@@ -60,7 +60,7 @@ class StatusBar extends StatelessWidget {
             ),
           ),
           value: CellValue(
-            lead: const StatusLight(color: Palette.caution, size: 7),
+            lead: StatusLight(color: Palette.caution, size: 7),
             text: s.t('health_issues'),
           ),
         ),

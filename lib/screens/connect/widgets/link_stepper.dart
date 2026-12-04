@@ -74,7 +74,7 @@ class LinkStepper extends StatelessWidget {
             ),
           ),
           if (step == LinkStep.busy)
-            const SizedBox.square(
+            SizedBox.square(
               dimension: 24,
               child: CircularProgressIndicator(strokeWidth: 2, color: Palette.auto),
             ),

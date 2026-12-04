@@ -56,7 +56,7 @@ class ModelTile extends StatelessWidget {
                 ),
               ),
               if (working)
-                const SizedBox.square(
+                SizedBox.square(
                   dimension: 18,
                   child: CircularProgressIndicator(strokeWidth: 2, color: Palette.auto),
                 ),

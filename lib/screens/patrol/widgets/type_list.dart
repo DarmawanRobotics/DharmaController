@@ -45,7 +45,7 @@ class TypeList extends StatelessWidget {
     final types = this.types;
     final error = this.error;
     if (types == null) {
-      return const Padding(
+      return Padding(
         padding: EdgeInsets.all(16),
         child: Center(child: CircularProgressIndicator(color: Palette.auto)),
       );

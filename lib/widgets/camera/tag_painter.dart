@@ -53,7 +53,7 @@ class TagPainter extends CustomPainter {
   }
 
   /// The id above the tag, or under it when the tag is at the top edge.
-  void _label(Canvas canvas, String text, Offset top, Offset bottom, [Color color = Palette.auto]) {
+  void _label(Canvas canvas, String text, Offset top, Offset bottom, [Color? color]) {
     final painter = TextPainter(
       text: TextSpan(
         text: text,
@@ -66,7 +66,7 @@ class TagPainter extends CustomPainter {
     if (box.top < 4) box = Rect.fromLTWH(bottom.dx, bottom.dy + 4, width, height);
     canvas.drawRRect(
       RRect.fromRectAndRadius(box, const Radius.circular(4)),
-      Paint()..color = color,
+      Paint()..color = color ?? Palette.auto,
     );
     painter.paint(canvas, box.topLeft + const Offset(5, 2));
     painter.dispose();

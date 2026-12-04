@@ -121,7 +121,7 @@ class _RoutesScreenState extends State<RoutesScreen> {
     final routes = _routes;
     final Widget body;
     if (routes == null) {
-      body = const Center(child: CircularProgressIndicator(color: Palette.auto));
+      body = Center(child: CircularProgressIndicator(color: Palette.auto));
     } else if (_error != null) {
       body = Center(
         child: Text(_error!, style: Txt.body.copyWith(color: Palette.stop)),

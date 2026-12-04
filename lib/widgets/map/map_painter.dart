@@ -376,11 +376,11 @@ class MapPainter extends CustomPainter {
     _label(canvas, '${metres.round()} m', left.translate(length + 6, -8));
   }
 
-  void _label(Canvas canvas, String text, Offset at, {Color color = Palette.text}) {
+  void _label(Canvas canvas, String text, Offset at, {Color? color}) {
     final painter = TextPainter(
       text: TextSpan(
         text: text,
-        style: Txt.small.copyWith(color: color),
+        style: Txt.small.copyWith(color: color ?? Palette.text),
       ),
       textDirection: TextDirection.ltr,
     )..layout();

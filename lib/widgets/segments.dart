@@ -5,13 +5,14 @@ import '../theme/theme.dart';
 
 /// One choice of a [Segments] switch.
 class Segment<T> {
-  const Segment(this.value, this.label, {this.color = Palette.text, this.icon});
+  const Segment(this.value, this.label, {Color? color, this.icon}) : _color = color;
 
   final T value;
   final String label;
 
   /// The fill when selected.
-  final Color color;
+  Color get color => _color ?? Palette.text;
+  final Color? _color;
   final IconData? icon;
 }
 

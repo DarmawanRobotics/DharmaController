@@ -15,7 +15,7 @@ class SettingsPage extends StatelessWidget {
       color: Palette.panel,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(20),
-        side: const BorderSide(color: Palette.line),
+        side: BorderSide(color: Palette.line),
       ),
       clipBehavior: Clip.antiAlias,
       child: ListView(
