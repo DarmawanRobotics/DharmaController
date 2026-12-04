@@ -221,6 +221,7 @@ class TeleopClient extends ChangeNotifier {
     _timer?.cancel();
     _timer = null;
     _failPending('disconnected');
+    _estopWanted = false;
     _reassembler.reset();
     _vx = _vy = _wz = 0;
     _pan = _tilt = _zoom = 0;
@@ -250,9 +251,14 @@ class TeleopClient extends ChangeNotifier {
     super.dispose();
   }
 
+  /// STOP was pressed and the robot has not yet reported the stop.
+  bool _estopWanted = false;
+  static const _reset = 'connection reset';
+
   /// Joystick velocity in m/s and rad/s; sent at once when it changes (at most every 25 ms) and
   /// at 20 Hz anyway, while the robot is in REMOTE mode. A stop goes out at once, always.
   void drive(double vx, double vy, double wz) {
+    if (_estopWanted) vx = vy = wz = 0; // STOP was pressed: nothing but zero until it is settled
     final changed = vx != _vx || vy != _vy || wz != _wz;
     _vx = vx;
     _vy = vy;
@@ -283,8 +289,16 @@ class TeleopClient extends ChangeNotifier {
   }
 
   /// Runs a named command and completes with the robot's acknowledgement.
-  Future<CommandResult> command(String name, [Map<String, Object?> args = const {}]) {
-    if (status != LinkStatus.connected) {
+  Future<CommandResult> command(String name, [Map<String, Object?> args = const {}]) =>
+      _command(name, args, whileLost: false);
+
+  /// [whileLost]: also sent while the robot's telemetry is missing (it may still hear us).
+  Future<CommandResult> _command(
+    String name,
+    Map<String, Object?> args, {
+    required bool whileLost,
+  }) {
+    if (status != LinkStatus.connected && !(whileLost && status == LinkStatus.lost)) {
       return Future.value(const CommandResult(false, 'not connected'));
     }
     final pending = _Pending(_nextId++, name, args);
@@ -296,9 +310,20 @@ class TeleopClient extends ChangeNotifier {
   Future<CommandResult> setMode(String mode) => command('set_mode', {'mode': mode});
 
   /// Latches the software e-stop on the robot (only zero velocity reaches it).
+  ///
+  /// It goes out also while the link reads lost (the robot may hear the handheld when the handheld
+  /// does not hear the robot), is asked again in a session that starts over, and until the robot
+  /// reports the stop (or refuses it) the sticks send nothing but zero.
   Future<CommandResult> estop() {
+    _estopWanted = true;
     drive(0, 0, 0);
-    return command('estop');
+    if (isLive) _send({'t': 'joy', 'vx': 0.0, 'vy': 0.0, 'wz': 0.0});
+    return _command('estop', const {}, whileLost: true).then((result) {
+      // a session that starts over asks again (see welcome); any other answer settles it
+      // (while still connecting it waits for the session, too)
+      if (result.message != _reset && status != LinkStatus.connecting) _estopWanted = false;
+      return result;
+    });
   }
 
   /// Forgets where the robot has been (a new route recording starts); shown on the next state.
@@ -460,10 +485,11 @@ class TeleopClient extends ChangeNotifier {
         _lastState = now;
         if (status != LinkStatus.connected) {
           // A new session: the robot forgot the old command ids and restarts its frame counters.
-          _failPending('connection reset');
+          _failPending(_reset);
           _reassembler.reset();
           _lastSeq = 0;
           _setStatus(LinkStatus.connected);
+          if (_estopWanted) unawaited(estop()); // pressed while the link was down: ask again
         } else {
           notifyListeners();
         }
@@ -473,6 +499,7 @@ class TeleopClient extends ChangeNotifier {
         _trackLoss(next.seq);
         _trackTrail(next.pose);
         state = next;
+        if (next.estop) _estopWanted = false; // the robot holds the stop itself now
         _lastState = now;
         if (status == LinkStatus.lost) {
           _setStatus(LinkStatus.connected);
