@@ -115,6 +115,12 @@ class RobotDetails extends StatelessWidget {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             RobotFact(icon: Icons.lan_outlined, text: host),
+            // whether what is said to this robot will be sealed
+            RobotFact(
+              icon: settings.key.isEmpty ? Icons.lock_open_rounded : Icons.lock_rounded,
+              text: s.t(settings.key.isEmpty ? 'link_clear' : 'link_sealed'),
+              color: settings.key.isEmpty ? Palette.muted : Palette.ok,
+            ),
             if (battery != null) BatteryFact(percent: battery),
             if (inUseBy.isNotEmpty)
               RobotFact(

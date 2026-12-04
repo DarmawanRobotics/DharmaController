@@ -394,4 +394,7 @@ const stringsEn = <String, String>{
   'denied_version': 'The protocol versions do not match',
   'denied_version_hint':
       'The robot speaks another version of protocol v2. Update the app or the robot.',
+  'link_sealed': 'Encrypted (v2)',
+  'link_clear': 'Not encrypted (v1)',
+  'about_link': 'Link',
 };

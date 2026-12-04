@@ -384,4 +384,7 @@ const stringsId = <String, String>{
   'denied_key_hint': 'Samakan kunci di setelan admin dengan kunci di robot (64 digit hex).',
   'denied_version': 'Versi protokol tidak cocok',
   'denied_version_hint': 'Robot memakai versi protokol v2 yang lain. Perbarui aplikasi atau robot.',
+  'link_sealed': 'Terenkripsi (v2)',
+  'link_clear': 'Tanpa enkripsi (v1)',
+  'about_link': 'Sambungan',
 };

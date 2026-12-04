@@ -31,6 +31,10 @@ class AboutSection extends StatelessWidget {
       (t('about_serial'), or(welcome?.serial ?? '')),
       (t('about_software'), or(welcome?.version ?? '')),
       (t('about_address'), client.isLive ? '${client.host}:${settings.port}' : '–'),
+      (
+        t('about_link'),
+        client.isLive ? t(client.protocol == 2 ? 'link_sealed' : 'link_clear') : '–',
+      ),
       (t('about_controller'), settings.controller.label),
       (t('about_device'), or(skydroid.model)),
       (t('about_handheld'), settings.handheldName),
