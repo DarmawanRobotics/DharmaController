@@ -82,9 +82,9 @@ class PtzJoyChip extends StatelessWidget {
     final ink = on ? Palette.ink : Palette.text;
     return Material(
       color: on ? Palette.auto : Palette.veil.withAlpha(0xD9),
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(Shape.control),
       child: InkWell(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(Shape.control),
         onTap: () {
           HapticFeedback.mediumImpact();
           onTap();

@@ -78,7 +78,7 @@ class _PinDialogState extends State<_PinDialog> with SingleTickerProviderStateMi
       backgroundColor: Palette.panel,
       insetPadding: const EdgeInsets.all(16),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(Shape.panel),
         side: BorderSide(color: Palette.edge),
       ),
       child: Padding(
@@ -176,9 +176,9 @@ class _PinDialogState extends State<_PinDialog> with SingleTickerProviderStateMi
       height: 44,
       child: Material(
         color: key == 'x' || key == '<' ? Colors.transparent : Palette.raised,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(Shape.control),
         child: InkWell(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(Shape.control),
           onTap: () => key == 'x' ? Navigator.of(context).pop(false) : _press(key),
           child: Center(child: face),
         ),

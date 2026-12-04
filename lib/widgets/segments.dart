@@ -77,7 +77,7 @@ class Segments<T> extends StatelessWidget {
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: on ? segment.color : Colors.transparent,
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(Shape.control),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,

@@ -22,11 +22,11 @@ class RouteRow extends StatelessWidget {
     return Material(
       color: selected ? Palette.auto.withValues(alpha: 0.14) : Palette.panel,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(Shape.control),
         side: BorderSide(color: selected ? Palette.auto : Colors.transparent),
       ),
       child: InkWell(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(Shape.control),
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(14, 10, 12, 10),

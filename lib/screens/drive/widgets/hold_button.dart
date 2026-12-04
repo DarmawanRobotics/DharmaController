@@ -45,7 +45,7 @@ class _HoldButtonState extends State<HoldButton> with SingleTickerProviderStateM
           padding: const EdgeInsets.symmetric(horizontal: 12),
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(17),
+            borderRadius: BorderRadius.circular(Shape.control),
             gradient: LinearGradient(
               colors: const [Colors.white, Colors.white, Color(0x33FFFFFF), Color(0x33FFFFFF)],
               stops: [0, _hold.value, _hold.value, 1],

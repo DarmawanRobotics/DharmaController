@@ -16,7 +16,7 @@ class HeaderPill extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(
         color: Palette.tint.withAlpha(0x0D),
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(Shape.chip),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,

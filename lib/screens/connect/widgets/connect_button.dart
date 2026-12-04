@@ -54,7 +54,7 @@ class _ConnectButtonState extends State<ConnectButton> with SingleTickerProvider
     final ink = connecting ? Palette.text : const Color(0xFF221303);
     return DecoratedBox(
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(40),
+        borderRadius: BorderRadius.circular(Shape.control),
         boxShadow: connecting
             ? const []
             : [
@@ -67,7 +67,8 @@ class _ConnectButtonState extends State<ConnectButton> with SingleTickerProvider
       ),
       child: Material(
         color: connecting ? Palette.tint.withAlpha(0x14) : Palette.remote,
-        shape: StadiumBorder(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(Shape.control),
           side: BorderSide(color: connecting ? Palette.edge : Colors.transparent),
         ),
         clipBehavior: Clip.antiAlias,

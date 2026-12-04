@@ -13,7 +13,7 @@ abstract final class DriveLayout {
 Color glassColor(double opacity) => Palette.veil.withValues(alpha: opacity);
 
 /// A panel that floats over the view.
-BoxDecoration glassBox(double opacity, [double radius = 18]) => BoxDecoration(
+BoxDecoration glassBox(double opacity, [double radius = Shape.panel]) => BoxDecoration(
   color: glassColor(opacity),
   borderRadius: BorderRadius.circular(radius),
   border: Border.all(color: Palette.tint.withAlpha(0x1A)),

@@ -83,7 +83,7 @@ class RobotDetails extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
           decoration: BoxDecoration(
             color: Palette.auto.withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(Shape.chip),
             border: Border.all(color: Palette.auto.withValues(alpha: 0.35)),
           ),
           child: Text(

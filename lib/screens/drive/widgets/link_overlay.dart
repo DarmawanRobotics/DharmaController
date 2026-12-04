@@ -90,11 +90,7 @@ class LinkOverlay extends StatelessWidget {
                         children: [
                           TextButton(onPressed: onExit, child: Text(s.t('disconnect'))),
                           const SizedBox(width: 8),
-                          FilledButton(
-                            style: FilledButton.styleFrom(shape: const StadiumBorder()),
-                            onPressed: client.retry,
-                            child: Text(s.t('retry')),
-                          ),
+                          FilledButton(onPressed: client.retry, child: Text(s.t('retry'))),
                         ],
                       ),
                     ],

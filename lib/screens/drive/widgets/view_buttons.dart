@@ -39,11 +39,11 @@ class ViewButtons extends StatelessWidget {
         child: Material(
           color: on ? Palette.auto.withValues(alpha: 0.28) : glassColor(s.settings.panelOpacity),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(Shape.control),
             side: BorderSide(color: on ? Palette.auto : Palette.tint.withAlpha(0x1A)),
           ),
           child: InkWell(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(Shape.control),
             onTap: () {
               HapticFeedback.selectionClick();
               onTap();

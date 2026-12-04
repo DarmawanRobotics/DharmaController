@@ -94,7 +94,7 @@ class StatusBar extends StatelessWidget {
     return Center(
       child: Container(
         height: 40,
-        decoration: glassBox(s.settings.panelOpacity, 20),
+        decoration: glassBox(s.settings.panelOpacity),
         child: FittedBox(
           fit: BoxFit.scaleDown,
           child: Row(
