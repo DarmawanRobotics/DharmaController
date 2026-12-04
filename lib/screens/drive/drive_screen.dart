@@ -13,7 +13,6 @@ import '../../l10n/l10n.dart' show categoryLabel;
 import '../../net/teleop_client.dart';
 import '../../protocol/messages.dart' show Battery, RobotState, formatDistance, formatDuration;
 import '../../robots/robot_actions.dart';
-import '../../robots/robots.dart';
 import '../../theme/theme.dart';
 import '../../widgets/camera/camera_view.dart';
 import '../../widgets/estop_button.dart';
@@ -33,6 +32,7 @@ import '../patrol/patrol_screen.dart';
 import '../routes/routes_screen.dart';
 import '../settings/settings_screen.dart';
 import 'drive_layout.dart';
+import 'robot_offer.dart';
 import 'widgets/hold_button.dart';
 import 'widgets/view_box.dart';
 
@@ -55,6 +55,9 @@ class _DriveScreenState extends State<DriveScreen> {
 
   Services get s => widget.services;
   TeleopClient get client => widget.services.client;
+
+  /// The robot's model, cameras and actions.
+  late final _offer = RobotOffer(widget.services);
 
   final Set<String> _busy = {};
   Toast? _toast;
@@ -87,7 +90,7 @@ class _DriveScreenState extends State<DriveScreen> {
   Offset? _ptzTouchFrom;
 
   /// A PTZ camera's picture is the big view.
-  bool get _ptzShown => s.settings.mainView != 'map' && (_camera?.ptz ?? false);
+  bool get _ptzShown => s.settings.mainView != 'map' && (_offer.camera?.ptz ?? false);
 
   void _togglePtzJoy() {
     if (!_ptzShown && !_ptzJoy) return;
@@ -348,7 +351,7 @@ class _DriveScreenState extends State<DriveScreen> {
   void _syncStreams() {
     final settings = s.settings;
     // the first camera before any choice, so the robot streams the default one
-    final cameras = _cameras;
+    final cameras = _offer.cameras;
     if (client.cameraName.isEmpty && cameras.isNotEmpty && client.isLive) {
       client.cameraName = cameras.first.id;
     }
@@ -454,87 +457,10 @@ class _DriveScreenState extends State<DriveScreen> {
     });
   }
 
-  // ---------------------------------------------------------------- the robot's profile
-
-  /// This robot's model (assets/robots.json): the one it names, else the one connected to.
-  RobotProfile get _profile => robotByKind(client.welcome?.robot ?? '') ?? s.settings.robot;
-
-  /// Its cameras: the robot's own list when it sends one (labelled from the profile), else the
-  /// profile's.
-  List<RobotCamera> get _cameras {
-    final known = _profile.cameras;
-    final offered = client.welcome?.cameras ?? const <String>[];
-    if (offered.isEmpty) return known;
-    return [
-      for (final id in offered)
-        known.where((c) => c.id == id).firstOrNull ?? RobotCamera(id, id, id),
-    ];
-  }
-
-  /// The camera shown: the one asked for, else the first.
-  RobotCamera? get _camera {
-    final cameras = _cameras;
-    if (cameras.isEmpty) return null;
-    return cameras.where((c) => c.id == client.cameraName).firstOrNull ?? cameras.first;
-  }
-
   void _pickCamera(String id) {
     if (id == client.cameraName) return;
     client.setStreams(cameraName: id);
     _syncStreams();
-  }
-
-  /// The robot's own commands it offers (all of the profile's when it does not say).
-  bool _offers(String name) {
-    final offered = client.welcome?.robotCommands ?? const <String>[];
-    return offered.isEmpty || offered.contains(name);
-  }
-
-  /// The four on the rail.
-  List<RobotAction> get _basicActions => [
-    for (final ref in _profile.basic)
-      if (_offers(ref.name)) _actionOf(ref),
-  ];
-
-  /// The rest, in their groups; what the robot offers beyond its profile goes to "other".
-  List<(String, List<RobotAction>)> get _moreActions {
-    final profile = _profile;
-    final listed = {
-      for (final ref in profile.basic) ref.name,
-      for (final group in profile.more)
-        for (final ref in group.items) ref.name,
-    };
-    final groups = <(String, List<RobotAction>)>[
-      for (final group in profile.more)
-        (
-          group.id,
-          [
-            for (final ref in group.items)
-              if (_offers(ref.name)) _actionOf(ref),
-          ],
-        ),
-    ];
-    final others = [
-      for (final name in client.welcome?.robotCommands ?? const <String>[])
-        if (!listed.contains(name)) robotAction(name),
-    ];
-    return [
-      for (final group in groups)
-        if (group.$2.isNotEmpty) group,
-      if (others.isNotEmpty) ('other', others),
-    ];
-  }
-
-  RobotAction _actionOf(ActionRef ref) {
-    final known = robotAction(ref.name);
-    if (ref.labelId == null && ref.labelEn == null && ref.confirm == null) return known;
-    return RobotAction(
-      ref.name,
-      known.icon,
-      ref.labelId ?? ref.labelEn ?? known.labelId,
-      ref.labelEn ?? ref.labelId ?? known.labelEn,
-      confirm: ref.confirm ?? known.confirm,
-    );
   }
 
   /// Takes the PTZ camera's pose into the route being recorded, at the robot's place now.
@@ -714,7 +640,7 @@ class _DriveScreenState extends State<DriveScreen> {
     final insetHeight = side * 0.6;
     const viewTop = DriveLayout.topHeight;
     final overlay = _linkOverlay();
-    final camera = _camera;
+    final camera = _offer.camera;
 
     // The touch sticks mirror each other, as far from the left edge as from the right one (where
     // the rail is). With room under the small view they sit in the two lower corners, beside the
@@ -1294,8 +1220,8 @@ class _DriveScreenState extends State<DriveScreen> {
   /// e-stop, a missing controller and the last message.
   Widget _notices(bool mapMain) {
     final status = _statusPill();
-    final cameras = _cameras;
-    final camera = _camera;
+    final cameras = _offer.cameras;
+    final camera = _offer.camera;
     final language = s.settings.language;
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -1379,8 +1305,8 @@ class _DriveScreenState extends State<DriveScreen> {
 
   /// STOP, the robot's four basic actions and More, in a see-through column.
   Widget _rail() {
-    final basic = _basicActions;
-    final more = _moreActions;
+    final basic = _offer.basicActions;
+    final more = _offer.moreActions;
     final language = s.settings.language;
     final connected = client.status == LinkStatus.connected;
     return Container(
@@ -1441,8 +1367,8 @@ class _DriveScreenState extends State<DriveScreen> {
 
   /// Every action of the robot, in its groups (gait, posture, ...), three to a row.
   Widget _actionDrawer() {
-    final groups = _moreActions;
-    final basic = _basicActions;
+    final groups = _offer.moreActions;
+    final basic = _offer.basicActions;
     final language = s.settings.language;
     final connected = client.status == LinkStatus.connected;
     // three to a row, filling the drawer
@@ -1572,7 +1498,7 @@ class _DriveScreenState extends State<DriveScreen> {
             tint: Palette.caution,
             isBusy: busy('mark_stop'),
           ),
-        if (_profile.hasPtz && has('ptz_add_pose'))
+        if (_offer.profile.hasPtz && has('ptz_add_pose'))
           tool(
             Icons.add_a_photo_rounded,
             s.t('act_ptz_pose'),
