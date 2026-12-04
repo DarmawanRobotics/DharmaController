@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../app/services.dart';
 import '../../../net/robot_finder.dart';
@@ -83,29 +83,21 @@ class RobotDetails extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
           decoration: BoxDecoration(
             color: Palette.auto.withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(Shape.chip),
             border: Border.all(color: Palette.auto.withValues(alpha: 0.35)),
           ),
           child: Text(
             robot.maker.toUpperCase(),
-            style: Txt.micro.copyWith(fontSize: 10.5, color: Palette.auto, letterSpacing: 2),
+            style: Txt.micro.copyWith(color: Palette.auto, letterSpacing: 2),
           ),
         ),
         const SizedBox(height: 8),
         FittedBox(
           fit: BoxFit.scaleDown,
           alignment: Alignment.centerLeft,
-          child: ShaderMask(
-            blendMode: BlendMode.srcIn,
-            shaderCallback: (rect) => LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [Palette.tint, Palette.shine],
-            ).createShader(rect),
-            child: Text(
-              robot.name,
-              style: Txt.display.copyWith(fontSize: 48, letterSpacing: 0.2, height: 1),
-            ),
+          child: Text(
+            robot.name,
+            style: Txt.display.copyWith(fontSize: 48, letterSpacing: 0.2, height: 1),
           ),
         ),
         const SizedBox(height: 12),

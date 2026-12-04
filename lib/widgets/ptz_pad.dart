@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../protocol/messages.dart';
 import '../theme/theme.dart';
@@ -24,7 +24,7 @@ class PtzReadout extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.baseline,
         textBaseline: TextBaseline.alphabetic,
         children: [
-          Text(label, style: Txt.micro.copyWith(fontSize: 10, shadows: _shadow)),
+          Text(label, style: Txt.micro.copyWith(shadows: _shadow)),
           const SizedBox(width: 3),
           Text(
             value,
@@ -82,9 +82,9 @@ class PtzJoyChip extends StatelessWidget {
     final ink = on ? Palette.ink : Palette.text;
     return Material(
       color: on ? Palette.auto : Palette.veil.withAlpha(0xD9),
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(Shape.control),
       child: InkWell(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(Shape.control),
         onTap: () {
           HapticFeedback.mediumImpact();
           onTap();

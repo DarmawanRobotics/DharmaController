@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../app/services.dart';
 import '../../../net/teleop_client.dart';
@@ -26,7 +26,7 @@ class ActionRail extends StatelessWidget {
     final language = s.settings.language;
     final connected = client.status == LinkStatus.connected;
     return Container(
-      decoration: glassBox(s.settings.panelOpacity, 20),
+      decoration: glassBox(s.settings.panelOpacity),
       child: LayoutBuilder(
         builder: (context, box) {
           // the tiles share what STOP leaves, 30 to 46 px each

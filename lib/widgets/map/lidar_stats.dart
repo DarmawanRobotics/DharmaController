@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../theme/theme.dart';
 
@@ -14,7 +14,7 @@ class LidarStats extends StatelessWidget {
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: Palette.glass,
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(Shape.control),
           border: Border.all(color: Palette.line),
         ),
         child: Padding(

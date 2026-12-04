@@ -1,6 +1,6 @@
 import 'dart:ui' as ui;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'palette.dart';
 
@@ -41,7 +41,7 @@ abstract final class Txt {
   );
   static TextStyle get small => TextStyle(
     fontFamily: family,
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: FontWeight.w500,
     height: 1.2,
     color: Palette.muted,
@@ -50,7 +50,7 @@ abstract final class Txt {
   /// Small capitals over a value: the labels of an instrument panel.
   static TextStyle get micro => TextStyle(
     fontFamily: family,
-    fontSize: 9.5,
+    fontSize: 10.5,
     fontWeight: FontWeight.w700,
     height: 1.0,
     letterSpacing: 1.3,

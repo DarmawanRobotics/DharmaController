@@ -1,11 +1,10 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../theme/theme.dart';
 
 /// A fact under the robot's name: its address, battery, who drives it.
 class RobotFact extends StatelessWidget {
-  const RobotFact({super.key, required this.icon, required this.text, Color? color})
-    : _color = color;
+  const RobotFact({super.key, required this.icon, required this.text, this._color});
 
   final IconData icon;
   final String text;
@@ -18,7 +17,7 @@ class RobotFact extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(9, 5, 11, 5),
       decoration: BoxDecoration(
         color: Palette.tint.withAlpha(0x12),
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(Shape.chip),
         border: Border.all(color: Palette.tint.withAlpha(0x14)),
       ),
       child: Row(
@@ -46,7 +45,7 @@ class BatteryFact extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(10, 5, 11, 5),
       decoration: BoxDecoration(
         color: Palette.tint.withAlpha(0x12),
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(Shape.chip),
         border: Border.all(color: Palette.tint.withAlpha(0x14)),
       ),
       child: Row(

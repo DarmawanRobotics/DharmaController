@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../theme/theme.dart';
 import '../../../widgets/glass.dart';
@@ -51,7 +51,7 @@ class StatusPill extends StatelessWidget {
     return Glass(
       color: Palette.veil.withAlpha(0xE6),
       border: color.withValues(alpha: 0.5),
-      radius: 22,
+      radius: Shape.control,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
       child: Row(
         mainAxisSize: MainAxisSize.min,

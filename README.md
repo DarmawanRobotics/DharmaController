@@ -9,7 +9,7 @@ Drive it, see through its cameras, teach it a route and let it patrol.
 
 [![CI](https://github.com/DarmawanRobotics/PashupatiController/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/DarmawanRobotics/PashupatiController/actions/workflows/ci.yml)
 ![Version](https://img.shields.io/badge/version-3.0.0-4FD1C5)
-![Flutter](https://img.shields.io/badge/Flutter-3.35%2B-02569B?logo=flutter&logoColor=white)
+![Flutter](https://img.shields.io/badge/Flutter-3.47%2B-02569B?logo=flutter&logoColor=white)
 ![Android](https://img.shields.io/badge/Android-11%2B-3DDC84?logo=android&logoColor=white)
 ![Video](https://img.shields.io/badge/video-WebRTC-333333?logo=webrtc&logoColor=white)
 ![Languages](https://img.shields.io/badge/UI-Indonesia%20%7C%20English-FF9F43)
@@ -104,7 +104,7 @@ app's admin settings.
 
 ## Build
 
-Flutter 3.35 or newer, the handheld on USB.
+Flutter 3.47 or newer, the handheld on USB.
 
 ```bash
 flutter pub get

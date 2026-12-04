@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../protocol/messages.dart';
 import '../../../theme/theme.dart';
@@ -40,7 +40,7 @@ class RouteDetail extends StatelessWidget {
       child: Container(
         decoration: BoxDecoration(
           color: Palette.panel,
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(Shape.panel),
           border: Border.all(color: Palette.line),
         ),
         clipBehavior: Clip.antiAlias,
@@ -82,7 +82,6 @@ class RouteDetail extends StatelessWidget {
                     onPressed: loading ? null : onLoad,
                     style: FilledButton.styleFrom(
                       padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
-                      shape: const StadiumBorder(),
                     ),
                     child: loading
                         ? const SizedBox.square(

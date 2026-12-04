@@ -101,7 +101,7 @@ class AppSettings extends ChangeNotifier {
   double get cameraFps => _prefs.getDouble('camera_fps') ?? 12;
 
   /// How solid the panels over the picture are: 0.3 (see through) .. 1 (solid).
-  double get panelOpacity => (_prefs.getDouble('panel_opacity') ?? 0.65).clamp(0.3, 1.0);
+  double get panelOpacity => (_prefs.getDouble('panel_opacity') ?? 0.9).clamp(0.3, 1.0);
 
   /// Lidar returns drawn on the map.
   bool get lidar => _prefs.getBool('map') ?? true;

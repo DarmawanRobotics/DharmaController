@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../theme/theme.dart';
 
@@ -16,7 +16,7 @@ class HeaderPill extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(
         color: Palette.tint.withAlpha(0x0D),
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(Shape.chip),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,

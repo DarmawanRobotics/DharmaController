@@ -276,8 +276,7 @@ const stringsEn = <String, String>{
   'h12_right': 'Strafe right',
   'h12_turn': 'Turn right',
   'h12_invert': 'Reverse',
-  'help_h12':
-      'G12: left stick drives, right stick turns, A AUTO / REMOTE, B STOP, C / D speed, switch E speed level',
+  'help_h12': 'G12: left stick drives, right stick turns, A AUTO / REMOTE, B STOP, C / D speed, switch E speed level',
   'controller': 'Controller',
   'controller_auto': 'Auto',
   'controller_detected': 'detected',

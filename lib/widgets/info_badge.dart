@@ -1,12 +1,11 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../theme/theme.dart';
 
 /// Something the robot reports, shown over the picture: a dark pill without an edge (it is not
 /// a button; one that opens a page ends in a chevron).
 class InfoBadge extends StatelessWidget {
-  const InfoBadge({super.key, required this.icon, required this.text, Color? color, this.onTap})
-    : _color = color;
+  const InfoBadge({super.key, required this.icon, required this.text, this._color, this.onTap});
 
   final IconData icon;
   final String text;
@@ -20,7 +19,7 @@ class InfoBadge extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(8, 4, 9, 4),
       decoration: BoxDecoration(
         color: Palette.shade.withAlpha(0xB3),
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(Shape.chip),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,

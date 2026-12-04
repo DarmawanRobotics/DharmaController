@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../app/services.dart';
 import '../../../net/teleop_client.dart';
@@ -94,7 +94,7 @@ class StatusBar extends StatelessWidget {
     return Center(
       child: Container(
         height: 40,
-        decoration: glassBox(s.settings.panelOpacity, 20),
+        decoration: glassBox(s.settings.panelOpacity),
         child: FittedBox(
           fit: BoxFit.scaleDown,
           child: Row(

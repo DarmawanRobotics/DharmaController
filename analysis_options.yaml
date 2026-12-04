@@ -11,4 +11,3 @@ analyzer:
   exclude:
     - build/**
     - android/**
-    - macos/**

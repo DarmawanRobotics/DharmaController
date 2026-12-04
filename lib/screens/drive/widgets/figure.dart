@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../theme/theme.dart';
 
@@ -12,7 +12,7 @@ TextStyle figureStyle(Color color, [double size = 12.5]) => Txt.figure.copyWith(
 
 /// One figure of the quiet line along the bottom of the view.
 class Figure extends StatelessWidget {
-  const Figure(this.icon, this.text, {super.key, Color? color}) : _color = color;
+  const Figure(this.icon, this.text, {super.key, this._color});
 
   /// What the figure is about. Not drawn: the line is text only.
   final IconData icon;

@@ -1,10 +1,10 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../theme/theme.dart';
 
 /// Message shown briefly under the icons.
 class Toast {
-  const Toast(this.text, {Color? color, this.icon}) : _color = color;
+  const Toast(this.text, {this._color, this.icon});
 
   final String text;
   Color get color => _color ?? Palette.text;
@@ -23,7 +23,7 @@ class ToastView extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(10, 7, 14, 7),
       decoration: BoxDecoration(
         color: Palette.veil.withAlpha(0xE6),
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(Shape.control),
         border: Border.all(color: toast.color.withValues(alpha: 0.35)),
         boxShadow: const [
           BoxShadow(color: Color(0x66000000), blurRadius: 16, offset: Offset(0, 4)),

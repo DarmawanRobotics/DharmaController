@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../app/services.dart';
 import '../../../net/teleop_client.dart';
@@ -52,10 +52,8 @@ class ActionDrawer extends StatelessWidget {
       },
     );
     return Container(
-      decoration: glassBox(
-        s.settings.panelOpacity,
-        20,
-      ).copyWith(color: Palette.veil.withValues(alpha: math.max(0.85, s.settings.panelOpacity))),
+      decoration: glassBox(s.settings.panelOpacity)
+          .copyWith(color: Palette.veil.withValues(alpha: math.max(0.85, s.settings.panelOpacity))),
       clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

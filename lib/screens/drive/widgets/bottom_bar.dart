@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../app/services.dart';
 import '../../../net/teleop_client.dart';
@@ -158,7 +158,7 @@ class BottomBar extends StatelessWidget {
       child: Container(
         height: 52,
         padding: const EdgeInsets.symmetric(horizontal: 6),
-        decoration: glassBox(s.settings.panelOpacity, 26),
+        decoration: glassBox(s.settings.panelOpacity),
         child: SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: Row(

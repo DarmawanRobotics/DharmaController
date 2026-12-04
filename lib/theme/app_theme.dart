@@ -1,6 +1,7 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'palette.dart';
+import 'shape.dart';
 import 'typography.dart';
 
 /// The Material theme of the palette in use.
@@ -15,7 +16,9 @@ ThemeData buildTheme() {
     surface: Palette.panel,
     onSurface: Palette.text,
   );
-  const corner = RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(12)));
+  const corner = RoundedRectangleBorder(
+    borderRadius: BorderRadius.all(Radius.circular(Shape.control)),
+  );
   final edge = BorderSide(color: Palette.edge);
   return ThemeData(
     useMaterial3: true,
@@ -28,7 +31,10 @@ ThemeData buildTheme() {
     cardTheme: CardThemeData(color: Palette.panel, shape: corner, elevation: 0),
     dialogTheme: DialogThemeData(
       backgroundColor: Palette.panel,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(8)), side: edge),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.all(Radius.circular(Shape.panel)),
+        side: edge,
+      ),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
@@ -59,9 +65,9 @@ ThemeData buildTheme() {
       isDense: true,
       filled: true,
       fillColor: Palette.night,
-      border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
+      border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(Shape.control))),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.all(Radius.circular(12)),
+        borderRadius: BorderRadius.all(Radius.circular(Shape.control)),
         borderSide: edge,
       ),
     ),

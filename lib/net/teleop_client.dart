@@ -44,13 +44,12 @@ class CommandResult {
 }
 
 /// Runs a command from the UI: tracks it as busy and reports the result (quiet: failures only).
-typedef RunCommand =
-    Future<CommandResult> Function(
-      String name, {
-      Map<String, Object?> args,
-      String? label,
-      bool quiet,
-    });
+typedef RunCommand = Future<CommandResult> Function(
+  String name, {
+  Map<String, Object?> args,
+  String? label,
+  bool quiet,
+});
 
 class _Pending {
   _Pending(this.id, this.name, this.args);

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../theme/theme.dart';
 
@@ -54,20 +54,21 @@ class _ConnectButtonState extends State<ConnectButton> with SingleTickerProvider
     final ink = connecting ? Palette.text : const Color(0xFF221303);
     return DecoratedBox(
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(40),
+        borderRadius: BorderRadius.circular(Shape.control),
         boxShadow: connecting
             ? const []
             : [
+                // the key's lower edge
                 BoxShadow(
-                  color: Palette.remote.withValues(alpha: 0.45),
-                  blurRadius: 22,
-                  offset: const Offset(0, 6),
+                  color: Color.lerp(Palette.remote, const Color(0xFF000000), 0.4)!,
+                  offset: const Offset(0, 3),
                 ),
               ],
       ),
       child: Material(
         color: connecting ? Palette.tint.withAlpha(0x14) : Palette.remote,
-        shape: StadiumBorder(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(Shape.control),
           side: BorderSide(color: connecting ? Palette.edge : Colors.transparent),
         ),
         clipBehavior: Clip.antiAlias,

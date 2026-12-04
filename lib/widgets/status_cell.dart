@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../theme/theme.dart';
 
@@ -17,7 +17,7 @@ class StatusCell extends StatelessWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Text(label.toUpperCase(), style: Txt.micro.copyWith(fontSize: 8.5)),
+          Text(label.toUpperCase(), style: Txt.micro.copyWith(fontSize: 10)),
           const SizedBox(height: 3),
           value,
         ],
@@ -30,8 +30,7 @@ class StatusCell extends StatelessWidget {
 
 /// An icon and a value in one line, for a [StatusCell].
 class CellValue extends StatelessWidget {
-  const CellValue({super.key, required this.text, this.icon, Color? color, this.lead})
-    : _color = color;
+  const CellValue({super.key, required this.text, this.icon, this._color, this.lead});
 
   final String text;
   final IconData? icon;
@@ -73,11 +72,7 @@ class StatusLight extends StatelessWidget {
     return Container(
       width: size,
       height: size,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: color,
-        boxShadow: [BoxShadow(color: color.withValues(alpha: 0.6), blurRadius: 5)],
-      ),
+      decoration: BoxDecoration(shape: BoxShape.circle, color: color),
     );
   }
 }

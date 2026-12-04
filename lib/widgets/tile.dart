@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../theme/theme.dart';
 
@@ -10,13 +10,13 @@ class Tile extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.onPressed,
-    Color? tint,
+    this._tint,
     this.active = false,
     this.busy = false,
     this.width = 64,
     this.height = 46,
     this.framed = true,
-  }) : _tint = tint;
+  });
 
   final IconData icon;
   final String label;
@@ -45,7 +45,7 @@ class Tile extends StatelessWidget {
             ? tint.withValues(alpha: 0.16)
             : (framed ? Palette.raised : Colors.transparent),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: BorderRadius.circular(Shape.control),
           side: BorderSide(
             color: active
                 ? tint.withValues(alpha: 0.8)
@@ -53,7 +53,7 @@ class Tile extends StatelessWidget {
           ),
         ),
         child: InkWell(
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: BorderRadius.circular(Shape.control),
           onTap: busy || !enabled
               ? null
               : () {
@@ -80,15 +80,17 @@ class Tile extends StatelessWidget {
                 SizedBox(height: height < 40 ? 2 : 3),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 3),
-                  child: Text(
-                    label.toUpperCase(),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                    style: Txt.micro.copyWith(
-                      fontSize: 8.5,
-                      letterSpacing: 0.6,
-                      color: enabled ? Palette.text : Palette.muted.withValues(alpha: 0.5),
+                  // a long label gets smaller, it is not cut
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      label.toUpperCase(),
+                      maxLines: 1,
+                      style: Txt.micro.copyWith(
+                        fontSize: 10,
+                        letterSpacing: 0.4,
+                        color: enabled ? Palette.text : Palette.muted.withValues(alpha: 0.5),
+                      ),
                     ),
                   ),
                 ),
