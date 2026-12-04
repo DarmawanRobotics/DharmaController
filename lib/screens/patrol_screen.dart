@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import '../l10n.dart';
 import '../net/teleop_client.dart';
 import '../protocol/messages.dart';
-import '../theme.dart';
+import '../theme/theme.dart';
 import '../widgets/hud.dart';
 
 /// Colour, icon and label key of the inspection state, for this page and the toolbar button.

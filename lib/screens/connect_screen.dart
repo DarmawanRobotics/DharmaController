@@ -8,7 +8,7 @@ import '../net/teleop_client.dart';
 import '../protocol/messages.dart';
 import '../robots.dart';
 import '../settings.dart';
-import '../theme.dart';
+import '../theme/theme.dart';
 import '../widgets/pin_pad.dart';
 import '../widgets/robot_art.dart';
 import 'drive_screen.dart';

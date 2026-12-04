@@ -7,7 +7,7 @@ import 'package:flutter_webrtc/flutter_webrtc.dart'
     show RTCVideoRenderer, RTCVideoValue, RTCVideoView, RTCVideoViewObjectFit;
 
 import '../protocol/messages.dart';
-import '../theme.dart';
+import '../theme/theme.dart';
 
 /// Robot camera with the AprilTags it sees: the WebRTC video while it plays, else the JPEG
 /// frames. Those are decoded one at a time, newest first, outside the image cache (a cache entry

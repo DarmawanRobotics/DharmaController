@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../protocol/messages.dart';
-import '../theme.dart';
+import '../theme/theme.dart';
 
 /// Where the PTZ camera points: pan, tilt and zoom, small over the picture; JOY when the sticks
 /// move it.

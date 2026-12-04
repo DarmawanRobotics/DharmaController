@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../theme.dart';
+import '../theme/theme.dart';
 
 /// Asks for the admin PIN on a number pad; true when the right one was entered.
 Future<bool> askPin(

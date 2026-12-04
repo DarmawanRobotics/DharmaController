@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import '../net/teleop_client.dart';
 import '../protocol/messages.dart';
 import '../settings.dart';
-import '../theme.dart';
+import '../theme/theme.dart';
 
 /// The routes recorded on the robot, newest first: when each was recorded, how long it is, its
 /// stop points and the time it takes, and its shape on a map; load the one picked for the patrol.

@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../protocol/messages.dart';
-import '../theme.dart';
+import '../theme/theme.dart';
 
 /// Translucent panel over the video.
 class Glass extends StatelessWidget {

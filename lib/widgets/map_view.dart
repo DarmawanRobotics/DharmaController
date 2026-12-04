@@ -5,7 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../protocol/messages.dart';
-import '../theme.dart';
+import '../theme/theme.dart';
 
 /// What the map shows.
 enum MapMode {

@@ -10,7 +10,7 @@ import 'net/webrtc_video.dart';
 import 'robots.dart';
 import 'screens/connect_screen.dart';
 import 'settings.dart';
-import 'theme.dart';
+import 'theme/theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();

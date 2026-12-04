@@ -5,7 +5,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../theme.dart';
+import '../theme/theme.dart';
 
 /// A titled panel over the video: a small-capitals header, a hairline, then its content.
 class Panel extends StatelessWidget {
