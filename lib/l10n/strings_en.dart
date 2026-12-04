@@ -397,4 +397,8 @@ const stringsEn = <String, String>{
   'link_sealed': 'Encrypted (v2)',
   'link_clear': 'Not encrypted (v1)',
   'about_link': 'Link',
+  'look': 'Theme',
+  'look_light': 'Light',
+  'look_dark': 'Dark',
+  'look_hint': 'Light is easier to read outdoors.',
 };

@@ -93,6 +93,9 @@ class AppSettings extends ChangeNotifier {
 
   String get language => _prefs.getString('language') ?? 'id';
 
+  /// The look: 'light' (paper white, for outdoors) or 'dark'.
+  String get look => _prefs.getString('look') == 'dark' ? 'dark' : 'light';
+
   /// Camera video from the robot, and the rate of the JPEG fallback.
   bool get video => _prefs.getBool('camera') ?? true;
   double get cameraFps => _prefs.getDouble('camera_fps') ?? 12;
@@ -160,6 +163,7 @@ class AppSettings extends ChangeNotifier {
     String? key,
     String? handheldName,
     String? language,
+    String? look,
     bool? video,
     double? cameraFps,
     bool? lidar,
@@ -190,6 +194,7 @@ class AppSettings extends ChangeNotifier {
       if (key != null) _prefs.setString('key', key.trim()),
       if (handheldName != null) _prefs.setString('name', handheldName.trim()),
       if (language != null) _prefs.setString('language', language),
+      if (look != null) _prefs.setString('look', look),
       if (video != null) _prefs.setBool('camera', video),
       if (cameraFps != null) _prefs.setDouble('camera_fps', cameraFps),
       if (lidar != null) _prefs.setBool('map', lidar),

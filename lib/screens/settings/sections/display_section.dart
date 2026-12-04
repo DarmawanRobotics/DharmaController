@@ -30,6 +30,28 @@ class _DisplaySectionState extends State<DisplaySection> {
     return SettingsPage(
       title: t('section_display'),
       children: [
+        ChoiceRow(
+          t('look'),
+          SegmentedButton<String>(
+            segments: [
+              ButtonSegment(
+                value: 'light',
+                icon: const Icon(Icons.light_mode_rounded),
+                label: Text(t('look_light')),
+              ),
+              ButtonSegment(
+                value: 'dark',
+                icon: const Icon(Icons.dark_mode_rounded),
+                label: Text(t('look_dark')),
+              ),
+            ],
+            selected: {_settings.look},
+            showSelectedIcon: false,
+            expandedInsets: EdgeInsets.zero,
+            onSelectionChanged: (selection) => _settings.update(look: selection.first),
+          ),
+          hint: t('look_hint'),
+        ),
         SwitchRow(t('video'), _settings.video, (value) => _settings.update(video: value)),
         VideoStatus(services: widget.services),
         Padding(

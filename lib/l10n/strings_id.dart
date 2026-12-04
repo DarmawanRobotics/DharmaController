@@ -387,4 +387,8 @@ const stringsId = <String, String>{
   'link_sealed': 'Terenkripsi (v2)',
   'link_clear': 'Tanpa enkripsi (v1)',
   'about_link': 'Sambungan',
+  'look': 'Tema',
+  'look_light': 'Terang',
+  'look_dark': 'Gelap',
+  'look_hint': 'Terang lebih mudah dibaca di luar ruangan.',
 };
