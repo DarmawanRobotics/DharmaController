@@ -6,7 +6,7 @@ import '../l10n/l10n.dart';
 import '../net/teleop_client.dart';
 import '../protocol/messages.dart';
 import '../theme/theme.dart';
-import '../widgets/hud.dart';
+import '../widgets/glass.dart';
 
 /// Colour, icon and label key of the inspection state, for this page and the toolbar button.
 ({Color color, IconData icon, String key}) inspectionLook(InspectionStatus? status) {
