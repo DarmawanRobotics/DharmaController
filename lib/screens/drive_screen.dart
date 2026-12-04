@@ -590,7 +590,9 @@ class _DriveScreenState extends State<DriveScreen> {
   void _show(Toast toast) {
     _toastTimer?.cancel();
     setState(() => _toast = toast);
-    _toastTimer = Timer(const Duration(milliseconds: 2400), () {
+    // a failure or a warning stays long enough to read
+    final long = toast.color == Palette.stop || toast.color == Palette.caution;
+    _toastTimer = Timer(Duration(milliseconds: long ? 6000 : 2400), () {
       if (mounted) setState(() => _toast = null);
     });
   }
@@ -801,15 +803,6 @@ class _DriveScreenState extends State<DriveScreen> {
           child: _zoomFigures(mapMain),
         ),
 
-        // the camera choice and the notices, over the middle of the view
-        Positioned(
-          key: const ValueKey('notices'),
-          left: side + 18,
-          right: _railWidth + 4,
-          top: viewTop,
-          child: _notices(mapMain),
-        ),
-
         if (_ptzShown) ...[
           // drag the picture to pan and tilt, pinch to zoom
           Positioned.fill(
@@ -862,6 +855,16 @@ class _DriveScreenState extends State<DriveScreen> {
             ),
           ),
         ],
+
+        // the camera choice and the notices, over the middle of the view; after the sticks, whose
+        // touch square would otherwise take the touches of "hold to release" on a short screen
+        Positioned(
+          key: const ValueKey('notices'),
+          left: side + 18,
+          right: _railWidth + 4,
+          top: viewTop,
+          child: _notices(mapMain),
+        ),
 
         // the robot's actions behind "More", sliding out of the rail
         AnimatedPositioned(
@@ -1374,39 +1377,47 @@ class _DriveScreenState extends State<DriveScreen> {
           final count = basic.length + (more.isEmpty ? 0 : 1);
           final room = box.maxHeight - 2 * pad - 2 - stop - 8 - gap * math.max(0, count - 1);
           final tile = count == 0 ? 40.0 : (room / count).clamp(30.0, 46.0);
-          return SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(vertical: pad),
-            child: Column(
-              children: [
-                EStopButton(engaged: client.state.estop, onPressed: _estop, size: stop),
-                const SizedBox(height: 8),
-                for (final (i, action) in basic.indexed) ...[
-                  if (i > 0) const SizedBox(height: gap),
-                  Tile(
-                    icon: action.icon,
-                    label: action.label(language),
-                    width: 56,
-                    height: tile,
-                    framed: false,
-                    busy: _busy.contains(action.name),
-                    onPressed: connected ? () => _runAction(action) : null,
+          // STOP stays outside the scrolling tiles: a finger that slides on it must not scroll
+          return Column(
+            children: [
+              const SizedBox(height: pad),
+              EStopButton(engaged: client.state.estop, onPressed: _estop, size: stop),
+              const SizedBox(height: 8),
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.only(bottom: pad),
+                  child: Column(
+                    children: [
+                      for (final (i, action) in basic.indexed) ...[
+                        if (i > 0) const SizedBox(height: gap),
+                        Tile(
+                          icon: action.icon,
+                          label: action.label(language),
+                          width: 56,
+                          height: tile,
+                          framed: false,
+                          busy: _busy.contains(action.name),
+                          onPressed: connected ? () => _runAction(action) : null,
+                        ),
+                      ],
+                      if (more.isNotEmpty) ...[
+                        if (basic.isNotEmpty) const SizedBox(height: gap),
+                        Tile(
+                          icon: _actionsOpen ? Icons.close_rounded : Icons.apps_rounded,
+                          label: s.t(_actionsOpen ? 'close' : 'actions_more'),
+                          width: 56,
+                          height: tile,
+                          framed: false,
+                          active: _actionsOpen,
+                          tint: Palette.auto,
+                          onPressed: () => setState(() => _actionsOpen = !_actionsOpen),
+                        ),
+                      ],
+                    ],
                   ),
-                ],
-                if (more.isNotEmpty) ...[
-                  if (basic.isNotEmpty) const SizedBox(height: gap),
-                  Tile(
-                    icon: _actionsOpen ? Icons.close_rounded : Icons.apps_rounded,
-                    label: s.t(_actionsOpen ? 'close' : 'actions_more'),
-                    width: 56,
-                    height: tile,
-                    framed: false,
-                    active: _actionsOpen,
-                    tint: Palette.auto,
-                    onPressed: () => setState(() => _actionsOpen = !_actionsOpen),
-                  ),
-                ],
-              ],
-            ),
+                ),
+              ),
+            ],
           );
         },
       ),

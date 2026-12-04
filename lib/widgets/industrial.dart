@@ -424,7 +424,9 @@ class EStopButton extends StatelessWidget {
       label: 'Emergency stop',
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: () {
+        // on the finger going down, not on its release: a stop must not wait, nor be lost when
+        // the finger slides off
+        onTapDown: (_) {
           HapticFeedback.heavyImpact();
           onPressed();
         },
