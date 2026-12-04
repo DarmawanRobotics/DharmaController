@@ -31,6 +31,7 @@ import '../patrol/inspection_look.dart';
 import '../patrol/patrol_screen.dart';
 import '../routes/routes_screen.dart';
 import '../settings/settings_screen.dart';
+import 'battery_estimate.dart';
 import 'drive_layout.dart';
 import 'robot_offer.dart';
 import 'widgets/hold_button.dart';
@@ -59,6 +60,9 @@ class _DriveScreenState extends State<DriveScreen> {
   /// The robot's model, cameras and actions.
   late final _offer = RobotOffer(widget.services);
 
+  /// The time the battery still lasts.
+  final _battery = BatteryEstimate();
+
   final Set<String> _busy = {};
   Toast? _toast;
   Timer? _toastTimer;
@@ -77,9 +81,6 @@ class _DriveScreenState extends State<DriveScreen> {
 
   /// How far the big camera picture is pinched in (1: whole).
   double _cameraZoom = 1;
-
-  /// Battery readings of the last minutes, for the time left.
-  final _batterySeen = <(DateTime, double)>[];
 
   /// The sticks move the PTZ camera (JOY), the robot stands still meanwhile.
   bool _ptzJoy = false;
@@ -953,22 +954,10 @@ class _DriveScreenState extends State<DriveScreen> {
     );
   }
 
-  /// What is left of the battery as time: the robot's own figure, else from how fast the
-  /// percentage falls.
+  /// What is left of the battery, in words.
   String? _batteryLeft(Battery? battery) {
-    final pct = battery?.percent;
-    if (battery == null || pct == null) return null;
-    var minutes = battery.minutes;
-    final now = DateTime.now();
-    _batterySeen.add((now, pct));
-    _batterySeen.removeWhere((e) => now.difference(e.$1) > const Duration(minutes: 10));
-    if (minutes == null && _batterySeen.length > 1) {
-      final (t0, p0) = _batterySeen.first;
-      final span = now.difference(t0).inSeconds / 60;
-      final drop = p0 - pct;
-      if (span >= 0.5 && drop > 0.02) minutes = pct / (drop / span);
-    }
-    if (minutes == null || !minutes.isFinite || minutes <= 0) return null;
+    final minutes = _battery.minutesLeft(battery);
+    if (minutes == null) return null;
     final m = minutes.round();
     return m >= 60
         ? s.t('left_h', {'h': m ~/ 60, 'm': (m % 60).toString().padLeft(2, '0')})
