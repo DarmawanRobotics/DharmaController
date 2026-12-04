@@ -1,0 +1,106 @@
+import 'dart:math' as math;
+
+import 'json_fields.dart';
+
+class RoutePoint {
+  const RoutePoint(this.x, this.y, this.dwell);
+
+  final double x;
+  final double y;
+
+  /// Seconds the robot inspects here; 0 for a plain waypoint.
+  final double dwell;
+
+  bool get isStop => dwell > 0;
+}
+
+/// `state.speed`: the patrol speed and the range the handheld may set, m/s.
+class PatrolSpeed {
+  const PatrolSpeed(this.target, this.min, this.max);
+
+  /// Null unless all three are numbers and 0 < min <= max.
+  static PatrolSpeed? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final target = asNum(json['target']);
+    final low = asNum(json['min']);
+    final high = asNum(json['max']);
+    if (target == null || low == null || high == null || low <= 0 || high < low) return null;
+    return PatrolSpeed(target, low, high);
+  }
+
+  final double target;
+  final double min;
+  final double max;
+}
+
+/// A recorded route as `list_routes` or `route_info` describe it: its file, and when the robot
+/// says, its points (map frame, dwell seconds at stop points) and when it was recorded. An older
+/// robot lists only the files.
+class RouteInfo {
+  const RouteInfo({required this.file, this.name = '', this.points, this.created});
+
+  /// From a file name, or an object {file, name, points: [[x, y, dwell], ...], created}.
+  static RouteInfo? fromJson(Object? json) {
+    if (json is String && json.isNotEmpty) return RouteInfo(file: json);
+    if (json is! Map || json['file'] is! String) return null;
+    final raw = json['points'];
+    List<RoutePoint>? points;
+    if (raw is List) {
+      points = [
+        for (final p in raw)
+          if (p is List && p.length >= 2 && asNum(p[0]) != null && asNum(p[1]) != null)
+            RoutePoint(asNum(p[0])!, asNum(p[1])!, p.length > 2 ? asNum(p[2]) ?? 0 : 0),
+      ];
+    }
+    final created = asNum(json['created']);
+    return RouteInfo(
+      file: json['file'] as String,
+      name: asStr(json['name']),
+      points: points,
+      created: created != null && created > 0
+          ? DateTime.fromMillisecondsSinceEpoch((created * 1000).round())
+          : null,
+    );
+  }
+
+  final String file;
+
+  /// A name of its own, when it was given one.
+  final String name;
+
+  /// Null until the robot described it.
+  final List<RoutePoint>? points;
+  final DateTime? created;
+
+  /// When it was recorded: as the robot says, else from its path (`2026-10-15/093012_path.csv`).
+  DateTime? get recorded {
+    if (created != null) return created;
+    final m = RegExp(r'(\d{4})-(\d{2})-(\d{2})/(\d{2})(\d{2})(\d{2})').firstMatch(file);
+    if (m == null) return null;
+    final v = [for (var i = 1; i <= 6; i++) int.parse(m.group(i)!)];
+    return DateTime(v[0], v[1], v[2], v[3], v[4], v[5]);
+  }
+
+  /// The file's own name, without its folder and the `_path.csv` ending.
+  String get baseName => file.split('/').last.replaceAll(RegExp(r'(_path)?\.csv$'), '');
+
+  /// Metres along it.
+  double get length {
+    final p = points;
+    if (p == null || p.length < 2) return 0;
+    var sum = 0.0;
+    for (var i = 1; i < p.length; i++) {
+      final dx = p[i].x - p[i - 1].x, dy = p[i].y - p[i - 1].y;
+      sum += math.sqrt(dx * dx + dy * dy);
+    }
+    return sum;
+  }
+
+  int get stops => points?.where((p) => p.isStop).length ?? 0;
+
+  /// Seconds spent at its stop points.
+  double get dwell => points?.fold<double>(0, (sum, p) => sum + p.dwell) ?? 0;
+
+  RouteInfo withPoints(List<RoutePoint> points, {DateTime? created}) =>
+      RouteInfo(file: file, name: name, points: points, created: created ?? this.created);
+}
