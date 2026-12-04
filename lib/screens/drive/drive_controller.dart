@@ -1,0 +1,367 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../../app/services.dart';
+import '../../l10n/l10n.dart' show categoryLabel;
+import '../../net/teleop_client.dart';
+import '../../robots/robot_actions.dart';
+import '../../theme/theme.dart';
+import '../../widgets/map/map_viewport.dart';
+import '../../widgets/toast.dart';
+import 'battery_estimate.dart';
+import 'ptz_control.dart';
+import 'robot_offer.dart';
+
+/// What the driving screen does and remembers: the robot's commands and which are under way,
+/// the message shown, the route being recorded, the streams asked for, and what the views show.
+/// The screen and its widgets listen to it.
+class DriveController extends ChangeNotifier {
+  DriveController(this.s, {required this.confirm}) {
+    client.addListener(followClient);
+    s.settings.addListener(syncStreams);
+    s.video.addListener(syncStreams);
+  }
+
+  /// Navigation states in which no patrol is under way (Start shows instead of Pause).
+  static const idleNav = {'NAV_INACTIVE', 'NO_PATH', 'PAUSED', 'GOAL_REACHED'};
+
+  final Services s;
+
+  /// Asks before an action that needs it (a dialog over the screen).
+  final Future<bool> Function(String title, String body, String action) confirm;
+
+  TeleopClient get client => s.client;
+
+  /// The robot's model, cameras and actions.
+  late final offer = RobotOffer(s);
+
+  /// The time the battery still lasts.
+  final battery = BatteryEstimate();
+
+  /// The pan-tilt-zoom camera's speeds.
+  late final ptz = PtzControl(s);
+
+  /// The commands under way.
+  final Set<String> busy = {};
+
+  /// The message shown now.
+  Toast? toast;
+  Timer? _toastTimer;
+
+  /// The sticks were pushed and the robot already told so (taken over, or the patrol hint).
+  bool hinted = false;
+  bool _suspended = false;
+
+  /// Pages and dialogs open over the screen; the sticks rest meanwhile.
+  int covers = 0;
+
+  /// What the map shows, for both views and the buttons under the small one.
+  final viewport = MapViewport();
+
+  /// The drawer with every action of the robot is open.
+  bool actionsOpen = false;
+
+  /// How far the big camera picture is pinched in (1: whole).
+  double cameraZoom = 1;
+
+  /// The route being recorded: since when, and the stop points marked in it.
+  DateTime? recordingSince;
+  final List<Offset> marks = [];
+
+  /// Inspection findings already seen, so only a new one raises a toast.
+  int? _seenReports;
+
+  /// False once the screen is gone: what was under way then changes nothing any more.
+  bool mounted = true;
+
+  @override
+  void dispose() {
+    mounted = false;
+    _toastTimer?.cancel();
+    client.removeListener(followClient);
+    s.settings.removeListener(syncStreams);
+    s.video.removeListener(syncStreams);
+    s.video.want(null, '');
+    viewport.dispose();
+    super.dispose();
+  }
+
+  /// Changes what the screen shows.
+  void _update(VoidCallback change) {
+    change();
+    notifyListeners();
+  }
+
+  /// A PTZ camera's picture is the big view.
+  bool get ptzShown => s.settings.mainView != 'map' && (offer.camera?.ptz ?? false);
+
+  /// The touch sticks drive: the phone is the controller (or a pad that is not there yet).
+  bool get touchSticks => s.sticks.showTouch(s.settings);
+
+  void togglePtzJoy() {
+    if (!ptzShown && !ptz.joy) return;
+    _update(() => ptz.joy = !ptz.joy);
+    client.drive(0, 0, 0);
+    ptz.stop();
+    show(
+      Toast(
+        s.t(ptz.joy ? 'ptz_joy_on' : 'ptz_joy_off'),
+        color: Palette.auto,
+        icon: Icons.sports_esports_rounded,
+      ),
+    );
+  }
+
+  /// Follows the robot's recording flag and inspection findings; a reconnect (no telemetry yet)
+  /// changes nothing.
+  void followClient() {
+    syncStreams();
+    final state = client.state;
+    if (client.status != LinkStatus.connected || state.seq == 0) {
+      _seenReports = null;
+      return;
+    }
+    if (state.recording) {
+      recordingSince ??= DateTime.now();
+    } else {
+      recordingSince = null;
+    }
+    _noticeFinding();
+  }
+
+  /// A new finding of the robot's inspection: a toast with what it saw.
+  void _noticeFinding() {
+    final inspection = client.state.inspection;
+    if (inspection == null) return;
+    final seen = _seenReports;
+    _seenReports = inspection.reports;
+    final last = inspection.last;
+    if (seen == null || inspection.reports <= seen || last == null || last.clear) return;
+    HapticFeedback.mediumImpact();
+    final what = categoryLabel(s.settings.language, last.category);
+    show(Toast(s.t('finding', {'what': what}), color: Palette.caution, icon: Icons.report_rounded));
+  }
+
+  /// Streams for the settings (here or on the settings page) and the link. The camera comes over
+  /// WebRTC when the robot offers it, as JPEG frames until that plays and whenever it fails.
+  void syncStreams() {
+    final settings = s.settings;
+    // the first camera before any choice, so the robot streams the default one
+    final cameras = offer.cameras;
+    if (client.cameraName.isEmpty && cameras.isNotEmpty && client.isLive) {
+      client.cameraName = cameras.first.id;
+    }
+    // WebRTC carries the robot's default camera; the others come as JPEG frames
+    final onDefault = cameras.isEmpty || client.cameraName == cameras.first.id;
+    final stream = client.welcome?.video;
+    final whep = settings.video && client.isLive && stream != null && onDefault
+        ? stream.whep(client.host)
+        : null;
+    s.video.want(whep, client.token);
+    final jpeg = settings.video && s.video.renderer == null; // what the camera view can show
+    final webrtc = whep != null;
+    if (client.cameraEnabled != jpeg ||
+        client.videoEnabled != webrtc ||
+        client.lidarEnabled != settings.lidar ||
+        client.cameraFps != settings.cameraFps) {
+      client.setStreams(
+        camera: jpeg,
+        video: webrtc,
+        lidar: settings.lidar,
+        fps: settings.cameraFps,
+      );
+    }
+  }
+
+  Future<CommandResult> run(
+    String name, {
+    Map<String, Object?> args = const {},
+    String? label,
+    bool quiet = false,
+  }) async {
+    _update(() => busy.add(name));
+    final result = await client.command(name, args);
+    if (!mounted) return result;
+    _update(() => busy.remove(name));
+    if (!result.ok || !quiet) {
+      final text = label ?? name;
+      show(
+        result.ok
+            ? Toast(text, color: Palette.ok, icon: Icons.check_circle_rounded)
+            : Toast(
+                '$text: ${result.message.isEmpty ? s.t('failed') : result.message}',
+                color: Palette.stop,
+                icon: Icons.error_rounded,
+              ),
+      );
+    }
+    return result;
+  }
+
+  /// Holding the trip panel: the robot starts its trip meter again from zero.
+  void resetTrip() {
+    HapticFeedback.mediumImpact();
+    run('trip_reset', label: s.t('trip_reset'));
+  }
+
+  void estop() {
+    HapticFeedback.heavyImpact();
+    show(Toast(s.t('estop_sent'), color: Palette.stop, icon: Icons.pan_tool_rounded));
+    client.estop().then((result) {
+      if (mounted && !result.ok) {
+        show(Toast('E-stop: ${result.message}', color: Palette.stop, icon: Icons.error_rounded));
+      }
+    });
+  }
+
+  void setMode(String mode) {
+    if (busy.contains('set_mode')) return;
+    // AUTO asked for with a stick pushed: the sticks do not take the robot straight back
+    if (mode == 'auto') hinted = true;
+    run('set_mode', args: {'mode': mode}, label: mode.toUpperCase(), quiet: true);
+  }
+
+  void setGear(int gear) {
+    final next = math.min(3, math.max(1, gear));
+    if (next == s.settings.gear) return;
+    HapticFeedback.selectionClick();
+    s.settings.update(gear: next);
+    show(
+      Toast(s.t('speed_toast', {'n': next, 'name': s.t('speed_$next')}), icon: Icons.speed_rounded),
+    );
+  }
+
+  void swapViews() {
+    HapticFeedback.selectionClick();
+    s.settings.update(mainView: s.settings.mainView == 'map' ? 'camera' : 'map');
+  }
+
+  Future<void> toggleRecording() async {
+    if (client.state.recording) {
+      await run('record_stop', label: s.t('record_saved'));
+      return;
+    }
+    final result = await run('record_start', label: s.t('record_started'));
+    if (!result.ok || !mounted) return;
+    // a fresh route: the map shows only what this recording covers
+    _update(() {
+      recordingSince = DateTime.now();
+      marks.clear();
+      client.clearTrail();
+    });
+  }
+
+  void pickCamera(String id) {
+    if (id == client.cameraName) return;
+    client.setStreams(cameraName: id);
+    syncStreams();
+  }
+
+  /// Takes the PTZ camera's pose into the route being recorded, at the robot's place now.
+  Future<void> addPtzPose() async {
+    final result = await run('ptz_add_pose', label: s.t('ptz_pose_added'), quiet: true);
+    if (result.ok && mounted) {
+      final n = client.state.ptz?.poses;
+      show(
+        Toast(
+          n == null ? s.t('ptz_pose_added') : '${s.t('ptz_pose_added')} ($n)',
+          color: Palette.auto,
+          icon: Icons.add_a_photo_rounded,
+        ),
+      );
+    }
+  }
+
+  Future<void> markStop() async {
+    final pose = client.state.pose;
+    final dwell = s.settings.stopDwell;
+    final result = await run(
+      'mark_stop',
+      args: {'dwell': dwell},
+      label: s.t('stop_marked', {'s': dwell.round()}),
+    );
+    if (result.ok && pose != null && mounted) _update(() => marks.add(Offset(pose.x, pose.y)));
+  }
+
+  /// Start, pause or resume the patrol; starting or resuming hands the robot to AUTO first.
+  Future<void> navPrimary() async {
+    final state = client.state;
+    final starting = state.navPaused || idleNav.contains(state.nav);
+    if (starting && state.remote) {
+      // the patrol drives: hand the robot to the navigation first
+      final handed = await run('set_mode', args: {'mode': 'auto'}, label: 'AUTO', quiet: true);
+      if (!handed.ok || !mounted) return;
+    }
+    if (state.navPaused) {
+      await run('nav_resume', label: s.t('nav_resumed'));
+    } else if (!idleNav.contains(state.nav)) {
+      await run('nav_pause', label: s.t('nav_paused'));
+    } else {
+      await run('nav_start', label: s.t('nav_started'));
+    }
+  }
+
+  void runRobotAction(String name) {
+    final commands = client.welcome?.robotCommands ?? const <String>[];
+    if (commands.contains(name)) runAction(robotAction(name));
+  }
+
+  Future<void> runAction(RobotAction action) async {
+    final label = action.label(s.settings.language);
+    if (action.confirm) {
+      final ok = await confirm(
+        s.t('confirm_action', {'action': label}),
+        s.t('confirm_action_body'),
+        s.t('run'),
+      );
+      if (!ok || !mounted) return;
+    }
+    await run(action.name, label: label);
+  }
+
+  void show(Toast toast) {
+    _toastTimer?.cancel();
+    _update(() => this.toast = toast);
+    // a failure or a warning stays long enough to read
+    final long = toast.color == Palette.stop || toast.color == Palette.caution;
+    _toastTimer = Timer(Duration(milliseconds: long ? 6000 : 2400), () {
+      if (mounted) _update(() => this.toast = null);
+    });
+  }
+
+  /// Runs [open] (a page or a dialog over this screen) with the sticks at rest until it closes.
+  Future<T> cover<T>(Future<T> Function() open) async {
+    covers++;
+    client.drive(0, 0, 0);
+    try {
+      return await open();
+    } finally {
+      covers--;
+    }
+  }
+
+  /// The app lost the focus (the notification shade, a system dialog) or left the screen: the
+  /// sticks' and buttons' events stop coming, so what they last read must not drive on.
+  void rest() {
+    s.gamepad.rest();
+    s.sticks.rest();
+    client.drive(0, 0, 0);
+  }
+
+  /// The app went to the background: let the robot go rather than hold a session.
+  void suspend() {
+    rest();
+    if (client.status == LinkStatus.idle) return;
+    _suspended = true;
+    client.disconnect();
+  }
+
+  void resume() {
+    if (!_suspended) return;
+    _suspended = false;
+    client.retry();
+  }
+}

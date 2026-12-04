@@ -31,10 +31,8 @@ import '../patrol/inspection_look.dart';
 import '../patrol/patrol_screen.dart';
 import '../routes/routes_screen.dart';
 import '../settings/settings_screen.dart';
-import 'battery_estimate.dart';
+import 'drive_controller.dart';
 import 'drive_layout.dart';
-import 'ptz_control.dart';
-import 'robot_offer.dart';
 import 'widgets/hold_button.dart';
 import 'widgets/view_box.dart';
 
@@ -52,63 +50,13 @@ class DriveScreen extends StatefulWidget {
 }
 
 class _DriveScreenState extends State<DriveScreen> {
-  /// Navigation states in which no patrol is under way (Start shows instead of Pause).
-  static const _idleNav = {'NAV_INACTIVE', 'NO_PATH', 'PAUSED', 'GOAL_REACHED'};
-
   Services get s => widget.services;
   TeleopClient get client => widget.services.client;
 
-  /// The robot's model, cameras and actions.
-  late final _offer = RobotOffer(widget.services);
+  /// What the screen does and remembers: commands, messages, the recording, the views.
+  late final DriveController c = DriveController(widget.services, confirm: _confirm);
 
-  /// The time the battery still lasts.
-  final _battery = BatteryEstimate();
-
-  /// The pan-tilt-zoom camera's speeds.
-  late final _ptz = PtzControl(widget.services);
-
-  final Set<String> _busy = {};
-  Toast? _toast;
-  Timer? _toastTimer;
   Timer? _loop;
-  bool _hinted = false;
-  bool _suspended = false;
-
-  /// Pages and dialogs open over this screen; the sticks rest meanwhile.
-  int _covers = 0;
-
-  /// What the map shows, for both views and the buttons under the small one.
-  final _viewport = MapViewport();
-
-  /// The drawer with every action of the robot is open.
-  bool _actionsOpen = false;
-
-  /// How far the big camera picture is pinched in (1: whole).
-  double _cameraZoom = 1;
-
-  /// A PTZ camera's picture is the big view.
-  bool get _ptzShown => s.settings.mainView != 'map' && (_offer.camera?.ptz ?? false);
-
-  void _togglePtzJoy() {
-    if (!_ptzShown && !_ptz.joy) return;
-    setState(() => _ptz.joy = !_ptz.joy);
-    client.drive(0, 0, 0);
-    _ptz.stop();
-    _show(
-      Toast(
-        s.t(_ptz.joy ? 'ptz_joy_on' : 'ptz_joy_off'),
-        color: Palette.auto,
-        icon: Icons.sports_esports_rounded,
-      ),
-    );
-  }
-
-  /// The route being recorded: since when, and the stop points marked in it.
-  DateTime? _recordingSince;
-  final List<Offset> _marks = [];
-
-  /// Inspection findings already seen, so only a new one raises a toast.
-  int? _seenReports;
 
   StreamSubscription<GamepadButton>? _buttons;
   StreamSubscription<SkydroidKey>? _keys;
@@ -124,35 +72,27 @@ class _DriveScreenState extends State<DriveScreen> {
     _loop = Timer.periodic(const Duration(milliseconds: 30), (_) => _drive());
     _buttons = s.gamepad.presses.listen(_onButton);
     _keys = s.skydroid.presses.listen(_onSkydroidKey);
-    _levels = s.skydroid.levels.listen(_setGear);
-    _lifecycle = AppLifecycleListener(onInactive: _rest, onPause: _suspend, onResume: _resume);
+    _levels = s.skydroid.levels.listen(c.setGear);
+    _lifecycle = AppLifecycleListener(onInactive: c.rest, onPause: c.suspend, onResume: c.resume);
     s.sticks.rest(); // a touch stick held when the last drive screen closed
     HardwareKeyboard.instance.addHandler(_onKey);
-    client.addListener(_onClient);
-    s.settings.addListener(_syncStreams);
-    s.video.addListener(_syncStreams);
     s.gamepad.refresh(); // the plugin may not have listed the controls yet at app start
     // after the first frame: setting the streams notifies the screens below while this one builds
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _onClient();
+      if (mounted) c.followClient();
     });
   }
 
   @override
   void dispose() {
     _loop?.cancel();
-    _toastTimer?.cancel();
     _buttons?.cancel();
     _keys?.cancel();
     _levels?.cancel();
     _lifecycle.dispose();
     s.sticks.rest();
     HardwareKeyboard.instance.removeHandler(_onKey);
-    client.removeListener(_onClient);
-    s.settings.removeListener(_syncStreams);
-    s.video.removeListener(_syncStreams);
-    s.video.want(null, '');
-    _viewport.dispose();
+    c.dispose();
     super.dispose();
   }
 
@@ -163,22 +103,22 @@ class _DriveScreenState extends State<DriveScreen> {
     final live = s.skydroid.live;
     if (live != _skydroidLive && mounted) setState(() => _skydroidLive = live);
     final sticks = s.sticks.read(s.settings);
-    if (!_ptzShown) {
+    if (!c.ptzShown) {
       // left the PTZ picture: the sticks drive the robot, the camera stops
-      if (_ptz.joy) setState(() => _ptz.joy = false);
-      _ptz.stop();
-    } else if (_ptz.joy) {
+      if (c.ptz.joy) setState(() => c.ptz.joy = false);
+      c.ptz.stop();
+    } else if (c.ptz.joy) {
       // JOY: left stick pans and tilts, the right one zooms; the robot stands still
       client.drive(0, 0, 0);
-      _ptz.send(_covers > 0 ? (0, 0, 0) : (sticks.right, sticks.forward, sticks.turn));
+      c.ptz.send(c.covers > 0 ? (0, 0, 0) : (sticks.right, sticks.forward, sticks.turn));
       return;
     } else {
       // the D-pad pans and tilts, L2 / R2 zoom, a finger on the picture too; the sticks drive
-      _ptz.send(_covers > 0 ? (0, 0, 0) : _ptz.fromPad() ?? _ptz.touch);
+      c.ptz.send(c.covers > 0 ? (0, 0, 0) : c.ptz.fromPad() ?? c.ptz.touch);
     }
-    if (_covers > 0 || !sticks.hold) {
+    if (c.covers > 0 || !sticks.hold) {
       client.drive(0, 0, 0);
-      _hinted = false;
+      c.hinted = false;
       return;
     }
     final limits = client.welcome?.limits ?? const [0.5, 0.3, 1.0];
@@ -193,46 +133,46 @@ class _DriveScreenState extends State<DriveScreen> {
     final pushing = sticks.strongest > 0.4;
     final state = client.state;
     if (pushing &&
-        !_hinted &&
+        !c.hinted &&
         client.status == LinkStatus.connected &&
         state.seq != 0 && // the robot has said what it is doing (a patrol is not taken over blind)
         !state.remote &&
         !state.estop) {
-      _hinted = true;
-      final patrolling = !_idleNav.contains(state.nav) && !state.navPaused;
+      c.hinted = true;
+      final patrolling = !DriveController.idleNav.contains(state.nav) && !state.navPaused;
       if (patrolling) {
         // a patrol under way keeps the robot: pause it first
-        _show(Toast(s.t('patrol_hint'), color: Palette.auto, icon: Icons.info_outline_rounded));
-      } else if (!_busy.contains('set_mode')) {
+        c.show(Toast(s.t('patrol_hint'), color: Palette.auto, icon: Icons.info_outline_rounded));
+      } else if (!c.busy.contains('set_mode')) {
         // standing or paused: the sticks take it over
-        _setMode('remote');
+        c.setMode('remote');
       }
     }
-    if (!pushing) _hinted = false;
+    if (!pushing) c.hinted = false;
   }
 
   void _onButton(GamepadButton button) {
     if (button == GamepadButton.b) {
-      _estop(); // STOP works from every page
+      c.estop(); // STOP works from every page
       return;
     }
-    if (_covers > 0) return; // settings, routes or a dialog is open
+    if (c.covers > 0) return; // settings, routes or a dialog is open
     final shift = s.gamepad.pressed(GamepadButton.leftBumper);
     switch (button) {
       case GamepadButton.start:
-        _setMode(client.state.remote ? 'auto' : 'remote');
+        c.setMode(client.state.remote ? 'auto' : 'remote');
       case GamepadButton.back:
-        _swapViews();
-      case GamepadButton.dpadUp when !_ptzShown:
-        _setGear(s.settings.gear + 1);
-      case GamepadButton.dpadDown when !_ptzShown:
-        _setGear(s.settings.gear - 1);
+        c.swapViews();
+      case GamepadButton.dpadUp when !c.ptzShown:
+        c.setGear(s.settings.gear + 1);
+      case GamepadButton.dpadDown when !c.ptzShown:
+        c.setGear(s.settings.gear - 1);
       case GamepadButton.a when shift:
-        _robotAction('stand_up');
+        c.runRobotAction('stand_up');
       case GamepadButton.y when shift:
-        _robotAction('sit_down');
-      case GamepadButton.y when _ptzShown || _ptz.joy:
-        _togglePtzJoy();
+        c.runRobotAction('sit_down');
+      case GamepadButton.y when c.ptzShown || c.ptz.joy:
+        c.togglePtzJoy();
       default:
         break;
     }
@@ -244,20 +184,20 @@ class _DriveScreenState extends State<DriveScreen> {
     if (event is! KeyDownEvent) return false;
     final key = event.logicalKey;
     if (key == LogicalKeyboardKey.space) {
-      _estop();
+      c.estop();
       return true;
     }
-    if (_covers > 0) return false;
+    if (c.covers > 0) return false;
     if (key == LogicalKeyboardKey.keyM) {
-      _setMode(client.state.remote ? 'auto' : 'remote');
+      c.setMode(client.state.remote ? 'auto' : 'remote');
     } else if (key == LogicalKeyboardKey.keyV) {
-      _swapViews();
+      c.swapViews();
     } else if (key == LogicalKeyboardKey.digit1) {
-      _setGear(1);
+      c.setGear(1);
     } else if (key == LogicalKeyboardKey.digit2) {
-      _setGear(2);
+      c.setGear(2);
     } else if (key == LogicalKeyboardKey.digit3) {
-      _setGear(3);
+      c.setGear(3);
     } else {
       return false;
     }
@@ -268,266 +208,34 @@ class _DriveScreenState extends State<DriveScreen> {
   /// (the E switch sets it too).
   void _onSkydroidKey(SkydroidKey key) {
     if (key == SkydroidKey.b) {
-      _estop();
+      c.estop();
       return;
     }
-    if (_covers > 0) return;
+    if (c.covers > 0) return;
     switch (key) {
       case SkydroidKey.a:
-        _setMode(client.state.remote ? 'auto' : 'remote');
+        c.setMode(client.state.remote ? 'auto' : 'remote');
       case SkydroidKey.c:
-        _setGear(s.settings.gear - 1);
+        c.setGear(s.settings.gear - 1);
       case SkydroidKey.d:
-        _setGear(s.settings.gear + 1);
+        c.setGear(s.settings.gear + 1);
       case SkydroidKey.b:
         break;
     }
   }
 
-  /// Follows the robot's recording flag and inspection findings; a reconnect (no telemetry yet)
-  /// changes nothing.
-  void _onClient() {
-    _syncStreams();
-    final state = client.state;
-    if (client.status != LinkStatus.connected || state.seq == 0) {
-      _seenReports = null;
-      return;
-    }
-    if (state.recording) {
-      _recordingSince ??= DateTime.now();
-    } else {
-      _recordingSince = null;
-    }
-    _noticeFinding();
-  }
-
-  /// A new finding of the robot's inspection: a toast with what it saw.
-  void _noticeFinding() {
-    final inspection = client.state.inspection;
-    if (inspection == null) return;
-    final seen = _seenReports;
-    _seenReports = inspection.reports;
-    final last = inspection.last;
-    if (seen == null || inspection.reports <= seen || last == null || last.clear) return;
-    HapticFeedback.mediumImpact();
-    final what = categoryLabel(s.settings.language, last.category);
-    _show(
-      Toast(s.t('finding', {'what': what}), color: Palette.caution, icon: Icons.report_rounded),
-    );
-  }
-
-  /// Streams for the settings (here or on the settings page) and the link. The camera comes over
-  /// WebRTC when the robot offers it, as JPEG frames until that plays and whenever it fails.
-  void _syncStreams() {
-    final settings = s.settings;
-    // the first camera before any choice, so the robot streams the default one
-    final cameras = _offer.cameras;
-    if (client.cameraName.isEmpty && cameras.isNotEmpty && client.isLive) {
-      client.cameraName = cameras.first.id;
-    }
-    // WebRTC carries the robot's default camera; the others come as JPEG frames
-    final onDefault = cameras.isEmpty || client.cameraName == cameras.first.id;
-    final offer = client.welcome?.video;
-    final whep = settings.video && client.isLive && offer != null && onDefault
-        ? offer.whep(client.host)
-        : null;
-    s.video.want(whep, client.token);
-    final jpeg = settings.video && s.video.renderer == null; // what the camera view can show
-    final webrtc = whep != null;
-    if (client.cameraEnabled != jpeg ||
-        client.videoEnabled != webrtc ||
-        client.lidarEnabled != settings.lidar ||
-        client.cameraFps != settings.cameraFps) {
-      client.setStreams(
-        camera: jpeg,
-        video: webrtc,
-        lidar: settings.lidar,
-        fps: settings.cameraFps,
-      );
-    }
-  }
-
-  // ---------------------------------------------------------------- actions
-
-  Future<CommandResult> _run(
-    String name, {
-    Map<String, Object?> args = const {},
-    String? label,
-    bool quiet = false,
-  }) async {
-    setState(() => _busy.add(name));
-    final result = await client.command(name, args);
-    if (!mounted) return result;
-    setState(() => _busy.remove(name));
-    if (!result.ok || !quiet) {
-      final text = label ?? name;
-      _show(
-        result.ok
-            ? Toast(text, color: Palette.ok, icon: Icons.check_circle_rounded)
-            : Toast(
-                '$text: ${result.message.isEmpty ? s.t('failed') : result.message}',
-                color: Palette.stop,
-                icon: Icons.error_rounded,
-              ),
-      );
-    }
-    return result;
-  }
-
-  /// Holding the trip panel: the robot starts its trip meter again from zero.
-  void _resetTrip() {
-    HapticFeedback.mediumImpact();
-    _run('trip_reset', label: s.t('trip_reset'));
-  }
-
-  void _estop() {
-    HapticFeedback.heavyImpact();
-    _show(Toast(s.t('estop_sent'), color: Palette.stop, icon: Icons.pan_tool_rounded));
-    client.estop().then((result) {
-      if (mounted && !result.ok) {
-        _show(Toast('E-stop: ${result.message}', color: Palette.stop, icon: Icons.error_rounded));
-      }
-    });
-  }
-
-  void _setMode(String mode) {
-    if (_busy.contains('set_mode')) return;
-    // AUTO asked for with a stick pushed: the sticks do not take the robot straight back
-    if (mode == 'auto') _hinted = true;
-    _run('set_mode', args: {'mode': mode}, label: mode.toUpperCase(), quiet: true);
-  }
-
-  void _setGear(int gear) {
-    final next = math.min(3, math.max(1, gear));
-    if (next == s.settings.gear) return;
-    HapticFeedback.selectionClick();
-    s.settings.update(gear: next);
-    _show(
-      Toast(s.t('speed_toast', {'n': next, 'name': s.t('speed_$next')}), icon: Icons.speed_rounded),
-    );
-  }
-
-  void _swapViews() {
-    HapticFeedback.selectionClick();
-    s.settings.update(mainView: s.settings.mainView == 'map' ? 'camera' : 'map');
-  }
-
-  Future<void> _toggleRecording() async {
-    if (client.state.recording) {
-      await _run('record_stop', label: s.t('record_saved'));
-      return;
-    }
-    final result = await _run('record_start', label: s.t('record_started'));
-    if (!result.ok || !mounted) return;
-    // a fresh route: the map shows only what this recording covers
-    setState(() {
-      _recordingSince = DateTime.now();
-      _marks.clear();
-      client.clearTrail();
-    });
-  }
-
-  void _pickCamera(String id) {
-    if (id == client.cameraName) return;
-    client.setStreams(cameraName: id);
-    _syncStreams();
-  }
-
-  /// Takes the PTZ camera's pose into the route being recorded, at the robot's place now.
-  Future<void> _addPtzPose() async {
-    final result = await _run('ptz_add_pose', label: s.t('ptz_pose_added'), quiet: true);
-    if (result.ok && mounted) {
-      final n = client.state.ptz?.poses;
-      _show(
-        Toast(
-          n == null ? s.t('ptz_pose_added') : '${s.t('ptz_pose_added')} ($n)',
-          color: Palette.auto,
-          icon: Icons.add_a_photo_rounded,
-        ),
-      );
-    }
-  }
-
-  Future<void> _markStop() async {
-    final pose = client.state.pose;
-    final dwell = s.settings.stopDwell;
-    final result = await _run(
-      'mark_stop',
-      args: {'dwell': dwell},
-      label: s.t('stop_marked', {'s': dwell.round()}),
-    );
-    if (result.ok && pose != null && mounted) setState(() => _marks.add(Offset(pose.x, pose.y)));
-  }
-
-  /// Start, pause or resume the patrol; starting or resuming hands the robot to AUTO first.
-  Future<void> _navPrimary() async {
-    final state = client.state;
-    final starting = state.navPaused || _idleNav.contains(state.nav);
-    if (starting && state.remote) {
-      // the patrol drives: hand the robot to the navigation first
-      final handed = await _run('set_mode', args: {'mode': 'auto'}, label: 'AUTO', quiet: true);
-      if (!handed.ok || !mounted) return;
-    }
-    if (state.navPaused) {
-      await _run('nav_resume', label: s.t('nav_resumed'));
-    } else if (!_idleNav.contains(state.nav)) {
-      await _run('nav_pause', label: s.t('nav_paused'));
-    } else {
-      await _run('nav_start', label: s.t('nav_started'));
-    }
-  }
-
-  void _robotAction(String name) {
-    final commands = client.welcome?.robotCommands ?? const <String>[];
-    if (commands.contains(name)) _runAction(robotAction(name));
-  }
-
-  Future<void> _runAction(RobotAction action) async {
-    final label = action.label(s.settings.language);
-    if (action.confirm) {
-      final ok = await _confirm(
-        s.t('confirm_action', {'action': label}),
-        s.t('confirm_action_body'),
-        s.t('run'),
-      );
-      if (!ok || !mounted) return;
-    }
-    await _run(action.name, label: label);
-  }
-
-  void _show(Toast toast) {
-    _toastTimer?.cancel();
-    setState(() => _toast = toast);
-    // a failure or a warning stays long enough to read
-    final long = toast.color == Palette.stop || toast.color == Palette.caution;
-    _toastTimer = Timer(Duration(milliseconds: long ? 6000 : 2400), () {
-      if (mounted) setState(() => _toast = null);
-    });
-  }
-
-  /// Runs [open] (a page or a dialog over this screen) with the sticks at rest until it closes.
-  Future<T> _cover<T>(Future<T> Function() open) async {
-    _covers++;
-    client.drive(0, 0, 0);
-    try {
-      return await open();
-    } finally {
-      _covers--;
-    }
-  }
-
   Future<void> _push(Widget page) =>
-      _cover(() => Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => page)));
+      c.cover(() => Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => page)));
 
   Future<void> _openSettings() => _push(SettingsScreen(services: s, onLeave: _leave));
 
-  Future<void> _openRoutes() => _push(RoutesScreen(services: s, onRun: _run));
+  Future<void> _openRoutes() => _push(RoutesScreen(services: s, onRun: c.run));
 
   Future<void> _openPatrol() =>
-      _push(PatrolScreen(client: client, language: s.settings.language, onRun: _run));
+      _push(PatrolScreen(client: client, language: s.settings.language, onRun: c.run));
 
   Future<bool> _confirm(String title, String body, String action) async {
-    final result = await _cover(
+    final result = await c.cover(
       () => showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
@@ -558,28 +266,6 @@ class _DriveScreenState extends State<DriveScreen> {
     Navigator.of(context).pop();
   }
 
-  /// The app lost the focus (the notification shade, a system dialog) or left the screen: the
-  /// sticks' and buttons' events stop coming, so what they last read must not drive on.
-  void _rest() {
-    s.gamepad.rest();
-    s.sticks.rest();
-    client.drive(0, 0, 0);
-  }
-
-  /// The app went to the background: let the robot go rather than hold a session.
-  void _suspend() {
-    _rest();
-    if (client.status == LinkStatus.idle) return;
-    _suspended = true;
-    client.disconnect();
-  }
-
-  void _resume() {
-    if (!_suspended) return;
-    _suspended = false;
-    client.retry();
-  }
-
   // ---------------------------------------------------------------- layout
 
   @override
@@ -592,7 +278,7 @@ class _DriveScreenState extends State<DriveScreen> {
       child: Scaffold(
         backgroundColor: Palette.night,
         body: ListenableBuilder(
-          listenable: Listenable.merge([client, s.settings, s.video]),
+          listenable: Listenable.merge([c, client, s.settings, s.video]),
           builder: (context, _) =>
               LayoutBuilder(builder: (context, constraints) => _layout(constraints.biggest)),
         ),
@@ -610,7 +296,7 @@ class _DriveScreenState extends State<DriveScreen> {
     final insetHeight = side * 0.6;
     const viewTop = DriveLayout.topHeight;
     final overlay = _linkOverlay();
-    final camera = _offer.camera;
+    final camera = c.offer.camera;
 
     // The touch sticks mirror each other, as far from the left edge as from the right one (where
     // the rail is). With room under the small view they sit in the two lower corners, beside the
@@ -618,7 +304,7 @@ class _DriveScreenState extends State<DriveScreen> {
     const stick = 128.0;
     const stickEdge = DriveLayout.railWidth + 6;
     final sticksLow =
-        _touchSticks &&
+        c.touchSticks &&
         size.height - 28 - stick >= viewTop + insetHeight + 6 + 36 && // the view buttons end there
         size.width - 2 * (stickEdge + stick + 8) >= 300;
     final stickBottom = sticksLow ? 28.0 : DriveLayout.bottomHeight + 34;
@@ -641,17 +327,17 @@ class _DriveScreenState extends State<DriveScreen> {
       zoomable: !mapMain && camera?.ptz != true,
       zoomKey: camera?.id ?? '',
       onZoom: (scale) {
-        if ((scale - _cameraZoom).abs() > 0.05) setState(() => _cameraZoom = scale);
+        if ((scale - c.cameraZoom).abs() > 0.05) setState(() => c.cameraZoom = scale);
       },
       label: mapMain ? camera?.label(s.settings.language) : null,
       badges: mapMain ? _cameraBadges(compact: true) : const [],
     );
     final map = MapView(
-      viewport: _viewport,
+      viewport: c.viewport,
       points: client.lidarPoints,
       route: client.routePoints,
       trail: client.trail,
-      marks: state.recording ? _marks : const [],
+      marks: state.recording ? c.marks : const [],
       pose: state.pose,
       modeColor: Palette.forMode(state.mode),
       lidar: client.lidarEnabled,
@@ -683,7 +369,7 @@ class _DriveScreenState extends State<DriveScreen> {
           top: viewTop,
           width: side,
           height: insetHeight,
-          child: ViewBox(onTap: _swapViews, child: mapMain ? cameraView : map),
+          child: ViewBox(onTap: c.swapViews, child: mapMain ? cameraView : map),
         ),
         Positioned(
           key: const ValueKey('view-buttons'),
@@ -691,7 +377,7 @@ class _DriveScreenState extends State<DriveScreen> {
           top: viewTop + insetHeight + 6,
           width: side,
           // the map listens to the viewport itself: a pinch does not rebuild the whole screen
-          child: ListenableBuilder(listenable: _viewport, builder: (context, _) => _viewButtons()),
+          child: ListenableBuilder(listenable: c.viewport, builder: (context, _) => _viewButtons()),
         ),
         // trip, lidar and the robot's computer in one line along the bottom of the view
         // what the robot reports, low on the left; how far the view is zoomed, low on the right
@@ -703,7 +389,7 @@ class _DriveScreenState extends State<DriveScreen> {
           left: sticksLow ? besideSticks + 8 : 16,
           right: sticksLow
               ? size.width / 2
-              : (_touchSticks ? size.width - side - 8 : size.width / 2),
+              : (c.touchSticks ? size.width - side - 8 : size.width / 2),
           bottom: DriveLayout.bottomHeight + 2,
           child: Align(alignment: Alignment.centerLeft, child: _infoStrip(mapMain)),
         ),
@@ -714,27 +400,27 @@ class _DriveScreenState extends State<DriveScreen> {
           child: _zoomFigures(mapMain),
         ),
 
-        if (_ptzShown) ...[
+        if (c.ptzShown) ...[
           // drag the picture to pan and tilt, pinch to zoom
           Positioned.fill(
             key: const ValueKey('ptz-touch'),
             child: GestureDetector(
               behavior: HitTestBehavior.translucent,
-              onScaleStart: _ptz.touchStart,
-              onScaleUpdate: _ptz.touchUpdate,
-              onScaleEnd: _ptz.touchEnd,
+              onScaleStart: c.ptz.touchStart,
+              onScaleUpdate: c.ptz.touchUpdate,
+              onScaleEnd: c.ptz.touchEnd,
             ),
           ),
           if (s.settings.controller != Controller.retroid)
             Positioned(
               key: const ValueKey('ptz-joy'),
               right: DriveLayout.railWidth + 4,
-              bottom: _touchSticks ? stickBottom + stick + 8 : DriveLayout.bottomHeight + 36,
-              child: PtzJoyChip(on: _ptz.joy, onTap: _togglePtzJoy),
+              bottom: c.touchSticks ? stickBottom + stick + 8 : DriveLayout.bottomHeight + 36,
+              child: PtzJoyChip(on: c.ptz.joy, onTap: c.togglePtzJoy),
             ),
         ],
 
-        if (_touchSticks) ...[
+        if (c.touchSticks) ...[
           Positioned(
             key: const ValueKey('stick-left'),
             left: stickLeft,
@@ -773,13 +459,13 @@ class _DriveScreenState extends State<DriveScreen> {
           curve: Curves.easeOutCubic,
           top: viewTop,
           bottom: DriveLayout.bottomHeight,
-          right: _actionsOpen ? DriveLayout.railWidth : -320,
+          right: c.actionsOpen ? DriveLayout.railWidth : -320,
           width: 300,
           child: IgnorePointer(
-            ignoring: !_actionsOpen,
+            ignoring: !c.actionsOpen,
             child: AnimatedOpacity(
               duration: const Duration(milliseconds: 160),
-              opacity: _actionsOpen ? 1 : 0,
+              opacity: c.actionsOpen ? 1 : 0,
               child: _actionDrawer(),
             ),
           ),
@@ -814,9 +500,6 @@ class _DriveScreenState extends State<DriveScreen> {
       ],
     );
   }
-
-  /// The touch sticks drive: the phone is the controller (or a pad that is not there yet).
-  bool get _touchSticks => s.sticks.showTouch(s.settings);
 
   // ---------------------------------------------------------------- the status bar
 
@@ -853,7 +536,7 @@ class _DriveScreenState extends State<DriveScreen> {
       if (state.healthOk == false)
         StatusCell(
           label: s.t('bar_health'),
-          onTap: () => _show(
+          onTap: () => c.show(
             Toast(
               state.healthIssues.isEmpty ? s.t('health_issues') : state.healthIssues.join(', '),
               color: Palette.caution,
@@ -914,7 +597,7 @@ class _DriveScreenState extends State<DriveScreen> {
 
   /// What is left of the battery, in words.
   String? _batteryLeft(Battery? battery) {
-    final minutes = _battery.minutesLeft(battery);
+    final minutes = c.battery.minutesLeft(battery);
     if (minutes == null) return null;
     final m = minutes.round();
     return m >= 60
@@ -935,7 +618,7 @@ class _DriveScreenState extends State<DriveScreen> {
     final label = s.t('loc_$kind');
     return StatusCell(
       label: s.t('bar_loc'),
-      onTap: () => _show(
+      onTap: () => c.show(
         Toast(kind == 'none' ? s.t('not_localized') : state.localization, color: color, icon: icon),
       ),
       value: CellValue(
@@ -956,7 +639,7 @@ class _DriveScreenState extends State<DriveScreen> {
     };
     return StatusCell(
       label: s.t('bar_field'),
-      onTap: () => _show(Toast(s.t(key), color: color, icon: Icons.shield_rounded)),
+      onTap: () => c.show(Toast(s.t(key), color: color, icon: Icons.shield_rounded)),
       value: CellValue(
         lead: StatusLight(color: color, size: 7),
         text: s.t(key),
@@ -969,13 +652,13 @@ class _DriveScreenState extends State<DriveScreen> {
   /// Under the small view: swap the two views; the map follows the robot or shows the route,
   /// and the compass turns it north up or with the robot's heading.
   Widget _viewButtons() {
-    final follow = _viewport.mode == MapMode.follow;
-    final fit = _viewport.mode == MapMode.fit;
-    final headingUp = _viewport.headingUp;
+    final follow = c.viewport.mode == MapMode.follow;
+    final fit = c.viewport.mode == MapMode.fit;
+    final headingUp = c.viewport.headingUp;
     final pose = client.state.pose;
     // not localized: the map shows the robot looking up, unturned
-    final rotation = pose == null ? 0.0 : _viewport.rotationFor(pose.yaw);
-    final turned = headingUp || _viewport.rotation.abs() > 0.01;
+    final rotation = pose == null ? 0.0 : c.viewport.rotationFor(pose.yaw);
+    final turned = headingUp || c.viewport.rotation.abs() > 0.01;
     Widget button(
       IconData icon,
       String label,
@@ -1010,17 +693,17 @@ class _DriveScreenState extends State<DriveScreen> {
     );
     return Row(
       children: [
-        button(Icons.swap_horiz_rounded, s.t('swap_views'), _swapViews),
+        button(Icons.swap_horiz_rounded, s.t('swap_views'), c.swapViews),
         const SizedBox(width: 5),
-        button(Icons.gps_fixed_rounded, s.t('map_follow'), _viewport.follow, on: follow),
+        button(Icons.gps_fixed_rounded, s.t('map_follow'), c.viewport.follow, on: follow),
         const SizedBox(width: 5),
-        button(Icons.zoom_out_map_rounded, s.t('map_fit'), _viewport.fit, on: fit),
+        button(Icons.zoom_out_map_rounded, s.t('map_fit'), c.viewport.fit, on: fit),
         const SizedBox(width: 5),
         // the needle points to map north; turned or heading up: back to north up
         button(
           Icons.navigation_rounded,
           s.t(turned ? 'map_north' : 'map_heading'),
-          turned ? _viewport.northUp : _viewport.trackHeading,
+          turned ? c.viewport.northUp : c.viewport.trackHeading,
           on: headingUp,
           angle: -rotation,
         ),
@@ -1079,7 +762,7 @@ class _DriveScreenState extends State<DriveScreen> {
         GestureDetector(
           key: const ValueKey('trip'),
           behavior: HitTestBehavior.opaque,
-          onLongPress: (client.welcome?.has('trip_reset') ?? false) ? _resetTrip : null,
+          onLongPress: (client.welcome?.has('trip_reset') ?? false) ? c.resetTrip : null,
           child: _figure(
             Icons.route_rounded,
             '${formatDistance(trip.distance)} · ${formatDuration(trip.movingSeconds)} · '
@@ -1139,9 +822,9 @@ class _DriveScreenState extends State<DriveScreen> {
   /// The PTZ's pan, tilt and zoom, or how far the camera picture is pinched in.
   Widget _zoomFigures(bool mapMain) {
     if (mapMain) return const SizedBox.shrink();
-    if (_ptzShown) return PtzReadout(status: client.state.ptz, joystick: _ptz.joy);
-    if (_cameraZoom < 1.05) return const SizedBox.shrink();
-    return Text('${_cameraZoom.toStringAsFixed(1)}×', style: _figureStyle(Palette.text, 15));
+    if (c.ptzShown) return PtzReadout(status: client.state.ptz, joystick: c.ptz.joy);
+    if (c.cameraZoom < 1.05) return const SizedBox.shrink();
+    return Text('${c.cameraZoom.toStringAsFixed(1)}×', style: _figureStyle(Palette.text, 15));
   }
 
   /// Text straight on the picture: bright, with a shadow so it reads on any picture.
@@ -1167,8 +850,8 @@ class _DriveScreenState extends State<DriveScreen> {
   /// e-stop, a missing controller and the last message.
   Widget _notices(bool mapMain) {
     final status = _statusPill();
-    final cameras = _offer.cameras;
-    final camera = _offer.camera;
+    final cameras = c.offer.cameras;
+    final camera = c.offer.camera;
     final language = s.settings.language;
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -1196,7 +879,7 @@ class _DriveScreenState extends State<DriveScreen> {
                     ),
                 ],
                 selected: camera.id,
-                onSelect: _pickCamera,
+                onSelect: c.pickCamera,
               ),
             ),
           ),
@@ -1239,9 +922,9 @@ class _DriveScreenState extends State<DriveScreen> {
                 child: child,
               ),
             ),
-            child: _toast == null
+            child: c.toast == null
                 ? const SizedBox.shrink()
-                : ToastView(key: ValueKey(_toast), toast: _toast!),
+                : ToastView(key: ValueKey(c.toast), toast: c.toast!),
           ),
         ),
       ],
@@ -1252,8 +935,8 @@ class _DriveScreenState extends State<DriveScreen> {
 
   /// STOP, the robot's four basic actions and More, in a see-through column.
   Widget _rail() {
-    final basic = _offer.basicActions;
-    final more = _offer.moreActions;
+    final basic = c.offer.basicActions;
+    final more = c.offer.moreActions;
     final language = s.settings.language;
     final connected = client.status == LinkStatus.connected;
     return Container(
@@ -1269,7 +952,7 @@ class _DriveScreenState extends State<DriveScreen> {
           return Column(
             children: [
               const SizedBox(height: pad),
-              EStopButton(engaged: client.state.estop, onPressed: _estop, size: stop),
+              EStopButton(engaged: client.state.estop, onPressed: c.estop, size: stop),
               const SizedBox(height: 8),
               Expanded(
                 child: SingleChildScrollView(
@@ -1284,21 +967,21 @@ class _DriveScreenState extends State<DriveScreen> {
                           width: 56,
                           height: tile,
                           framed: false,
-                          busy: _busy.contains(action.name),
-                          onPressed: connected ? () => _runAction(action) : null,
+                          busy: c.busy.contains(action.name),
+                          onPressed: connected ? () => c.runAction(action) : null,
                         ),
                       ],
                       if (more.isNotEmpty) ...[
                         if (basic.isNotEmpty) const SizedBox(height: gap),
                         Tile(
-                          icon: _actionsOpen ? Icons.close_rounded : Icons.apps_rounded,
-                          label: s.t(_actionsOpen ? 'close' : 'actions_more'),
+                          icon: c.actionsOpen ? Icons.close_rounded : Icons.apps_rounded,
+                          label: s.t(c.actionsOpen ? 'close' : 'actions_more'),
                           width: 56,
                           height: tile,
                           framed: false,
-                          active: _actionsOpen,
+                          active: c.actionsOpen,
                           tint: Palette.auto,
-                          onPressed: () => setState(() => _actionsOpen = !_actionsOpen),
+                          onPressed: () => setState(() => c.actionsOpen = !c.actionsOpen),
                         ),
                       ],
                     ],
@@ -1314,8 +997,8 @@ class _DriveScreenState extends State<DriveScreen> {
 
   /// Every action of the robot, in its groups (gait, posture, ...), three to a row.
   Widget _actionDrawer() {
-    final groups = _offer.moreActions;
-    final basic = _offer.basicActions;
+    final groups = c.offer.moreActions;
+    final basic = c.offer.basicActions;
     final language = s.settings.language;
     final connected = client.status == LinkStatus.connected;
     // three to a row, filling the drawer
@@ -1332,11 +1015,11 @@ class _DriveScreenState extends State<DriveScreen> {
                 label: action.label(language),
                 width: tileWidth,
                 height: 54,
-                busy: _busy.contains(action.name),
+                busy: c.busy.contains(action.name),
                 onPressed: connected
                     ? () {
-                        setState(() => _actionsOpen = false);
-                        _runAction(action);
+                        setState(() => c.actionsOpen = false);
+                        c.runAction(action);
                       }
                     : null,
               ),
@@ -1360,7 +1043,7 @@ class _DriveScreenState extends State<DriveScreen> {
                   child: Text(s.t('actions_title'), style: Txt.title.copyWith(fontSize: 16)),
                 ),
                 IconButton(
-                  onPressed: () => setState(() => _actionsOpen = false),
+                  onPressed: () => setState(() => c.actionsOpen = false),
                   icon: const Icon(Icons.close_rounded, size: 20),
                 ),
               ],
@@ -1402,10 +1085,10 @@ class _DriveScreenState extends State<DriveScreen> {
     final state = client.state;
     final welcome = client.welcome;
     bool has(String command) => welcome?.has(command) ?? false;
-    bool busy(String command) => _busy.contains(command);
+    bool busy(String command) => c.busy.contains(command);
     final recording = state.recording;
     final paused = state.navPaused;
-    final patrolling = !_idleNav.contains(state.nav) || paused;
+    final patrolling = !DriveController.idleNav.contains(state.nav) || paused;
     final inspection = inspectionLook(state.inspection);
     Widget tool(
       IconData icon,
@@ -1432,7 +1115,7 @@ class _DriveScreenState extends State<DriveScreen> {
           tool(
             Icons.stop_circle_rounded,
             s.t('act_finish'),
-            _toggleRecording,
+            c.toggleRecording,
             tint: Palette.stop,
             active: true,
             isBusy: busy('record_stop'),
@@ -1441,15 +1124,15 @@ class _DriveScreenState extends State<DriveScreen> {
           tool(
             Icons.add_location_alt_rounded,
             s.t('act_stop_point'),
-            _markStop,
+            c.markStop,
             tint: Palette.caution,
             isBusy: busy('mark_stop'),
           ),
-        if (_offer.profile.hasPtz && has('ptz_add_pose'))
+        if (c.offer.profile.hasPtz && has('ptz_add_pose'))
           tool(
             Icons.add_a_photo_rounded,
             s.t('act_ptz_pose'),
-            _addPtzPose,
+            c.addPtzPose,
             tint: Palette.auto,
             isBusy: busy('ptz_add_pose'),
           ),
@@ -1457,7 +1140,7 @@ class _DriveScreenState extends State<DriveScreen> {
           tool(
             Icons.qr_code_2_rounded,
             s.t('act_tags'),
-            () => _run('record_tags', label: s.t('tags_recorded')),
+            () => c.run('record_tags', label: s.t('tags_recorded')),
             isBusy: busy('record_tags'),
           ),
       ] else if (patrolling) ...[
@@ -1465,7 +1148,7 @@ class _DriveScreenState extends State<DriveScreen> {
           tool(
             paused ? Icons.play_arrow_rounded : Icons.pause_rounded,
             s.t(paused ? 'act_resume' : 'act_pause'),
-            _navPrimary,
+            c.navPrimary,
             tint: Palette.auto,
             active: !paused,
             isBusy: busy('nav_pause') || busy('nav_resume'),
@@ -1474,7 +1157,7 @@ class _DriveScreenState extends State<DriveScreen> {
           tool(
             Icons.stop_rounded,
             s.t('act_end'),
-            () => _run('nav_stop', label: s.t('nav_ended')),
+            () => c.run('nav_stop', label: s.t('nav_ended')),
             isBusy: busy('nav_stop'),
           ),
       ] else ...[
@@ -1482,7 +1165,7 @@ class _DriveScreenState extends State<DriveScreen> {
           tool(
             Icons.fiber_manual_record_rounded,
             s.t('act_record'),
-            _toggleRecording,
+            c.toggleRecording,
             tint: Palette.stop,
             isBusy: busy('record_start'),
           ),
@@ -1490,14 +1173,14 @@ class _DriveScreenState extends State<DriveScreen> {
           tool(
             Icons.qr_code_2_rounded,
             s.t('act_tags'),
-            () => _run('record_tags', label: s.t('tags_recorded')),
+            () => c.run('record_tags', label: s.t('tags_recorded')),
             isBusy: busy('record_tags'),
           ),
         if (has('localize'))
           tool(
             Icons.my_location_rounded,
             s.t('act_localize'),
-            () => _run('localize', label: s.t('localized')),
+            () => c.run('localize', label: s.t('localized')),
             isBusy: busy('localize'),
           ),
         if (has('list_routes') && has('load_route'))
@@ -1506,7 +1189,7 @@ class _DriveScreenState extends State<DriveScreen> {
           tool(
             Icons.play_arrow_rounded,
             s.t('act_start'),
-            _navPrimary,
+            c.navPrimary,
             tint: Palette.auto,
             isBusy: busy('nav_start'),
           ),
@@ -1544,7 +1227,7 @@ class _DriveScreenState extends State<DriveScreen> {
   /// Recording or patrol state, under the top bar.
   Widget? _statusPill() {
     final state = client.state;
-    final since = _recordingSince;
+    final since = c.recordingSince;
     final String text;
     final Color color;
     final IconData icon;
@@ -1553,7 +1236,7 @@ class _DriveScreenState extends State<DriveScreen> {
       String two(int value) => value.toString().padLeft(2, '0');
       text = [
         '${s.t('rec')} ${two(elapsed.inMinutes)}:${two(elapsed.inSeconds % 60)}',
-        if (_marks.isNotEmpty) s.t('stop_count', {'n': _marks.length}),
+        if (c.marks.isNotEmpty) s.t('stop_count', {'n': c.marks.length}),
       ].join('  ·  ');
       color = Palette.stop;
       icon = Icons.fiber_manual_record_rounded;
@@ -1610,8 +1293,8 @@ class _DriveScreenState extends State<DriveScreen> {
           const SizedBox(width: 8),
           HoldButton(
             label: s.t('estop_release'),
-            busy: _busy.contains('estop_release'),
-            onHeld: () => _run('estop_release', label: s.t('estop_released')),
+            busy: c.busy.contains('estop_release'),
+            onHeld: () => c.run('estop_release', label: s.t('estop_released')),
           ),
         ],
       ),
