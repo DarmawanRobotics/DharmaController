@@ -718,6 +718,19 @@ class _DriveScreenState extends State<DriveScreen> {
     final overlay = _linkOverlay();
     final camera = _camera;
 
+    // The touch sticks mirror each other, as far from the left edge as from the right one (where
+    // the rail is). With room under the small view they sit in the two lower corners, beside the
+    // bottom bar and clear of the picture's middle; on a short or narrow screen above the bar.
+    const stick = 128.0;
+    const stickEdge = _railWidth + 6;
+    final sticksLow =
+        _touchSticks &&
+        size.height - 28 - stick >= viewTop + insetHeight + 6 + 36 && // the view buttons end there
+        size.width - 2 * (stickEdge + stick + 8) >= 300;
+    final stickBottom = sticksLow ? 28.0 : _bottomHeight + 34;
+    final stickLeft = sticksLow ? stickEdge : side + 18;
+    final besideSticks = sticksLow ? stickEdge + stick + 8 : 8.0;
+
     final cameraView = CameraView(
       frames: client.cameraFrame,
       enabled: s.settings.video,
@@ -791,14 +804,18 @@ class _DriveScreenState extends State<DriveScreen> {
         // (where the map draws its scale)
         Positioned(
           key: const ValueKey('info'),
-          left: 16,
-          right: size.width / 2,
+          // with touch sticks it keeps clear of them: between the two in the corners, or ending
+          // at the small view (a second line would run under the stick beside it)
+          left: sticksLow ? besideSticks + 8 : 16,
+          right: sticksLow
+              ? size.width / 2
+              : (_touchSticks ? size.width - side - 8 : size.width / 2),
           bottom: _bottomHeight + 2,
           child: Align(alignment: Alignment.centerLeft, child: _infoStrip(mapMain)),
         ),
         Positioned(
           key: const ValueKey('zoom'),
-          right: _railWidth + 10,
+          right: sticksLow ? besideSticks + 8 : _railWidth + 10,
           bottom: _bottomHeight + 2,
           child: _zoomFigures(mapMain),
         ),
@@ -829,7 +846,7 @@ class _DriveScreenState extends State<DriveScreen> {
             Positioned(
               key: const ValueKey('ptz-joy'),
               right: _railWidth + 4,
-              bottom: _bottomHeight + (_touchSticks ? 36 + 132 : 36),
+              bottom: _touchSticks ? stickBottom + stick + 8 : _bottomHeight + 36,
               child: PtzJoyChip(on: _ptzJoy, onTap: _togglePtzJoy),
             ),
         ],
@@ -837,20 +854,20 @@ class _DriveScreenState extends State<DriveScreen> {
         if (_touchSticks) ...[
           Positioned(
             key: const ValueKey('stick-left'),
-            left: side + 18,
-            bottom: _bottomHeight + 34,
+            left: stickLeft,
+            bottom: stickBottom,
             child: TouchStick(
-              label: s.t(_ptzJoy ? 'stick_pan_tilt' : 'stick_drive'),
+              size: stick,
               onChanged: (value) => s.sticks.touch(left: value),
             ),
           ),
           Positioned(
             key: const ValueKey('stick-right'),
-            right: _railWidth + 6,
-            bottom: _bottomHeight + 34,
+            right: stickEdge,
+            bottom: stickBottom,
             child: TouchStick(
+              size: stick,
               horizontalOnly: true,
-              label: s.t(_ptzJoy ? 'stick_zoom' : 'stick_turn'),
               onChanged: (value) => s.sticks.touch(right: value),
             ),
           ),
@@ -903,8 +920,8 @@ class _DriveScreenState extends State<DriveScreen> {
         ),
         Positioned(
           key: const ValueKey('bottom'),
-          left: 8,
-          right: 8,
+          left: besideSticks,
+          right: besideSticks,
           bottom: 6,
           height: 52,
           child: _bottomBar(),

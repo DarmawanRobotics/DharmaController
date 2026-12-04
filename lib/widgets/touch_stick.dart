@@ -48,6 +48,8 @@ class _TouchStickState extends State<TouchStick> {
   Widget build(BuildContext context) {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
+      // the knob follows from the first touch, not only once the finger has moved
+      onPanDown: (details) => _move(details.localPosition),
       onPanStart: (details) => _move(details.localPosition),
       onPanUpdate: (details) => _move(details.localPosition),
       onPanEnd: (_) => _release(),
@@ -55,7 +57,7 @@ class _TouchStickState extends State<TouchStick> {
       child: SizedBox.square(
         dimension: widget.size,
         child: CustomPaint(
-          painter: _StickPainter(_value, widget.horizontalOnly),
+          painter: _StickPainter(_value),
           child: widget.label == null
               ? null
               : Align(
@@ -74,33 +76,29 @@ class _TouchStickState extends State<TouchStick> {
   }
 }
 
-/// A glass ring with tick marks, and a knob that lights up and casts a glow while held.
+/// A faint ring with tick marks and a see-through knob, so the picture shows through at rest;
+/// the knob lights up and casts a glow while held.
 class _StickPainter extends CustomPainter {
-  _StickPainter(this.value, this.horizontalOnly);
+  _StickPainter(this.value);
 
   final Offset value;
-  final bool horizontalOnly;
 
   @override
   void paint(Canvas canvas, Size size) {
     final center = size.center(Offset.zero);
     final radius = size.shortestSide / 2;
     final active = math.max(value.dx.abs(), value.dy.abs()) > 0.05;
-    final track = horizontalOnly
-        ? RRect.fromRectAndRadius(
-            Rect.fromCenter(center: center, width: size.width, height: radius * 0.78),
-            Radius.circular(radius * 0.39),
-          )
-        : RRect.fromRectAndRadius(
-            Rect.fromCircle(center: center, radius: radius),
-            Radius.circular(radius),
-          );
+    // every stick is the same round ring; the turn stick's knob just only goes sideways
+    final track = RRect.fromRectAndRadius(
+      Rect.fromCircle(center: center, radius: radius),
+      Radius.circular(radius),
+    );
     // the glass
     canvas.drawRRect(
       track,
       Paint()
         ..shader = RadialGradient(
-          colors: const [Color(0x40000000), Color(0x66000000)],
+          colors: const [Color(0x0A000000), Color(0x24000000)],
         ).createShader(Rect.fromCircle(center: center, radius: radius)),
     );
     canvas.drawRRect(
@@ -112,19 +110,16 @@ class _StickPainter extends CustomPainter {
     );
     // tick marks where the stick goes
     final tick = Paint()
-      ..color = const Color(0x59FFFFFF)
+      ..color = const Color(0x40FFFFFF)
       ..strokeWidth = 2
       ..strokeCap = StrokeCap.round;
-    final reachTicks = horizontalOnly ? size.width / 2 - 12 : radius - 12;
-    for (final d
-        in horizontalOnly
-            ? const [Offset(1, 0), Offset(-1, 0)]
-            : const [Offset(1, 0), Offset(-1, 0), Offset(0, 1), Offset(0, -1)]) {
+    final reachTicks = radius - 12;
+    for (final d in const [Offset(1, 0), Offset(-1, 0), Offset(0, 1), Offset(0, -1)]) {
       canvas.drawLine(center + d * reachTicks, center + d * (reachTicks - 7), tick);
     }
     // the knob, with a glow and a soft shadow
     final knob = radius * 0.34;
-    final reach = (horizontalOnly ? size.width / 2 : radius) - knob - 4;
+    final reach = radius - knob - 4;
     final at = center + Offset(value.dx * reach, -value.dy * reach);
     if (active) {
       canvas.drawCircle(
@@ -139,7 +134,7 @@ class _StickPainter extends CustomPainter {
       at.translate(0, 3),
       knob,
       Paint()
-        ..color = const Color(0x80000000)
+        ..color = active ? const Color(0x66000000) : const Color(0x26000000)
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
     );
     canvas.drawCircle(
@@ -149,9 +144,18 @@ class _StickPainter extends CustomPainter {
         ..shader = RadialGradient(
           center: const Alignment(-0.3, -0.4),
           colors: active
-              ? const [Color(0xFFFFC283), Palette.remote]
-              : const [Color(0xFFFFFFFF), Color(0xFFBFC7CB)],
+              ? [const Color(0xE6FFC283), Palette.remote.withValues(alpha: 0.85)]
+              : const [Color(0x73FFFFFF), Color(0x40BFC7CB)],
         ).createShader(Rect.fromCircle(center: at, radius: knob)),
+    );
+    // an edge, so the see-through knob still reads on a bright picture
+    canvas.drawCircle(
+      at,
+      knob,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5
+        ..color = active ? const Color(0x00000000) : const Color(0x80FFFFFF),
     );
     canvas.drawCircle(
       at,
@@ -164,6 +168,5 @@ class _StickPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_StickPainter oldDelegate) =>
-      oldDelegate.value != value || oldDelegate.horizontalOnly != horizontalOnly;
+  bool shouldRepaint(_StickPainter oldDelegate) => oldDelegate.value != value;
 }
