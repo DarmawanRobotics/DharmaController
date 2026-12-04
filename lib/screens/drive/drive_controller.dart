@@ -100,6 +100,11 @@ class DriveController extends ChangeNotifier {
 
   void closeActions() => _update(() => actionsOpen = false);
 
+  /// The big camera picture was pinched to [scale].
+  void setCameraZoom(double scale) {
+    if ((scale - cameraZoom).abs() > 0.05) _update(() => cameraZoom = scale);
+  }
+
   /// Something the screen shows changed outside this class (the sticks).
   void refresh() => notifyListeners();
 

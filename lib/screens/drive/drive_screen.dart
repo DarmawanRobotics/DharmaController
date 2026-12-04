@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
@@ -8,7 +7,6 @@ import '../../app/services.dart';
 import '../../net/teleop_client.dart';
 import '../../theme/theme.dart';
 import '../../widgets/camera/camera_view.dart';
-import '../../widgets/glass.dart';
 import '../../widgets/map/map_view.dart';
 import '../../widgets/ptz_pad.dart';
 import '../../widgets/touch_stick.dart';
@@ -23,6 +21,7 @@ import 'widgets/action_rail.dart';
 import 'widgets/bottom_bar.dart';
 import 'widgets/camera_badges.dart';
 import 'widgets/info_strip.dart';
+import 'widgets/link_overlay.dart';
 import 'widgets/notices.dart';
 import 'widgets/status_bar.dart';
 import 'widgets/view_box.dart';
@@ -114,8 +113,6 @@ class _DriveScreenState extends State<DriveScreen> {
     Navigator.of(context).pop();
   }
 
-  // ---------------------------------------------------------------- layout
-
   @override
   Widget build(BuildContext context) {
     return PopScope<Object?>(
@@ -143,7 +140,6 @@ class _DriveScreenState extends State<DriveScreen> {
     final side = (size.width * 0.27).clamp(168.0, 250.0);
     final insetHeight = side * 0.6;
     const viewTop = DriveLayout.topHeight;
-    final overlay = _linkOverlay();
     final camera = c.offer.camera;
 
     // The touch sticks mirror each other, as far from the left edge as from the right one (where
@@ -174,9 +170,7 @@ class _DriveScreenState extends State<DriveScreen> {
       // pinch zoom on the big picture of any camera but the PTZ (that one zooms itself)
       zoomable: !mapMain && camera?.ptz != true,
       zoomKey: camera?.id ?? '',
-      onZoom: (scale) {
-        if ((scale - c.cameraZoom).abs() > 0.05) setState(() => c.cameraZoom = scale);
-      },
+      onZoom: c.setCameraZoom,
       label: mapMain ? camera?.label(s.settings.language) : null,
       badges: mapMain ? cameraBadges(c, compact: true) : const [],
     );
@@ -355,103 +349,12 @@ class _DriveScreenState extends State<DriveScreen> {
           ),
         ),
 
-        if (overlay != null) Positioned.fill(key: const ValueKey('overlay'), child: overlay),
+        if (client.status != LinkStatus.connected)
+          Positioned.fill(
+            key: const ValueKey('overlay'),
+            child: LinkOverlay(c: c, onExit: _exit),
+          ),
       ],
     );
-  }
-
-  // ---------------------------------------------------------------- the status bar
-
-  // ---------------------------------------------------------------- the left column
-
-  // ---------------------------------------------------------------- over the view
-
-  // ---------------------------------------------------------------- the rail and its drawer
-
-  // ---------------------------------------------------------------- the bottom bar
-
-  Widget? _linkOverlay() {
-    final name = client.welcome?.name ?? client.host;
-    switch (client.status) {
-      case LinkStatus.connected:
-        return null;
-      case LinkStatus.lost:
-      case LinkStatus.connecting:
-      case LinkStatus.idle:
-        final text = client.status == LinkStatus.lost
-            ? s.t('link_lost')
-            : s.t('connecting_to', {'robot': name});
-        return IgnorePointer(
-          child: Center(
-            child: Glass(
-              color: const Color(0xE60B1216),
-              radius: 24,
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const SizedBox.square(
-                    dimension: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2, color: Palette.caution),
-                  ),
-                  const SizedBox(width: 12),
-                  Text(text, style: Txt.label),
-                ],
-              ),
-            ),
-          ),
-        );
-      case LinkStatus.denied:
-      case LinkStatus.busy:
-      case LinkStatus.unreachable:
-        final (title, hint) = switch (client.status) {
-          LinkStatus.denied => (s.t('denied'), s.t('denied_hint')),
-          LinkStatus.busy => (s.t('busy'), client.statusDetail),
-          _ => (s.t('unreachable'), s.t('unreachable_hint', {'host': client.host})),
-        };
-        // the picture blurred behind, the reason and the way on in front
-        return BackdropFilter(
-          filter: ui.ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-          child: ColoredBox(
-            color: const Color(0x99000000),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 400),
-                child: Glass(
-                  color: const Color(0xF20B1216),
-                  radius: 22,
-                  padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Icon(Icons.wifi_off_rounded, color: Palette.caution, size: 26),
-                      const SizedBox(height: 10),
-                      Text(title, style: Txt.title),
-                      if (hint.isNotEmpty) ...[
-                        const SizedBox(height: 6),
-                        Text(hint, style: Txt.body.copyWith(color: Palette.muted)),
-                      ],
-                      const SizedBox(height: 16),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          TextButton(onPressed: _exit, child: Text(s.t('disconnect'))),
-                          const SizedBox(width: 8),
-                          FilledButton(
-                            style: FilledButton.styleFrom(shape: const StadiumBorder()),
-                            onPressed: client.retry,
-                            child: Text(s.t('retry')),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
-    }
   }
 }
