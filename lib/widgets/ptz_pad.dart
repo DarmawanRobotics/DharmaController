@@ -2,14 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../protocol/messages.dart';
-import '../theme.dart';
+import '../theme/theme.dart';
 
 /// Where the PTZ camera points: pan, tilt and zoom, small over the picture; JOY when the sticks
 /// move it.
 class PtzReadout extends StatelessWidget {
   const PtzReadout({super.key, required this.status, this.joystick = false});
 
-  static const _shadow = [Shadow(color: Color(0xE6000000), blurRadius: 6)];
+  static List<Shadow> get _shadow => [Shadow(color: Palette.shade.withAlpha(0xE6), blurRadius: 6)];
 
   final PtzStatus? status;
   final bool joystick;
@@ -58,7 +58,7 @@ class PtzReadout extends StatelessWidget {
                   color: Palette.auto,
                   borderRadius: BorderRadius.circular(6),
                 ),
-                child: Text('JOY', style: Txt.micro.copyWith(color: Palette.night)),
+                child: Text('JOY', style: Txt.micro.copyWith(color: Palette.ink)),
               ),
             ],
           ],
@@ -79,9 +79,9 @@ class PtzJoyChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ink = on ? Palette.night : Palette.text;
+    final ink = on ? Palette.ink : Palette.text;
     return Material(
-      color: on ? Palette.auto : const Color(0xD90B1216),
+      color: on ? Palette.auto : Palette.veil.withAlpha(0xD9),
       borderRadius: BorderRadius.circular(12),
       child: InkWell(
         borderRadius: BorderRadius.circular(12),

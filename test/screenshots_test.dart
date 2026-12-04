@@ -1,6 +1,9 @@
 // Renders the app's screens with its real fonts at Retroid Pocket size and saves them as PNG in
 // build/screenshots, for the user manual (Pashupati docs/manual). Off in normal test runs:
 //   flutter test --dart-define=SCREENSHOTS=true test/screenshots_test.dart
+// --dart-define=LOOK=light renders the light look; --dart-define=SHOTS_DIR=<folder> saves
+// the pictures there instead.
+
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
@@ -10,24 +13,27 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_teleop/app/app_settings.dart';
+import 'package:flutter_teleop/app/services.dart';
 import 'package:flutter_teleop/input/gamepad_input.dart';
 import 'package:flutter_teleop/net/discovery.dart';
 import 'package:flutter_teleop/net/teleop_client.dart';
 import 'package:flutter_teleop/net/webrtc_video.dart';
 import 'package:flutter_teleop/protocol/messages.dart';
-import 'package:flutter_teleop/screens/connect_screen.dart';
-import 'package:flutter_teleop/screens/drive_screen.dart';
-import 'package:flutter_teleop/screens/patrol_screen.dart';
-import 'package:flutter_teleop/screens/routes_screen.dart';
-import 'package:flutter_teleop/screens/settings_screen.dart';
-import 'package:flutter_teleop/settings.dart';
-import 'package:flutter_teleop/theme.dart';
-import 'package:flutter_teleop/robots.dart';
+import 'package:flutter_teleop/robots/robots.dart';
+import 'package:flutter_teleop/screens/connect/connect_screen.dart';
+import 'package:flutter_teleop/screens/drive/drive_screen.dart';
+import 'package:flutter_teleop/screens/patrol/patrol_screen.dart';
+import 'package:flutter_teleop/screens/routes/routes_screen.dart';
+import 'package:flutter_teleop/screens/settings/settings_screen.dart';
+import 'package:flutter_teleop/theme/theme.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
 const _enabled = bool.fromEnvironment('SCREENSHOTS');
+const _look = String.fromEnvironment('LOOK', defaultValue: 'dark');
+const _folder = String.fromEnvironment('SHOTS_DIR', defaultValue: 'build/screenshots');
 final _frame = GlobalKey();
 
 /// The robot commands the Genisom L1W offers on the action rail (its site.yaml).
@@ -226,7 +232,7 @@ Future<void> _save(WidgetTester tester, String name) async {
     final boundary = _frame.currentContext!.findRenderObject()! as RenderRepaintBoundary;
     final image = await boundary.toImage(pixelRatio: 2.5);
     final png = await image.toByteData(format: ui.ImageByteFormat.png);
-    File('build/screenshots/$name.png')
+    File('$_folder/$name.png')
       ..parent.createSync(recursive: true)
       ..writeAsBytesSync(png!.buffer.asUint8List());
   });
@@ -234,6 +240,8 @@ Future<void> _save(WidgetTester tester, String name) async {
 
 void main() {
   setUpAll(() => setRobots(File('assets/robots.json').readAsStringSync()));
+  setUpAll(() => Palette.use(paletteOf(_look)));
+  tearDownAll(() => Palette.use(darkPalette));
   setUpAll(() async {
     if (!_enabled) return;
     final manifest = jsonDecode(await rootBundle.loadString('FontManifest.json')) as List;

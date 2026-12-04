@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../theme.dart';
+import '../theme/theme.dart';
 
 /// A stick on the touch screen for a handheld without physical ones: drag the knob, release and
 /// it springs back to the middle. Reports x right +, y up +, each -1..1.

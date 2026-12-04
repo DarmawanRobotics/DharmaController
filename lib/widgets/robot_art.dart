@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../robots.dart';
+import '../robots/robots.dart';
 
 /// The robot's picture (`assets/images/robots/<id>.png`), or a plain drawn quadruped while
 /// there is none.

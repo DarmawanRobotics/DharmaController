@@ -1,0 +1,185 @@
+import 'devices.dart';
+import 'inspection.dart';
+import 'json_fields.dart';
+import 'navigation.dart';
+import 'perception.dart';
+import 'telemetry.dart';
+
+class Pose {
+  const Pose(this.x, this.y, this.yaw);
+
+  final double x;
+  final double y;
+  final double yaw;
+}
+
+class Battery {
+  const Battery({this.percent, this.voltage, this.current, this.temperature, this.minutes});
+
+  final double? percent;
+  final double? voltage;
+  final double? current;
+  final double? temperature;
+
+  /// Minutes left, when the robot says (`battery.min`).
+  final double? minutes;
+}
+
+/// One `state` telemetry message (10 Hz).
+class RobotState {
+  const RobotState({
+    this.seq = 0,
+    this.pose,
+    this.mode = 'auto',
+    this.nav = 'NAV_INACTIVE',
+    this.navMessage = '',
+    this.mission = '',
+    this.localization = 'none',
+    this.recording = false,
+    this.battery,
+    this.driverLevel,
+    this.driverMessage = '',
+    this.cmd = const [0.0, 0.0, 0.0],
+    this.healthOk,
+    this.healthIssues = const [],
+    this.estop = false,
+    this.field,
+    this.tags = const [],
+    this.inspection,
+    this.people,
+    this.load,
+    this.speed,
+    this.trip,
+    this.net,
+    this.camera = '',
+    this.recorder,
+    this.substation,
+    this.ptz,
+  });
+
+  factory RobotState.fromJson(Map<String, dynamic> json) {
+    final pose = json['pose'];
+    final battery = json['battery'];
+    final driver = json['driver'];
+    final health = json['health'];
+    final cmd = json['cmd'];
+    return RobotState(
+      seq: json['seq'] is int ? json['seq'] as int : 0,
+      pose: pose is List && pose.length == 3 && pose.every((v) => asNum(v) != null)
+          ? Pose(asNum(pose[0])!, asNum(pose[1])!, asNum(pose[2])!)
+          : null,
+      mode: asStr(json['mode'], 'auto'),
+      nav: asStr(json['nav'], 'NAV_INACTIVE'),
+      navMessage: asStr(json['nav_msg']),
+      mission: asStr(json['mission']),
+      localization: asStr(json['localization'], 'none'),
+      recording: json['recording'] == true,
+      battery: battery is Map
+          ? Battery(
+              percent: asNum(battery['pct']),
+              voltage: asNum(battery['v']),
+              current: asNum(battery['a']),
+              temperature: asNum(battery['temp']),
+              minutes: asNum(battery['min']),
+            )
+          : null,
+      driverLevel: driver is Map && driver['level'] is int ? driver['level'] as int : null,
+      driverMessage: driver is Map ? asStr(driver['msg']) : '',
+      cmd: cmd is List && cmd.length == 3
+          ? cmd.map((v) => asNum(v) ?? 0.0).toList()
+          : const [0.0, 0.0, 0.0],
+      healthOk: health is Map ? health['ok'] == true : null,
+      healthIssues: health is Map ? asStrings(health['issues']) : const [],
+      estop: json['estop'] == true,
+      field: json['field'] is String ? json['field'] as String : null,
+      tags: tagsFrom(json['tags']),
+      inspection: InspectionStatus.fromJson(json['inspection']),
+      people: PeopleStatus.fromJson(json['people']),
+      load: SystemLoad.fromJson(health),
+      speed: PatrolSpeed.fromJson(json['speed']),
+      trip: TripStatus.fromJson(json['trip']),
+      net: NetStatus.fromJson(json['net']),
+      camera: asStr(json['camera']),
+      recorder: RecorderStatus.fromJson(json['recorder']),
+      substation: SubstationStatus.fromJson(json['substation']),
+      ptz: PtzStatus.fromJson(json['ptz']),
+    );
+  }
+
+  final int seq;
+  final Pose? pose;
+
+  /// `auto` (navigation drives) or `remote` (the handheld drives).
+  final String mode;
+  final String nav;
+  final String navMessage;
+  final String mission;
+  final String localization;
+  final bool recording;
+  final Battery? battery;
+  final int? driverLevel;
+  final String driverMessage;
+
+  /// Velocity actually sent to the robot [vx, vy, wz].
+  final List<double> cmd;
+  final bool? healthOk;
+  final List<String> healthIssues;
+  final bool estop;
+
+  /// Protective field: clear, limited, stop, stale, off, or null.
+  final String? field;
+
+  /// AprilTags the robot sees in the camera image now.
+  final List<Tag> tags;
+
+  /// The VLM floor inspection; null when the robot runs none.
+  final InspectionStatus? inspection;
+
+  /// Person detection; null when the robot runs none.
+  final PeopleStatus? people;
+
+  /// CPU, GPU and memory use of the robot's computer, from its health monitor.
+  final SystemLoad? load;
+
+  /// Patrol speed of the navigation; null when navigation does not run.
+  final PatrolSpeed? speed;
+
+  /// Distance and speeds since the last trip_reset, counted on the robot; null on a robot
+  /// without the trip meter.
+  final TripStatus? trip;
+
+  /// The robot's own internet (a ping through its modem); null when it does not check.
+  final NetStatus? net;
+
+  /// The camera the robot streams now (X30: visible or thermal).
+  final String camera;
+
+  /// The X30's camera recorder (raw thermal, video, acoustic); null without one.
+  final RecorderStatus? recorder;
+
+  /// The X30's substation inspection (thermal and partial discharge at the stop points).
+  final SubstationStatus? substation;
+
+  /// Where the pan-tilt-zoom camera points; null without one.
+  final PtzStatus? ptz;
+
+  bool get remote => mode == 'remote';
+  bool get localized => localization.isNotEmpty && localization != 'none';
+
+  /// Where map->odom comes from: none, start (identity at the start pose), tag, pose (RViz), other.
+  String get localizationKind {
+    if (!localized) return 'none';
+    if (localization.startsWith('apriltag') || localization.startsWith('tag:')) return 'tag';
+    if (localization.startsWith('start') || localization.startsWith('origin')) return 'start';
+    if (localization.contains('Pose Estimate')) return 'pose';
+    return 'other';
+  }
+
+  /// The tag frame of a tag localization ('base_map' from 'apriltag "base_map" (auto start)',
+  /// 'gate' from the X30's 'tag:gate').
+  String? get localizationTag => localization.startsWith('tag:')
+      ? localization.substring(4)
+      : RegExp(r'"([^"]+)"').firstMatch(localization)?.group(1);
+  bool get navPaused => nav == 'PAUSED';
+  bool get navActive => !const {'NAV_INACTIVE', 'NO_PATH', 'PAUSED'}.contains(nav);
+}

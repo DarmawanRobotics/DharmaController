@@ -8,6 +8,7 @@ environment:
   flutter: ">=3.35.0"
 
 dependencies:
+  cryptography: ^2.9.0
   flutter:
     sdk: flutter
   flutter_webrtc: ^1.6.2

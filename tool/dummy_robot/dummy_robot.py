@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""A pretend robot that speaks the teleop protocol v1 (Pashupati's teleop_udp_node).
+"""A pretend robot that speaks the teleop protocol v1 (Pashupati's teleop_udp_node), or v2.
 
 Run it on a laptop to try every screen of the app without a robot:
 
     tool/dummy_robot/run.sh --robot lite3        # makes its own .venv the first time
+    tool/dummy_robot/run.sh --key <64 hex digits> --token <password>   # protocol v2, sealed
 
 Put the laptop and the handheld on the same network (a phone's hotspot is fine): the app finds
 the dummy by itself and connects. It walks around a simulated hall: drive it in REMOTE, record a
@@ -26,6 +27,8 @@ from dataclasses import dataclass, field
 
 import numpy as np
 from PIL import Image, ImageDraw
+
+import teleop_v2 as v2
 
 # names and speed limits of the pretend robots; their cameras and actions come from the app's own
 # assets/robots.json, so the dummy offers exactly what the app expects
@@ -210,10 +213,11 @@ class Session:
     fps: float = 12
     camera_name: str = ""
     results: dict[int, dict] = field(default_factory=dict)
+    channel: v2.Channel | None = None  # protocol v2: the sealed channel of this session
 
 
 class DummyRobot:
-    def __init__(self, kind: str, port: int, token: str, name: str, camera: bool):
+    def __init__(self, kind: str, port: int, token: str, name: str, camera: bool, key: bytes | None = None):
         self.kind, self.port, self.token, self.camera = kind, port, token, camera
         self.name = name or MODELS[kind][0]
         self.limits = MODELS[kind][1]
@@ -230,6 +234,8 @@ class DummyRobot:
         self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
         self.sock.bind(("0.0.0.0", port))
         self.sock.setblocking(False)
+        # with a key the robot takes sealed sessions only (protocol v2)
+        self.link = v2.RobotLink(key, self.sendto) if key else None
         self.session: Session | None = None
         self.rng = random.Random(7)
         self.pending: list[tuple[float, Session, int, str]] = []  # slow commands: due, session, id
@@ -265,17 +271,31 @@ class DummyRobot:
 
     # ------------------------------------------------------------------ network
 
-    def send(self, msg: dict, addr) -> None:
+    def sendto(self, data: bytes, addr) -> None:
         try:
-            self.sock.sendto(json.dumps(msg, separators=(",", ":")).encode(), addr)
+            self.sock.sendto(data, addr)
         except OSError:
             pass
 
+    def send(self, msg: dict, addr, channel: v2.Channel | None = None) -> None:
+        """One message to a handheld: JSON in v1, a sealed ASDU over [channel] in v2."""
+        if channel is not None:
+            asdu = v2.asdu_from_message(msg)
+            if asdu is not None:
+                self.link.send(channel, [asdu])
+            return
+        self.sendto(json.dumps(msg, separators=(",", ":")).encode(), addr)
+
     def to_app(self, msg: dict) -> None:
         if self.session:
-            self.send(msg, self.session.addr)
+            self.send(msg, self.session.addr, self.session.channel)
 
     def on_datagram(self, data: bytes, addr) -> None:
+        if self.link is not None and data[:1] != b"{":
+            got = self.link.receive(data, addr, time.monotonic())
+            if got:
+                self.on_message(got[1], addr, got[0])
+            return
         try:
             msg = json.loads(data)
         except ValueError:
@@ -284,22 +304,40 @@ class DummyRobot:
             return
         kind = msg.get("t")
         if kind == "discover":
+            # in the clear in both versions: nothing in it is a secret
             self.send({"t": "beacon", "name": self.name, "secured": bool(self.token),
                        "in_use_by": self.session.name if self.session else "",
-                       "mode": self.mode, "battery": round(self.battery), "robot": self.kind}, addr)
-            return
-        if self.token and msg.get("k") != self.token:
-            self.send({"t": "denied"}, addr)
+                       "mode": self.mode, "battery": round(self.battery), "robot": self.kind,
+                       **({"protocol": 2} if self.link else {})}, addr)
+        elif self.link is None:
+            self.on_message(msg, addr, None)
+        elif kind == "hello":
+            self.send({"t": "denied"}, addr)  # a handheld without the key: told no, in its own protocol
+
+    def on_message(self, msg: dict, addr, channel: v2.Channel | None) -> None:
+        """What a handheld said: a v1 message, or a v2 one that came sealed over [channel]."""
+        kind = msg.get("t")
+        # the token: in every message of v1; in v2 the password of the session open
+        if self.token and (channel is None or kind == "hello") and msg.get("k") != self.token:
+            self.send({"t": "denied"}, addr, channel)
+            if channel is not None:
+                self.link.drop(channel)
             return
         s = self.session
         same = s is not None and s.addr == addr
         if kind == "hello":
             if s and not same and time.monotonic() - s.heard < 3:
-                self.send({"t": "busy", "msg": s.name}, addr)
+                self.send({"t": "busy", "msg": s.name}, addr, channel)
+                if channel is not None:
+                    self.link.drop(channel)
                 return
             if not same:
                 s = self.session = Session(addr, str(msg.get("name", "handheld")))
-                print(f"{s.name} connected from {addr[0]}")
+                print(f"{s.name} connected from {addr[0]}" + (" (protocol v2)" if channel else ""))
+            fresh = not same or s.channel is not channel
+            if channel is not None and s.channel is not channel:
+                s.channel = channel  # the handheld's new handshake replaces its old one
+                self.link.commit(channel)
             s.heard = time.monotonic()
             self.streams(s, msg.get("streams"))
             self.send({"t": "welcome", "name": self.name, "robot": self.kind,
@@ -308,11 +346,11 @@ class DummyRobot:
                        "robot_commands": self.actions, "limits": self.limits,
                        "cameras": self.camera_ids,
                        "serial": f"{self.kind.upper()}-2026-{abs(hash(self.kind)) % 9000 + 1000}",
-                       "version": "pashupati 3.0 (dummy)"}, addr)
-            if not same:
-                self.send_route()
+                       "version": "pashupati 3.0 (dummy)"}, addr, channel)
+            if fresh:
+                self.send_route(v2.REQUEST)
             return
-        if not same:
+        if not same or s.channel is not channel:
             return
         s.heard = time.monotonic()
         if kind == "joy":
@@ -329,8 +367,13 @@ class DummyRobot:
             self.on_command(s, msg)
         elif kind == "bye":
             print(f"{s.name} left")
-            self.session = None
-            self.jx = self.jy = self.jz = 0.0
+            self.drop_session()
+
+    def drop_session(self) -> None:
+        s, self.session = self.session, None
+        self.jx = self.jy = self.jz = 0.0
+        if s and s.channel is not None:
+            self.link.drop(s.channel)
 
     @staticmethod
     def streams(s: Session, j) -> None:
@@ -345,13 +388,19 @@ class DummyRobot:
         if isinstance(j.get("camera_name"), str):
             s.camera_name = j["camera_name"]
 
-    def send_stream(self, stream: int, payload: bytes) -> None:
-        """`PSH1`, u8 stream, u32 frame, u16 chunk, u16 count, then up to 1200 bytes."""
+    def send_stream(self, stream: int, payload: bytes, cause: int = v2.PERIODIC) -> None:
+        """v1: `PSH1`, u8 stream, u32 frame, u16 chunk, u16 count, then up to 1200 bytes.
+
+        v2: the same pieces as sealed segments, the whole frame sealed in one go.
+        """
         if not self.session:
+            return
+        self.frame = (self.frame + 1) & 0xFFFFFFFF
+        if self.session.channel is not None:
+            self.link.send(self.session.channel, v2.stream_asdus(stream, self.frame, payload, cause))
             return
         chunk = 1200
         count = max(1, -(-len(payload) // chunk))
-        self.frame = (self.frame + 1) & 0xFFFFFFFF
         for i in range(count):
             head = b"PSH1" + struct.pack("<BIHH", stream, self.frame, i, count)
             try:
@@ -359,8 +408,8 @@ class DummyRobot:
             except OSError:
                 return
 
-    def send_route(self) -> None:
-        self.send_stream(3, json.dumps({"t": "route", "points": self.route}).encode())
+    def send_route(self, cause: int = v2.SPONTANEOUS) -> None:
+        self.send_stream(3, json.dumps({"t": "route", "points": self.route}).encode(), cause)
 
     # ------------------------------------------------------------------ commands
 
@@ -853,7 +902,7 @@ class DummyRobot:
             s = self.session
             if s and now - s.heard > 3:
                 print(f"{s.name} went silent")
-                self.session, self.jx, self.jy, self.jz = None, 0.0, 0.0, 0.0
+                self.drop_session()
                 s = None
             if s and now >= next_state:
                 next_state = now + 0.1
@@ -888,12 +937,19 @@ def main() -> None:
     parser.add_argument("--robot", choices=sorted(MODELS), default="lite3", help="the model it plays")
     parser.add_argument("--port", type=int, default=9870)
     parser.add_argument("--token", default="", help="the token the app must send (default: any)")
+    parser.add_argument("--key", default="", help="the key of protocol v2, 64 hex digits: with it the "
+                        "robot takes sealed sessions only, and the token is their password")
     parser.add_argument("--name", default="", help="the robot's name in the app")
     parser.add_argument("--no-camera", action="store_true")
     args = parser.parse_args()
-    robot = DummyRobot(args.robot, args.port, args.token, args.name, not args.no_camera)
+    try:
+        key = v2.parse_key(args.key) if args.key else None
+    except ValueError as error:
+        parser.error(f"--key: {error}")
+    robot = DummyRobot(args.robot, args.port, args.token, args.name, not args.no_camera, key)
     print(f'Dummy {args.robot} "{robot.name}" on UDP {args.port} '
-          f'({"token set" if args.token else "any token"})')
+          f'({"token set" if args.token else "any token"}'
+          f'{", protocol v2 with a key" if key else ""})')
     print(f"  this computer: {', '.join(addresses()) or 'no network'}  (and 127.0.0.1)")
     print("  The app finds it on the same network by itself. Ctrl-C to stop.")
     try:

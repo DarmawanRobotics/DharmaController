@@ -1,13 +1,13 @@
 import 'dart:io';
 
-import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
-import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+import 'package:flutter_teleop/app/app_settings.dart';
 import 'package:flutter_teleop/input/gamepad_input.dart';
 import 'package:flutter_teleop/input/skydroid_input.dart';
 import 'package:flutter_teleop/input/sticks.dart';
-import 'package:flutter_teleop/robots.dart';
-import 'package:flutter_teleop/settings.dart';
+import 'package:flutter_teleop/robots/robots.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
 Future<AppSettings> settingsWith(Map<String, Object> values) async {
   SharedPreferencesAsyncPlatform.instance = InMemorySharedPreferencesAsync.withData(values);

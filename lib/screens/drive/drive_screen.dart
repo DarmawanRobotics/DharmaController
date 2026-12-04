@@ -1,0 +1,360 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../../app/app_settings.dart';
+import '../../app/services.dart';
+import '../../net/teleop_client.dart';
+import '../../theme/theme.dart';
+import '../../widgets/camera/camera_view.dart';
+import '../../widgets/map/map_view.dart';
+import '../../widgets/ptz_pad.dart';
+import '../../widgets/touch_stick.dart';
+import '../patrol/patrol_screen.dart';
+import '../routes/routes_screen.dart';
+import '../settings/settings_screen.dart';
+import 'drive_controller.dart';
+import 'drive_input.dart';
+import 'drive_layout.dart';
+import 'widgets/action_drawer.dart';
+import 'widgets/action_rail.dart';
+import 'widgets/bottom_bar.dart';
+import 'widgets/camera_badges.dart';
+import 'widgets/info_strip.dart';
+import 'widgets/link_overlay.dart';
+import 'widgets/notices.dart';
+import 'widgets/status_bar.dart';
+import 'widgets/view_box.dart';
+import 'widgets/view_buttons.dart';
+import 'widgets/zoom_figures.dart';
+
+/// Home while connected: the camera and the map (tap the small box to swap them), STOP and the
+/// robot's own actions on the right, mapping, patrol, the camera recorder and an inspection at
+/// the bottom. Driving is on the Skydroid H12's sticks, a gamepad, or the touch sticks when
+/// neither is there; touch is otherwise for the views (pinch and drag the big map).
+class DriveScreen extends StatefulWidget {
+  const DriveScreen({super.key, required this.services});
+
+  final Services services;
+
+  @override
+  State<DriveScreen> createState() => _DriveScreenState();
+}
+
+class _DriveScreenState extends State<DriveScreen> {
+  Services get s => widget.services;
+  TeleopClient get client => widget.services.client;
+
+  /// What the screen does and remembers: commands, messages, the recording, the views.
+  late final DriveController c = DriveController(widget.services, confirm: _confirm);
+
+  /// The sticks, buttons and keys.
+  late final _input = DriveInput(c);
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    _input.start();
+    _lifecycle = AppLifecycleListener(onInactive: c.rest, onPause: c.suspend, onResume: c.resume);
+    // after the first frame: setting the streams notifies the screens below while this one builds
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) c.followClient();
+    });
+  }
+
+  @override
+  void dispose() {
+    _input.stop();
+    _lifecycle.dispose();
+    c.dispose();
+    super.dispose();
+  }
+
+  Future<void> _push(Widget page) =>
+      c.cover(() => Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => page)));
+
+  Future<void> _openSettings() => _push(SettingsScreen(services: s, onLeave: _leave));
+
+  Future<void> _openRoutes() => _push(RoutesScreen(services: s, onRun: c.run));
+
+  Future<void> _openPatrol() =>
+      _push(PatrolScreen(client: client, language: s.settings.language, onRun: c.run));
+
+  Future<bool> _confirm(String title, String body, String action) async {
+    final result = await c.cover(
+      () => showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          backgroundColor: Palette.panel,
+          title: Text(title, style: Txt.title),
+          content: Text(body, style: Txt.body),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: Text(s.t('cancel')),
+            ),
+            FilledButton(onPressed: () => Navigator.of(context).pop(true), child: Text(action)),
+          ],
+        ),
+      ),
+    );
+    return result ?? false;
+  }
+
+  Future<void> _leave() async {
+    final ok = await _confirm(s.t('leave'), s.t('leave_body'), s.t('disconnect'));
+    if (!ok || !mounted) return;
+    _exit();
+  }
+
+  void _exit() {
+    client.disconnect();
+    Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope<Object?>(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop) _leave();
+      },
+      child: Scaffold(
+        backgroundColor: Palette.night,
+        body: ListenableBuilder(
+          listenable: Listenable.merge([c, client, s.settings, s.video]),
+          builder: (context, _) =>
+              LayoutBuilder(builder: (context, constraints) => _layout(constraints.biggest)),
+        ),
+      ),
+    );
+  }
+
+  /// The big view fills the screen; over it float the status bar (middle top), the bottom bar
+  /// (mode left, the tools that apply now in the middle, speed right), the rail (STOP and the
+  /// robot's actions), the small view, the figures and the notices, all see-through.
+  Widget _layout(Size size) {
+    final state = client.state;
+    final mapMain = s.settings.mainView == 'map';
+    final side = (size.width * 0.27).clamp(168.0, 250.0);
+    final insetHeight = side * 0.6;
+    const viewTop = DriveLayout.topHeight;
+    final camera = c.offer.camera;
+
+    // The touch sticks mirror each other, as far from the left edge as from the right one (where
+    // the rail is). With room under the small view they sit in the two lower corners, beside the
+    // bottom bar and clear of the picture's middle; on a short or narrow screen above the bar.
+    const stick = 128.0;
+    const stickEdge = DriveLayout.railWidth + 6;
+    final sticksLow =
+        c.touchSticks &&
+        size.height - 28 - stick >= viewTop + insetHeight + 6 + 36 && // the view buttons end there
+        size.width - 2 * (stickEdge + stick + 8) >= 300;
+    final stickBottom = sticksLow ? 28.0 : DriveLayout.bottomHeight + 34;
+    final stickLeft = sticksLow ? stickEdge : side + 18;
+    final besideSticks = sticksLow ? stickEdge + stick + 8 : 8.0;
+
+    final cameraView = CameraView(
+      frames: client.cameraFrame,
+      enabled: s.settings.video,
+      offText: s.t('camera_off'),
+      waitText: s.t('camera_wait'),
+      tags: state.tags,
+      people: state.people?.on == true && state.people?.state == 'running'
+          ? state.people!.boxes
+          : const [],
+      webrtc: s.video.renderer,
+      fit: camera?.panorama == true ? BoxFit.contain : BoxFit.cover,
+      split: camera?.dual == true ? (s.t('ptz_visible'), s.t('ptz_thermal')) : null,
+      // pinch zoom on the big picture of any camera but the PTZ (that one zooms itself)
+      zoomable: !mapMain && camera?.ptz != true,
+      zoomKey: camera?.id ?? '',
+      onZoom: c.setCameraZoom,
+      label: mapMain ? camera?.label(s.settings.language) : null,
+      badges: mapMain ? cameraBadges(c, compact: true) : const [],
+    );
+    final map = MapView(
+      viewport: c.viewport,
+      points: client.lidarPoints,
+      route: client.routePoints,
+      trail: client.trail,
+      marks: state.recording ? c.marks : const [],
+      pose: state.pose,
+      modeColor: Palette.forMode(state.mode),
+      lidar: client.lidarEnabled,
+      notLocalizedText: s.t('not_localized'),
+      compact: !mapMain,
+      colorMode: s.settings.lidarColor,
+      afterglow: s.settings.lidarTrail,
+      insets: EdgeInsets.only(
+        left: side + 16,
+        top: viewTop + 40,
+        bottom: DriveLayout.bottomHeight + 36,
+        right: DriveLayout.railWidth + 8,
+      ),
+    );
+
+    return Stack(
+      children: [
+        // the big view, the whole screen; both views keep their key when they swap, so the video
+        // keeps playing
+        Positioned.fill(
+          key: ValueKey(mapMain ? 'map' : 'camera'),
+          child: ViewBox(child: mapMain ? map : cameraView),
+        ),
+
+        // the small view, its buttons and the telemetry, down the left of the view
+        Positioned(
+          key: ValueKey(mapMain ? 'camera' : 'map'),
+          left: 8,
+          top: viewTop,
+          width: side,
+          height: insetHeight,
+          child: ViewBox(onTap: c.swapViews, child: mapMain ? cameraView : map),
+        ),
+        Positioned(
+          key: const ValueKey('view-buttons'),
+          left: 8,
+          top: viewTop + insetHeight + 6,
+          width: side,
+          // the map listens to the viewport itself: a pinch does not rebuild the whole screen
+          child: ListenableBuilder(
+            listenable: c.viewport,
+            builder: (context, _) => ViewButtons(c: c),
+          ),
+        ),
+        // trip, lidar and the robot's computer in one line along the bottom of the view
+        // what the robot reports, low on the left; how far the view is zoomed, low on the right
+        // (where the map draws its scale)
+        Positioned(
+          key: const ValueKey('info'),
+          // with touch sticks it keeps clear of them: between the two in the corners, or ending
+          // at the small view (a second line would run under the stick beside it)
+          left: sticksLow ? besideSticks + 8 : 16,
+          right: sticksLow
+              ? size.width / 2
+              : (c.touchSticks ? size.width - side - 8 : size.width / 2),
+          bottom: DriveLayout.bottomHeight + 2,
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: InfoStrip(c: c, mapMain: mapMain, onOpenPatrol: _openPatrol),
+          ),
+        ),
+        Positioned(
+          key: const ValueKey('zoom'),
+          right: sticksLow ? besideSticks + 8 : DriveLayout.railWidth + 10,
+          bottom: DriveLayout.bottomHeight + 2,
+          child: ZoomFigures(c: c, mapMain: mapMain),
+        ),
+
+        if (c.ptzShown) ...[
+          // drag the picture to pan and tilt, pinch to zoom
+          Positioned.fill(
+            key: const ValueKey('ptz-touch'),
+            child: GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onScaleStart: c.ptz.touchStart,
+              onScaleUpdate: c.ptz.touchUpdate,
+              onScaleEnd: c.ptz.touchEnd,
+            ),
+          ),
+          if (s.settings.controller != Controller.retroid)
+            Positioned(
+              key: const ValueKey('ptz-joy'),
+              right: DriveLayout.railWidth + 4,
+              bottom: c.touchSticks ? stickBottom + stick + 8 : DriveLayout.bottomHeight + 36,
+              child: PtzJoyChip(on: c.ptz.joy, onTap: c.togglePtzJoy),
+            ),
+        ],
+
+        if (c.touchSticks) ...[
+          Positioned(
+            key: const ValueKey('stick-left'),
+            left: stickLeft,
+            bottom: stickBottom,
+            child: TouchStick(
+              size: stick,
+              onChanged: (value) => s.sticks.touch(left: value),
+            ),
+          ),
+          Positioned(
+            key: const ValueKey('stick-right'),
+            right: stickEdge,
+            bottom: stickBottom,
+            child: TouchStick(
+              size: stick,
+              horizontalOnly: true,
+              onChanged: (value) => s.sticks.touch(right: value),
+            ),
+          ),
+        ],
+
+        // the camera choice and the notices, over the middle of the view; after the sticks, whose
+        // touch square would otherwise take the touches of "hold to release" on a short screen
+        Positioned(
+          key: const ValueKey('notices'),
+          left: side + 18,
+          right: DriveLayout.railWidth + 4,
+          top: viewTop,
+          child: Notices(c: c, mapMain: mapMain),
+        ),
+
+        // the robot's actions behind "More", sliding out of the rail
+        AnimatedPositioned(
+          key: const ValueKey('actions'),
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          top: viewTop,
+          bottom: DriveLayout.bottomHeight,
+          right: c.actionsOpen ? DriveLayout.railWidth : -320,
+          width: 300,
+          child: IgnorePointer(
+            ignoring: !c.actionsOpen,
+            child: AnimatedOpacity(
+              duration: const Duration(milliseconds: 160),
+              opacity: c.actionsOpen ? 1 : 0,
+              child: ActionDrawer(c: c),
+            ),
+          ),
+        ),
+
+        Positioned(
+          key: const ValueKey('top'),
+          left: 8,
+          right: 8,
+          top: 6,
+          height: 40,
+          child: StatusBar(c: c),
+        ),
+        Positioned(
+          key: const ValueKey('rail'),
+          top: viewTop,
+          bottom: DriveLayout.bottomHeight,
+          right: 8,
+          width: 64,
+          child: ActionRail(c: c),
+        ),
+        Positioned(
+          key: const ValueKey('bottom'),
+          left: besideSticks,
+          right: besideSticks,
+          bottom: 6,
+          height: 52,
+          child: BottomBar(
+            c: c,
+            onOpenRoutes: _openRoutes,
+            onOpenPatrol: _openPatrol,
+            onOpenSettings: _openSettings,
+          ),
+        ),
+
+        if (client.status != LinkStatus.connected)
+          Positioned.fill(
+            key: const ValueKey('overlay'),
+            child: LinkOverlay(c: c, onExit: _exit),
+          ),
+      ],
+    );
+  }
+}

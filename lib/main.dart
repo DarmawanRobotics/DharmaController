@@ -3,14 +3,14 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'app/app.dart';
+import 'app/app_settings.dart';
+import 'app/services.dart';
 import 'input/gamepad_input.dart';
 import 'net/discovery.dart';
 import 'net/teleop_client.dart';
 import 'net/webrtc_video.dart';
-import 'screens/connect_screen.dart';
-import 'robots.dart';
-import 'settings.dart';
-import 'theme.dart';
+import 'robots/robots.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -40,20 +40,4 @@ Future<void> main() async {
   startSkydroid();
   services.settings.addListener(startSkydroid);
   runApp(TeleopApp(services: services));
-}
-
-class TeleopApp extends StatelessWidget {
-  const TeleopApp({super.key, required this.services});
-
-  final Services services;
-
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Pashupati Controller',
-      debugShowCheckedModeBanner: false,
-      theme: buildTheme(),
-      home: ConnectScreen(services: services),
-    );
-  }
 }

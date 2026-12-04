@@ -1,0 +1,20 @@
+import 'package:flutter/material.dart';
+
+import '../../theme/theme.dart';
+
+/// Room the floating status bar, the bottom bar and the rail take at the edges of the view.
+abstract final class DriveLayout {
+  static const topHeight = 52.0;
+  static const bottomHeight = 62.0;
+  static const railWidth = 80.0;
+}
+
+/// What the see-through panels are made of, as solid as the settings say ([opacity], 0 to 1).
+Color glassColor(double opacity) => Palette.veil.withValues(alpha: opacity);
+
+/// A panel that floats over the view.
+BoxDecoration glassBox(double opacity, [double radius = 18]) => BoxDecoration(
+  color: glassColor(opacity),
+  borderRadius: BorderRadius.circular(radius),
+  border: Border.all(color: Palette.tint.withAlpha(0x1A)),
+);

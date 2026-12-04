@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:gamepads/gamepads.dart';
 
-import '../settings.dart';
+import '../app/app_settings.dart';
 import 'gamepad_input.dart';
 import 'skydroid_input.dart';
 

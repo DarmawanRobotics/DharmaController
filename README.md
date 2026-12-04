@@ -35,6 +35,8 @@ Drive it, see through its cameras, teach it a route and let it patrol.
 - **Inspect.** The robot's AI looks at what it sees and reports findings; you choose what
   it looks for.
 - **Monitor.** Battery, link, localization, the robot's internet, CPU, GPU and temperature.
+- **Outdoors.** A light look for daylight and a dark one for the night.
+- **Sealed link.** With a key on both sides, everything said to the robot is encrypted.
 
 The app finds the robot on the Wi-Fi and connects by itself. In Indonesian and English.
 
@@ -68,7 +70,8 @@ on the handheld, or install it from a computer:
 adb install -r pashupati-controller-3.0.0.apk
 ```
 
-Then join the robot's Wi-Fi and open the app. To enter the token or change an address, tap the
+Then join the robot's Wi-Fi and open the app. To enter the token, the encryption key or an
+address, tap the
 version on the start screen three times (admin PIN `1234` unless changed).
 
 ## Controls
@@ -96,6 +99,8 @@ tool/dummy_robot/run.sh --robot l1w     # or go2, lite3, s10
 ```
 
 Put the computer and the handheld on the same Wi-Fi. The app finds the dummy and connects.
+With `--key <64 hex digits>` the dummy speaks the encrypted protocol; set the same key in the
+app's admin settings.
 
 ## Build
 
@@ -108,10 +113,11 @@ flutter build apk --release
 adb install -r build/app/outputs/flutter-apk/app-release.apk
 ```
 
-Build the token in so nobody has to type it:
+Build the token in so nobody has to type it, and the encryption key the same way:
 
 ```bash
-flutter build apk --release --dart-define=TELEOP_TOKEN=<secret>
+flutter build apk --release --dart-define=TELEOP_TOKEN=<secret> \
+  --dart-define=TELEOP_KEY=<64 hex digits>
 ```
 
 A local build is signed with your debug key and a release with the release key. Android only
@@ -124,16 +130,22 @@ flutter test
 
 ```
 lib/
-├── protocol/   the teleop protocol: messages and camera, lidar and route streams
-├── net/        the session with the robot, discovery, video over WebRTC
+├── app/        the app, its settings and what the screens share
+├── theme/      colours (a light and a dark set), text styles, the Material theme
+├── l10n/       the texts, Indonesian and English
+├── robots/     the robot models, their actions and the handhelds
+├── protocol/   the teleop protocol: messages and streams; v2/ is the encrypted one
+├── net/        the session with the robot (v1 and v2), discovery, video over WebRTC
 ├── input/      gamepad, Skydroid G12 and touch sticks
-├── widgets/    camera, map, HUD, touch sticks
-└── screens/    connect, drive, routes, inspection, settings
+├── widgets/    what several screens use: camera, map, touch sticks, buttons
+└── screens/    connect, drive, routes, patrol, settings: each with its own widgets/
 ```
 
 The app speaks the
 [teleop protocol](https://github.com/DarmawanRobotics/Pashupati/blob/dev/src/robot_bridge/PROTOCOL.md)
-over UDP to the robot's `teleop_udp_node`.
+over UDP to the robot's `teleop_udp_node`. With a key it speaks [protocol v2](docs/protocol-v2.md)
+instead: the same messages in sealed datagrams, after a handshake only a holder of the key
+gets through.
 
 ### Release
 

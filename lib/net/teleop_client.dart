@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import 'dart:ui' show Offset;
@@ -8,6 +7,10 @@ import 'package:flutter/foundation.dart';
 
 import '../protocol/messages.dart';
 import '../protocol/streams.dart';
+import '../protocol/v2/key.dart';
+import 'wire.dart';
+import 'wire_v1.dart';
+import 'wire_v2.dart';
 
 enum LinkStatus {
   /// Not connected and not trying.
@@ -22,7 +25,7 @@ enum LinkStatus {
   /// Was connected, telemetry stopped; reconnecting on its own.
   lost,
 
-  /// The robot rejected the token.
+  /// The robot rejected the token, or the key of protocol v2.
   denied,
 
   /// Another handheld is driving.
@@ -64,6 +67,9 @@ class _Pending {
 }
 
 /// UDP client of one robot: session, telemetry, commands, joystick and streams.
+///
+/// It speaks in the messages of wire.dart; a [Wire] puts them on the network: protocol v1, or
+/// v2 (sealed, docs/protocol-v2.md) when [connect] is given a key.
 class TeleopClient extends ChangeNotifier {
   static const _tick = Duration(milliseconds: 50);
   static const _helloConnecting = Duration(milliseconds: 300);
@@ -80,6 +86,8 @@ class TeleopClient extends ChangeNotifier {
   String _host = '';
   int _port = 9870;
   String _token = '';
+  String _key = '';
+  Wire? _wire;
   String handheldName = 'handheld';
   Timer? _timer;
   final _reassembler = Reassembler();
@@ -96,7 +104,8 @@ class TeleopClient extends ChangeNotifier {
 
   LinkStatus status = LinkStatus.idle;
 
-  /// Robot message for busy / unreachable.
+  /// Robot message for busy / unreachable; for denied over protocol v2 what was refused
+  /// ([Refused.key], [Refused.password] or [Refused.version]).
   String statusDetail = '';
   Welcome? welcome;
   RobotState state = const RobotState();
@@ -104,6 +113,9 @@ class TeleopClient extends ChangeNotifier {
 
   /// The token of this session; the robot's WebRTC video takes it too.
   String get token => _token;
+
+  /// The protocol version of this session: 2 (sealed) when it was started with a key, else 1.
+  int get protocol => _wire?.version ?? 1;
 
   /// Round trip in ms (smoothed), null before the first pong.
   double? rttMs;
@@ -155,12 +167,27 @@ class TeleopClient extends ChangeNotifier {
   }
 
   /// Starts a session with the robot at host:port (IP address or name).
-  Future<void> connect({required String host, required int port, required String token}) async {
+  ///
+  /// [key]: the key of protocol v2 as text (64 hex digits). With one the session is sealed and
+  /// never falls back to v1; a text that is no key is refused here. Empty: protocol v1.
+  Future<void> connect({
+    required String host,
+    required int port,
+    required String token,
+    String key = '',
+  }) async {
     disconnect();
     final attempt = ++_attempt;
     _host = host;
     _port = port;
     _token = token;
+    _key = key;
+    final wire = _wireFor(token, key);
+    if (wire == null) {
+      _setStatus(LinkStatus.denied, detail: Refused.key);
+      return;
+    }
+    _wire = wire;
     _setStatus(LinkStatus.connecting);
     try {
       final address = await _resolve(host);
@@ -208,15 +235,24 @@ class TeleopClient extends ChangeNotifier {
     }
   }
 
+  /// The wire of a session: v1 without a key, v2 with one; null when [key] is no key.
+  Wire? _wireFor(String token, String key) {
+    if (key.trim().isEmpty) return WireV1(token: token, transmit: _transmit, deliver: _onMessage);
+    final bytes = parseTeleopKey(key);
+    if (bytes == null) return null;
+    return WireV2(key: bytes, password: token, transmit: _transmit, deliver: _onMessage);
+  }
+
   /// Retries the last robot after denied / busy / unreachable.
-  Future<void> retry() => connect(host: _host, port: _port, token: _token);
+  Future<void> retry() => connect(host: _host, port: _port, token: _token, key: _key);
 
   /// Leaves the session; the robot zeroes the remote velocity at once.
   void disconnect() {
     if (isLive) {
-      _send({'t': 'joy', 'vx': 0.0, 'vy': 0.0, 'wz': 0.0});
-      _send({'t': 'bye'});
+      _send(const Joy(0, 0, 0));
+      _send(const Bye());
     }
+    _wire = null;
     _attempt++;
     _timer?.cancel();
     _timer = null;
@@ -271,7 +307,7 @@ class TeleopClient extends ChangeNotifier {
 
   void _sendJoy(DateTime now) {
     _lastJoy = now;
-    _send({'t': 'joy', 'vx': _vx, 'vy': _vy, 'wz': _wz});
+    _send(Joy(_vx, _vy, _wz));
   }
 
   /// Moves the pan-tilt-zoom camera: each -1..1 (right, up, in); zeros stop it.
@@ -285,7 +321,7 @@ class TeleopClient extends ChangeNotifier {
 
   void _sendPtz() {
     _ptzMoving = _pan != 0 || _tilt != 0 || _zoom != 0;
-    _send({'t': 'ptz', 'pan': _pan, 'tilt': _tilt, 'zoom': _zoom});
+    _send(PtzSpeeds(_pan, _tilt, _zoom));
   }
 
   /// Runs a named command and completes with the robot's acknowledgement.
@@ -317,7 +353,7 @@ class TeleopClient extends ChangeNotifier {
   Future<CommandResult> estop() {
     _estopWanted = true;
     drive(0, 0, 0);
-    if (isLive) _send({'t': 'joy', 'vx': 0.0, 'vy': 0.0, 'wz': 0.0});
+    if (isLive) _send(const Joy(0, 0, 0));
     return _command('estop', const {}, whileLost: true).then((result) {
       // a session that starts over asks again (see welcome); any other answer settles it
       // (while still connecting it waits for the session, too)
@@ -338,7 +374,7 @@ class TeleopClient extends ChangeNotifier {
     this.cameraName = cameraName ?? this.cameraName;
     if (!cameraEnabled) cameraFrame.value = null;
     if (!lidarEnabled) lidarPoints.value = null;
-    if (isLive) _send({'t': 'streams', ..._streams()});
+    if (isLive) _send(StreamsWanted(_streams()));
     notifyListeners();
   }
 
@@ -366,13 +402,18 @@ class TeleopClient extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _send(Map<String, Object?> message) {
+  void _send(ToRobot message) {
+    if (_socket == null || _address == null) return;
+    _wire?.send(message);
+  }
+
+  /// One datagram of the wire, to the robot.
+  void _transmit(Uint8List datagram) {
     final socket = _socket;
     final address = _address;
     if (socket == null || address == null) return;
-    message['k'] = _token;
     try {
-      socket.send(utf8.encode(jsonEncode(message)), address, _port);
+      socket.send(datagram, address, _port);
     } on SocketException {
       // Wi-Fi gone: the link check reports it, the next tick tries again.
     }
@@ -380,12 +421,12 @@ class TeleopClient extends ChangeNotifier {
 
   void _sendHello() {
     _lastHello = DateTime.now();
-    _send({'t': 'hello', 'name': handheldName, 'streams': _streams()});
+    _send(Hello(name: handheldName, streams: _streams()));
   }
 
   void _sendCommand(_Pending pending) {
     pending.lastSent = DateTime.now();
-    _send({'t': 'cmd', 'id': pending.id, 'name': pending.name, 'args': pending.args});
+    _send(Command(pending.id, pending.name, pending.args));
   }
 
   void _failPending(String reason) {
@@ -415,7 +456,7 @@ class TeleopClient extends ChangeNotifier {
         }
         if (now.difference(_lastPing) >= const Duration(seconds: 1)) {
           _lastPing = now;
-          _send({'t': 'ping', 'ts': now.millisecondsSinceEpoch});
+          _send(Ping(now.millisecondsSinceEpoch));
         }
         if (state.remote && !state.estop && now.difference(_lastJoy) >= _joyEvery) {
           _sendJoy(now);
@@ -463,25 +504,14 @@ class TeleopClient extends ChangeNotifier {
 
   void _onDatagram(Uint8List data) {
     if (data.isEmpty || !(isLive || status == LinkStatus.connecting)) return;
-    if (data[0] != 0x7B) {
-      final frame = _reassembler.push(data);
-      if (frame != null && isLive) _onFrame(frame);
-      return;
-    }
-    Object? message;
-    try {
-      message = jsonDecode(utf8.decode(data));
-    } on FormatException {
-      return;
-    }
-    if (message is Map<String, dynamic>) _onMessage(message);
+    _wire?.receive(data);
   }
 
-  void _onMessage(Map<String, dynamic> message) {
+  void _onMessage(FromRobot message) {
     final now = DateTime.now();
-    switch (message['t']) {
-      case 'welcome':
-        welcome = Welcome.fromJson(message);
+    switch (message) {
+      case Welcomed(:final fields):
+        welcome = Welcome.fromJson(fields);
         _lastState = now;
         if (status != LinkStatus.connected) {
           // A new session: the robot forgot the old command ids and restarts its frame counters.
@@ -493,9 +523,9 @@ class TeleopClient extends ChangeNotifier {
         } else {
           notifyListeners();
         }
-      case 'state':
+      case StateReport(:final fields):
         if (!isLive) return;
-        final next = RobotState.fromJson(message);
+        final next = RobotState.fromJson(fields);
         _trackLoss(next.seq);
         _trackTrail(next.pose);
         state = next;
@@ -506,40 +536,35 @@ class TeleopClient extends ChangeNotifier {
         } else {
           notifyListeners();
         }
-      case 'ack':
-        final pending = _pending[message['id']];
+      case CommandAnswer(:final id, :final ok, message: final text, :final data):
+        final pending = _pending[id];
         if (pending == null) return;
-        final ok = message['ok'];
         if (ok == null) {
           pending.accepted = true;
           return;
         }
         _pending.remove(pending.id);
-        final text = message['msg'];
-        pending.completer.complete(
-          CommandResult(ok == true, text is String ? text : '', message['data']),
-        );
-      case 'pong':
-        final ts = message['ts'];
-        if (ts is int) {
-          final rtt = (now.millisecondsSinceEpoch - ts).toDouble();
-          rttMs = rttMs == null ? rtt : rttMs! * 0.7 + rtt * 0.3;
-        }
-      case 'busy':
+        pending.completer.complete(CommandResult(ok, text, data));
+      case Pong(:final time):
+        final rtt = (now.millisecondsSinceEpoch - time).toDouble();
+        rttMs = rttMs == null ? rtt : rttMs! * 0.7 + rtt * 0.3;
+      case Busy(:final who):
         if (status == LinkStatus.connecting || status == LinkStatus.lost) {
           _timer?.cancel();
           _timer = null;
           _failPending('busy');
-          final text = message['msg'];
-          _setStatus(LinkStatus.busy, detail: text is String ? text : '');
+          _setStatus(LinkStatus.busy, detail: who);
         }
-      case 'denied':
+      case Refused(:final why):
         _timer?.cancel();
         _timer = null;
         _failPending('denied');
-        _setStatus(LinkStatus.denied);
-      case 'bye':
+        _setStatus(LinkStatus.denied, detail: why);
+      case Left():
         if (status == LinkStatus.connected) _setStatus(LinkStatus.lost);
+      case Piece(:final chunk):
+        final frame = _reassembler.add(chunk);
+        if (frame != null && isLive) _onFrame(frame);
     }
   }
 

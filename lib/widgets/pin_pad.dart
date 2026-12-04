@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../theme.dart';
+import '../theme/theme.dart';
 
 /// Asks for the admin PIN on a number pad; true when the right one was entered.
 Future<bool> askPin(
@@ -79,7 +79,7 @@ class _PinDialogState extends State<_PinDialog> with SingleTickerProviderStateMi
       insetPadding: const EdgeInsets.all(16),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: Palette.edge),
+        side: BorderSide(color: Palette.edge),
       ),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(22, 18, 22, 18),
@@ -92,7 +92,7 @@ class _PinDialogState extends State<_PinDialog> with SingleTickerProviderStateMi
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Icon(Icons.lock_rounded, color: Palette.auto, size: 22),
+                  Icon(Icons.lock_rounded, color: Palette.auto, size: 22),
                   const SizedBox(height: 10),
                   Text(widget.title, style: Txt.title),
                   const SizedBox(height: 14),
@@ -167,8 +167,8 @@ class _PinDialogState extends State<_PinDialog> with SingleTickerProviderStateMi
 
   Widget _key(String key) {
     final Widget face = switch (key) {
-      '<' => const Icon(Icons.backspace_outlined, size: 20, color: Palette.muted),
-      'x' => const Icon(Icons.close_rounded, size: 20, color: Palette.muted),
+      '<' => Icon(Icons.backspace_outlined, size: 20, color: Palette.muted),
+      'x' => Icon(Icons.close_rounded, size: 20, color: Palette.muted),
       _ => Text(key, style: Txt.title.copyWith(fontSize: 20)),
     };
     return SizedBox(

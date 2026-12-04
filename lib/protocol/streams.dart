@@ -22,6 +22,33 @@ class StreamFrame {
   final Uint8List payload;
 }
 
+/// One piece of a frame: which stream and frame, its place among the frame's pieces, its bytes.
+class StreamChunk {
+  const StreamChunk(this.stream, this.frame, this.index, this.count, this.data);
+
+  /// Reads a v1 stream datagram; null when it is not one.
+  static StreamChunk? parse(Uint8List datagram) {
+    if (datagram.length < headerSize) return null;
+    for (var i = 0; i < _magic.length; i++) {
+      if (datagram[i] != _magic[i]) return null;
+    }
+    final header = ByteData.sublistView(datagram, 0, headerSize);
+    return StreamChunk(
+      header.getUint8(4),
+      header.getUint32(5, Endian.little),
+      header.getUint16(9, Endian.little),
+      header.getUint16(11, Endian.little),
+      Uint8List.sublistView(datagram, headerSize),
+    );
+  }
+
+  final int stream;
+  final int frame;
+  final int index;
+  final int count;
+  final Uint8List data;
+}
+
 class _Partial {
   _Partial(this.frame, int count) : chunks = List<Uint8List?>.filled(count, null);
 
@@ -39,15 +66,13 @@ class Reassembler {
 
   /// Adds one datagram; returns the payload once its frame is complete.
   StreamFrame? push(Uint8List datagram) {
-    if (datagram.length < headerSize) return null;
-    for (var i = 0; i < _magic.length; i++) {
-      if (datagram[i] != _magic[i]) return null;
-    }
-    final header = ByteData.sublistView(datagram, 0, headerSize);
-    final stream = header.getUint8(4);
-    final frame = header.getUint32(5, Endian.little);
-    final index = header.getUint16(9, Endian.little);
-    final count = header.getUint16(11, Endian.little);
+    final chunk = StreamChunk.parse(datagram);
+    return chunk == null ? null : add(chunk);
+  }
+
+  /// Adds one piece; returns the payload once its frame is complete.
+  StreamFrame? add(StreamChunk chunk) {
+    final StreamChunk(:stream, :frame, :index, :count) = chunk;
     if (count == 0 || index >= count) return null;
 
     var partial = _frames[stream];
@@ -58,7 +83,7 @@ class Reassembler {
     }
     if (partial.chunks.length != count) return null;
     if (partial.chunks[index] == null) {
-      partial.chunks[index] = Uint8List.sublistView(datagram, headerSize);
+      partial.chunks[index] = chunk.data;
       partial.received++;
     }
     if (partial.received < count) return null;
