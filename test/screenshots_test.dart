@@ -16,7 +16,7 @@ import 'package:flutter_teleop/net/discovery.dart';
 import 'package:flutter_teleop/net/teleop_client.dart';
 import 'package:flutter_teleop/net/webrtc_video.dart';
 import 'package:flutter_teleop/protocol/messages.dart';
-import 'package:flutter_teleop/robots.dart';
+import 'package:flutter_teleop/robots/robots.dart';
 import 'package:flutter_teleop/screens/connect_screen.dart';
 import 'package:flutter_teleop/screens/drive_screen.dart';
 import 'package:flutter_teleop/screens/patrol_screen.dart';

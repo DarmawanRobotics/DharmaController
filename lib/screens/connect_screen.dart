@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 import '../net/robot_finder.dart';
 import '../net/teleop_client.dart';
 import '../protocol/messages.dart';
-import '../robots.dart';
+import '../robots/robots.dart';
 import '../settings.dart';
 import '../theme/theme.dart';
 import '../widgets/pin_pad.dart';

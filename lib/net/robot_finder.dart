@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import '../robots.dart';
+import '../robots/robots.dart';
 
 /// The handheld's own IPv4 addresses (Wi-Fi, Ethernet), without loopback.
 Future<List<String>> localAddresses() async {

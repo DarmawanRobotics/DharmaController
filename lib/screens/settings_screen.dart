@@ -4,8 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:gamepads/gamepads.dart';
 
 import '../net/webrtc_video.dart';
-import '../robot_actions.dart';
-import '../robots.dart';
+import '../robots/robot_actions.dart';
+import '../robots/robots.dart';
 import '../settings.dart';
 import '../theme/theme.dart';
 import 'connect_screen.dart' show appVersion;

@@ -1,7 +1,7 @@
 import 'dart:io';
 
-import 'package:flutter_teleop/robot_actions.dart';
-import 'package:flutter_teleop/robots.dart';
+import 'package:flutter_teleop/robots/robot_actions.dart';
+import 'package:flutter_teleop/robots/robots.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
