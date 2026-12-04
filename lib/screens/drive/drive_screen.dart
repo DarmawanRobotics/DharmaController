@@ -32,6 +32,7 @@ import '../patrol/inspection_look.dart';
 import '../patrol/patrol_screen.dart';
 import '../routes/routes_screen.dart';
 import '../settings/settings_screen.dart';
+import 'drive_layout.dart';
 import 'widgets/hold_button.dart';
 import 'widgets/view_box.dart';
 
@@ -685,20 +686,6 @@ class _DriveScreenState extends State<DriveScreen> {
 
   // ---------------------------------------------------------------- layout
 
-  /// Room the floating status bar, the bottom bar and the rail take at the edges.
-  static const _topHeight = 52.0;
-  static const _bottomHeight = 62.0;
-  static const _railWidth = 80.0;
-
-  /// The panels' see-through dark, as solid as the settings say.
-  Color get _glass => const Color(0xFF0B1216).withValues(alpha: s.settings.panelOpacity);
-
-  BoxDecoration _glassBox([double radius = 18]) => BoxDecoration(
-    color: _glass,
-    borderRadius: BorderRadius.circular(radius),
-    border: Border.all(color: const Color(0x1AFFFFFF)),
-  );
-
   @override
   Widget build(BuildContext context) {
     return PopScope<Object?>(
@@ -725,7 +712,7 @@ class _DriveScreenState extends State<DriveScreen> {
     final mapMain = s.settings.mainView == 'map';
     final side = (size.width * 0.27).clamp(168.0, 250.0);
     final insetHeight = side * 0.6;
-    const viewTop = _topHeight;
+    const viewTop = DriveLayout.topHeight;
     final overlay = _linkOverlay();
     final camera = _camera;
 
@@ -733,12 +720,12 @@ class _DriveScreenState extends State<DriveScreen> {
     // the rail is). With room under the small view they sit in the two lower corners, beside the
     // bottom bar and clear of the picture's middle; on a short or narrow screen above the bar.
     const stick = 128.0;
-    const stickEdge = _railWidth + 6;
+    const stickEdge = DriveLayout.railWidth + 6;
     final sticksLow =
         _touchSticks &&
         size.height - 28 - stick >= viewTop + insetHeight + 6 + 36 && // the view buttons end there
         size.width - 2 * (stickEdge + stick + 8) >= 300;
-    final stickBottom = sticksLow ? 28.0 : _bottomHeight + 34;
+    final stickBottom = sticksLow ? 28.0 : DriveLayout.bottomHeight + 34;
     final stickLeft = sticksLow ? stickEdge : side + 18;
     final besideSticks = sticksLow ? stickEdge + stick + 8 : 8.0;
 
@@ -779,8 +766,8 @@ class _DriveScreenState extends State<DriveScreen> {
       insets: EdgeInsets.only(
         left: side + 16,
         top: viewTop + 40,
-        bottom: _bottomHeight + 36,
-        right: _railWidth + 8,
+        bottom: DriveLayout.bottomHeight + 36,
+        right: DriveLayout.railWidth + 8,
       ),
     );
 
@@ -821,13 +808,13 @@ class _DriveScreenState extends State<DriveScreen> {
           right: sticksLow
               ? size.width / 2
               : (_touchSticks ? size.width - side - 8 : size.width / 2),
-          bottom: _bottomHeight + 2,
+          bottom: DriveLayout.bottomHeight + 2,
           child: Align(alignment: Alignment.centerLeft, child: _infoStrip(mapMain)),
         ),
         Positioned(
           key: const ValueKey('zoom'),
-          right: sticksLow ? besideSticks + 8 : _railWidth + 10,
-          bottom: _bottomHeight + 2,
+          right: sticksLow ? besideSticks + 8 : DriveLayout.railWidth + 10,
+          bottom: DriveLayout.bottomHeight + 2,
           child: _zoomFigures(mapMain),
         ),
 
@@ -856,8 +843,8 @@ class _DriveScreenState extends State<DriveScreen> {
           if (s.settings.controller != Controller.retroid)
             Positioned(
               key: const ValueKey('ptz-joy'),
-              right: _railWidth + 4,
-              bottom: _touchSticks ? stickBottom + stick + 8 : _bottomHeight + 36,
+              right: DriveLayout.railWidth + 4,
+              bottom: _touchSticks ? stickBottom + stick + 8 : DriveLayout.bottomHeight + 36,
               child: PtzJoyChip(on: _ptzJoy, onTap: _togglePtzJoy),
             ),
         ],
@@ -889,7 +876,7 @@ class _DriveScreenState extends State<DriveScreen> {
         Positioned(
           key: const ValueKey('notices'),
           left: side + 18,
-          right: _railWidth + 4,
+          right: DriveLayout.railWidth + 4,
           top: viewTop,
           child: _notices(mapMain),
         ),
@@ -900,8 +887,8 @@ class _DriveScreenState extends State<DriveScreen> {
           duration: const Duration(milliseconds: 220),
           curve: Curves.easeOutCubic,
           top: viewTop,
-          bottom: _bottomHeight,
-          right: _actionsOpen ? _railWidth : -320,
+          bottom: DriveLayout.bottomHeight,
+          right: _actionsOpen ? DriveLayout.railWidth : -320,
           width: 300,
           child: IgnorePointer(
             ignoring: !_actionsOpen,
@@ -924,7 +911,7 @@ class _DriveScreenState extends State<DriveScreen> {
         Positioned(
           key: const ValueKey('rail'),
           top: viewTop,
-          bottom: _bottomHeight,
+          bottom: DriveLayout.bottomHeight,
           right: 8,
           width: 64,
           child: _rail(),
@@ -1023,7 +1010,7 @@ class _DriveScreenState extends State<DriveScreen> {
     return Center(
       child: Container(
         height: 40,
-        decoration: _glassBox(20),
+        decoration: glassBox(s.settings.panelOpacity, 20),
         child: FittedBox(
           fit: BoxFit.scaleDown,
           child: Row(
@@ -1126,7 +1113,7 @@ class _DriveScreenState extends State<DriveScreen> {
       child: Tooltip(
         message: label,
         child: Material(
-          color: on ? Palette.auto.withValues(alpha: 0.28) : _glass,
+          color: on ? Palette.auto.withValues(alpha: 0.28) : glassColor(s.settings.panelOpacity),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
             side: BorderSide(color: on ? Palette.auto : const Color(0x1AFFFFFF)),
@@ -1397,7 +1384,7 @@ class _DriveScreenState extends State<DriveScreen> {
     final language = s.settings.language;
     final connected = client.status == LinkStatus.connected;
     return Container(
-      decoration: _glassBox(20),
+      decoration: glassBox(s.settings.panelOpacity, 20),
       child: LayoutBuilder(
         builder: (context, box) {
           // the tiles share what STOP leaves, 30 to 46 px each
@@ -1485,7 +1472,7 @@ class _DriveScreenState extends State<DriveScreen> {
       },
     );
     return Container(
-      decoration: _glassBox(20).copyWith(
+      decoration: glassBox(s.settings.panelOpacity, 20).copyWith(
         color: const Color(0xFF0B1216).withValues(alpha: math.max(0.85, s.settings.panelOpacity)),
       ),
       clipBehavior: Clip.antiAlias,
@@ -1665,7 +1652,7 @@ class _DriveScreenState extends State<DriveScreen> {
       child: Container(
         height: 52,
         padding: const EdgeInsets.symmetric(horizontal: 6),
-        decoration: _glassBox(26),
+        decoration: glassBox(s.settings.panelOpacity, 26),
         child: SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: Row(
