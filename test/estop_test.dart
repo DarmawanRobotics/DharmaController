@@ -2,8 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_teleop/net/teleop_client.dart';
+import 'package:flutter_test/flutter_test.dart';
 
 /// A robot on the loopback that answers hello and records what the handheld sends.
 class FakeRobot {

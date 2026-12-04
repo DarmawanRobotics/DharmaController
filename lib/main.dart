@@ -7,8 +7,8 @@ import 'input/gamepad_input.dart';
 import 'net/discovery.dart';
 import 'net/teleop_client.dart';
 import 'net/webrtc_video.dart';
-import 'screens/connect_screen.dart';
 import 'robots.dart';
+import 'screens/connect_screen.dart';
 import 'settings.dart';
 import 'theme.dart';
 

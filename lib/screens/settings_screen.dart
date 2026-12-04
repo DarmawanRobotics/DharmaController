@@ -6,9 +6,9 @@ import 'package:gamepads/gamepads.dart';
 import '../net/webrtc_video.dart';
 import '../robot_actions.dart';
 import '../robots.dart';
-import 'connect_screen.dart' show appVersion;
 import '../settings.dart';
 import '../theme.dart';
+import 'connect_screen.dart' show appVersion;
 
 /// Settings. Control, display and patrol apply at once (the gear while driving); the robot
 /// connection and the gamepad test only in [admin] mode (three taps on the version).

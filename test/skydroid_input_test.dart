@@ -1,5 +1,5 @@
-import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_teleop/input/skydroid_input.dart';
+import 'package:flutter_test/flutter_test.dart';
 
 /// Twelve H12 channels: sticks 1..4, keys A 5 and B 6, switch E 7, keys C 9 and D 10.
 List<int> channels({
