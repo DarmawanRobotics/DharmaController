@@ -1,11 +1,10 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../theme/theme.dart';
 
 /// A fact under the robot's name: its address, battery, who drives it.
 class RobotFact extends StatelessWidget {
-  const RobotFact({super.key, required this.icon, required this.text, Color? color})
-    : _color = color;
+  const RobotFact({super.key, required this.icon, required this.text, this._color});
 
   final IconData icon;
   final String text;

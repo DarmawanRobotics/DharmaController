@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../screens/connect/connect_screen.dart';
 import '../theme/theme.dart';

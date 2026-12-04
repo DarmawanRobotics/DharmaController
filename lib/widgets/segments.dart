@@ -1,11 +1,11 @@
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../theme/theme.dart';
 
 /// One choice of a [Segments] switch.
 class Segment<T> {
-  const Segment(this.value, this.label, {Color? color, this.icon}) : _color = color;
+  const Segment(this.value, this.label, {this._color, this.icon});
 
   final T value;
   final String label;

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../theme/theme.dart';
 
@@ -9,10 +9,9 @@ class Glass extends StatelessWidget {
     required this.child,
     this.padding = const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
     this.radius = 12,
-    Color? color,
-    Color? border,
-  }) : _color = color,
-       _border = border;
+    this._color,
+    this._border,
+  });
 
   final Widget child;
   final EdgeInsetsGeometry padding;

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../theme/theme.dart';
 
@@ -30,8 +30,7 @@ class StatusCell extends StatelessWidget {
 
 /// An icon and a value in one line, for a [StatusCell].
 class CellValue extends StatelessWidget {
-  const CellValue({super.key, required this.text, this.icon, Color? color, this.lead})
-    : _color = color;
+  const CellValue({super.key, required this.text, this.icon, this._color, this.lead});
 
   final String text;
   final IconData? icon;

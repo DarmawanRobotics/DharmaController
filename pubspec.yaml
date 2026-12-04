@@ -4,8 +4,8 @@ publish_to: none
 version: 3.0.0+32
 
 environment:
-  sdk: ^3.9.0
-  flutter: ">=3.35.0"
+  sdk: ^3.13.0
+  flutter: ">=3.47.0"
 
 dependencies:
   cryptography: ^2.9.0
@@ -13,6 +13,7 @@ dependencies:
     sdk: flutter
   flutter_webrtc: ^1.6.2
   gamepads: ^0.1.12
+  material_ui: ^1.12.0
   shared_preferences: ^2.3.0
 
 dev_dependencies:

@@ -104,7 +104,7 @@ app's admin settings.
 
 ## Build
 
-Flutter 3.35 or newer, the handheld on USB.
+Flutter 3.47 or newer, the handheld on USB.
 
 ```bash
 flutter pub get

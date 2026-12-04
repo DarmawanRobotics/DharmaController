@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../theme/theme.dart';
 
@@ -97,9 +97,8 @@ class _StickPainter extends CustomPainter {
     canvas.drawRRect(
       track,
       Paint()
-        ..shader = RadialGradient(
-          colors: const [Color(0x0A000000), Color(0x24000000)],
-        ).createShader(Rect.fromCircle(center: center, radius: radius)),
+        ..shader = RadialGradient(colors: const [Color(0x0A000000), Color(0x24000000)])
+            .createShader(Rect.fromCircle(center: center, radius: radius)),
     );
     canvas.drawRRect(
       track,

@@ -40,13 +40,12 @@ class _Attempt {
 /// usable until the robot has taken the new one: an emergency stop still goes out over it.
 class WireV2 extends Wire {
   WireV2({
-    required Uint8List key,
+    required this._key,
     required this.password,
     required super.transmit,
     required super.deliver,
     Random? random,
-  }) : _key = key,
-       _random = random ?? Random.secure();
+  }) : _random = random ?? Random.secure();
 
   /// After this long without an answer a handshake starts over with new keys.
   static const _patience = Duration(seconds: 2);

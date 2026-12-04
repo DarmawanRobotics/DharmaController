@@ -1,10 +1,10 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../theme/theme.dart';
 
 /// Message shown briefly under the icons.
 class Toast {
-  const Toast(this.text, {Color? color, this.icon}) : _color = color;
+  const Toast(this.text, {this._color, this.icon});
 
   final String text;
   Color get color => _color ?? Palette.text;

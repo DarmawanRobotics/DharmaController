@@ -268,8 +268,7 @@ const stringsId = <String, String>{
   'h12_right': 'Geser kanan',
   'h12_turn': 'Putar kanan',
   'h12_invert': 'Balik',
-  'help_h12':
-      'G12: stik kiri jalan, stik kanan putar, A AUTO / REMOTE, B STOP, C / D kecepatan, switch E level kecepatan',
+  'help_h12': 'G12: stik kiri jalan, stik kanan putar, A AUTO / REMOTE, B STOP, C / D kecepatan, switch E level kecepatan',
   'controller': 'Controller',
   'controller_auto': 'Otomatis',
   'controller_detected': 'terdeteksi otomatis',

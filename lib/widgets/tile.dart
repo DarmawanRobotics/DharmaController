@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../theme/theme.dart';
 
@@ -10,13 +10,13 @@ class Tile extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.onPressed,
-    Color? tint,
+    this._tint,
     this.active = false,
     this.busy = false,
     this.width = 64,
     this.height = 46,
     this.framed = true,
-  }) : _tint = tint;
+  });
 
   final IconData icon;
   final String label;
