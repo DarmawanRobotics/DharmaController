@@ -117,4 +117,22 @@ void main() {
     await settings.update(handheldName: 'Retroid Budi');
     expect(settings.handheldName, 'Retroid Budi');
   });
+
+  test('touch sticks hidden while a finger held one come back at rest', () async {
+    final settings = await settingsWith({'controller': 'g12'});
+    final skydroid = SkydroidInput()..onEvent(List.filled(12, 1500));
+    final sticks = Sticks(skydroid: skydroid, gamepad: GamepadInput())
+      ..touch(left: const Offset(0, 1), right: const Offset(1, 0));
+    expect(sticks.read(settings).source, StickSource.skydroid); // the screen does not drive
+    expect(sticks.left, Offset.zero);
+    expect(sticks.right, Offset.zero);
+  });
+
+  test('rest puts the touch sticks back in the middle', () async {
+    final settings = await settingsWith({});
+    final sticks = Sticks(skydroid: SkydroidInput(), gamepad: GamepadInput())
+      ..touch(left: const Offset(0, 1))
+      ..rest();
+    expect(sticks.read(settings).strongest, 0);
+  });
 }

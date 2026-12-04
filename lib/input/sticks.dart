@@ -47,6 +47,13 @@ class Sticks extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// The touch sticks at rest, without telling anyone: a stick taken off the screen while a
+  /// finger held it never reports its release.
+  void rest() {
+    _left = Offset.zero;
+    _right = Offset.zero;
+  }
+
   /// Keys held now as forward, right, turn right (each -1, 0 or 1); null when none is held.
   static (double, double, double)? keys() {
     final held = HardwareKeyboard.instance.logicalKeysPressed;
@@ -90,6 +97,7 @@ class Sticks extends ChangeNotifier {
   /// The command of the source that drives now.
   StickReading read(AppSettings settings) {
     final from = source(settings);
+    if (from != StickSource.touch) rest(); // hidden touch sticks do not come back deflected
     if (from == StickSource.skydroid) {
       final map = settings.skydroidChannels;
       final invert = settings.skydroidInvert;

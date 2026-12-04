@@ -140,7 +140,8 @@ class _DriveScreenState extends State<DriveScreen> {
     _buttons = s.gamepad.presses.listen(_onButton);
     _keys = s.skydroid.presses.listen(_onSkydroidKey);
     _levels = s.skydroid.levels.listen(_setGear);
-    _lifecycle = AppLifecycleListener(onPause: _suspend, onResume: _resume);
+    _lifecycle = AppLifecycleListener(onInactive: _rest, onPause: _suspend, onResume: _resume);
+    s.sticks.rest(); // a touch stick held when the last drive screen closed
     HardwareKeyboard.instance.addHandler(_onKey);
     client.addListener(_onClient);
     s.settings.addListener(_syncStreams);
@@ -160,6 +161,7 @@ class _DriveScreenState extends State<DriveScreen> {
     _keys?.cancel();
     _levels?.cancel();
     _lifecycle.dispose();
+    s.sticks.rest();
     HardwareKeyboard.instance.removeHandler(_onKey);
     client.removeListener(_onClient);
     s.settings.removeListener(_syncStreams);
@@ -643,8 +645,17 @@ class _DriveScreenState extends State<DriveScreen> {
     Navigator.of(context).pop();
   }
 
+  /// The app lost the focus (the notification shade, a system dialog) or left the screen: the
+  /// sticks' and buttons' events stop coming, so what they last read must not drive on.
+  void _rest() {
+    s.gamepad.rest();
+    s.sticks.rest();
+    client.drive(0, 0, 0);
+  }
+
   /// The app went to the background: let the robot go rather than hold a session.
   void _suspend() {
+    _rest();
     if (client.status == LinkStatus.idle) return;
     _suspended = true;
     client.disconnect();
