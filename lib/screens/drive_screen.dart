@@ -210,6 +210,7 @@ class _DriveScreenState extends State<DriveScreen> {
     if (pushing &&
         !_hinted &&
         client.status == LinkStatus.connected &&
+        state.seq != 0 && // the robot has said what it is doing (a patrol is not taken over blind)
         !state.remote &&
         !state.estop) {
       _hinted = true;
@@ -406,6 +407,8 @@ class _DriveScreenState extends State<DriveScreen> {
 
   void _setMode(String mode) {
     if (_busy.contains('set_mode')) return;
+    // AUTO asked for with a stick pushed: the sticks do not take the robot straight back
+    if (mode == 'auto') _hinted = true;
     _run('set_mode', args: {'mode': mode}, label: mode.toUpperCase(), quiet: true);
   }
 
