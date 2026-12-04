@@ -19,7 +19,7 @@ class InfoBadge extends StatelessWidget {
     final badge = Container(
       padding: const EdgeInsets.fromLTRB(8, 4, 9, 4),
       decoration: BoxDecoration(
-        color: const Color(0xB3000000),
+        color: Palette.shade.withAlpha(0xB3),
         borderRadius: BorderRadius.circular(20),
       ),
       child: Row(

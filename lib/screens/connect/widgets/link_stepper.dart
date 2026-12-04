@@ -15,7 +15,7 @@ class LinkStepper extends StatelessWidget {
     LinkStep.busy => Palette.auto,
     LinkStep.warn => Palette.caution,
     LinkStep.failed => Palette.stop,
-    LinkStep.waiting => const Color(0xFF3A4A52),
+    LinkStep.waiting => Palette.faint,
   };
 
   @override

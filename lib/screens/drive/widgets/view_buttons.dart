@@ -40,7 +40,7 @@ class ViewButtons extends StatelessWidget {
           color: on ? Palette.auto.withValues(alpha: 0.28) : glassColor(s.settings.panelOpacity),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
-            side: BorderSide(color: on ? Palette.auto : const Color(0x1AFFFFFF)),
+            side: BorderSide(color: on ? Palette.auto : Palette.tint.withAlpha(0x1A)),
           ),
           child: InkWell(
             borderRadius: BorderRadius.circular(12),

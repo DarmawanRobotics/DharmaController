@@ -13,7 +13,7 @@ class ConnectBackdrop extends CustomPainter {
       Offset.zero & size,
       Paint()
         ..shader = RadialGradient(
-          colors: [Color(0xFF14232A), Palette.night],
+          colors: [Palette.glow, Palette.night],
           stops: const [0, 1],
         ).createShader(Rect.fromCircle(center: light, radius: size.width * 0.45)),
     );

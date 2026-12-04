@@ -22,7 +22,7 @@ class ToastView extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.fromLTRB(10, 7, 14, 7),
       decoration: BoxDecoration(
-        color: const Color(0xE60B1216),
+        color: Palette.veil.withAlpha(0xE6),
         borderRadius: BorderRadius.circular(22),
         border: Border.all(color: toast.color.withValues(alpha: 0.35)),
         boxShadow: const [

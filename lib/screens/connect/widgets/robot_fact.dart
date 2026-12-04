@@ -17,9 +17,9 @@ class RobotFact extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.fromLTRB(9, 5, 11, 5),
       decoration: BoxDecoration(
-        color: const Color(0x12FFFFFF),
+        color: Palette.tint.withAlpha(0x12),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0x14FFFFFF)),
+        border: Border.all(color: Palette.tint.withAlpha(0x14)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -45,9 +45,9 @@ class BatteryFact extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.fromLTRB(10, 5, 11, 5),
       decoration: BoxDecoration(
-        color: const Color(0x12FFFFFF),
+        color: Palette.tint.withAlpha(0x12),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0x14FFFFFF)),
+        border: Border.all(color: Palette.tint.withAlpha(0x14)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,

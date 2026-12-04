@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../theme/theme.dart';
+
 /// The camera or the map, full screen or as the small framed box that swaps them on tap.
 ///
 /// The same widget in both places, so a view keeps its state (the decoded video) when moved.
@@ -15,7 +17,7 @@ class ViewBox extends StatelessWidget {
   Widget build(BuildContext context) {
     final small = onTap != null;
     final radius = BorderRadius.circular(small ? 14 : 0);
-    final frame = Border.all(color: Colors.white.withValues(alpha: 0.35));
+    final frame = Border.all(color: Palette.tint.withValues(alpha: 0.35));
     return GestureDetector(
       onTap: onTap,
       child: DecoratedBox(

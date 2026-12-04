@@ -66,7 +66,7 @@ class _ConnectButtonState extends State<ConnectButton> with SingleTickerProvider
               ],
       ),
       child: Material(
-        color: connecting ? const Color(0x14FFFFFF) : Palette.remote,
+        color: connecting ? Palette.tint.withAlpha(0x14) : Palette.remote,
         shape: StadiumBorder(
           side: BorderSide(color: connecting ? Palette.edge : Colors.transparent),
         ),
@@ -82,10 +82,14 @@ class _ConnectButtonState extends State<ConnectButton> with SingleTickerProvider
                     builder: (context, _) => FractionallySizedBox(
                       alignment: Alignment(-1 + 2 * _sweep.value, 0),
                       widthFactor: 0.4,
-                      child: const DecoratedBox(
+                      child: DecoratedBox(
                         decoration: BoxDecoration(
                           gradient: LinearGradient(
-                            colors: [Color(0x004FD1C5), Color(0x404FD1C5), Color(0x004FD1C5)],
+                            colors: [
+                              Palette.auto.withAlpha(0),
+                              Palette.auto.withAlpha(0x40),
+                              Palette.auto.withAlpha(0),
+                            ],
                           ),
                         ),
                       ),

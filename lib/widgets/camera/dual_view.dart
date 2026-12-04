@@ -25,7 +25,7 @@ class DualPainter extends CustomPainter {
     // a hairline between the two
     canvas.drawRect(
       Rect.fromLTWH(size.width / 2 - 1, 0, 2, size.height),
-      Paint()..color = const Color(0xCC000000),
+      Paint()..color = Palette.shade.withAlpha(0xCC),
     );
   }
 
@@ -50,7 +50,7 @@ class SplitNames extends StatelessWidget {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
             decoration: BoxDecoration(
-              color: const Color(0xB3000000),
+              color: Palette.shade.withAlpha(0xB3),
               borderRadius: BorderRadius.circular(6),
             ),
             child: Text(text.toUpperCase(), style: Txt.micro.copyWith(color: Palette.text)),

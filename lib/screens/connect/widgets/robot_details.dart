@@ -97,10 +97,10 @@ class RobotDetails extends StatelessWidget {
           alignment: Alignment.centerLeft,
           child: ShaderMask(
             blendMode: BlendMode.srcIn,
-            shaderCallback: (rect) => const LinearGradient(
+            shaderCallback: (rect) => LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
-              colors: [Colors.white, Color(0xFFBFEFEA)],
+              colors: [Palette.tint, Palette.shine],
             ).createShader(rect),
             child: Text(
               robot.name,

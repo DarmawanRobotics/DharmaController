@@ -57,7 +57,7 @@ class TagPainter extends CustomPainter {
     final painter = TextPainter(
       text: TextSpan(
         text: text,
-        style: Txt.label.copyWith(color: Palette.night),
+        style: Txt.label.copyWith(color: Palette.ink),
       ),
       textDirection: TextDirection.ltr,
     )..layout();

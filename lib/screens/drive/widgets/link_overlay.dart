@@ -36,7 +36,7 @@ class LinkOverlay extends StatelessWidget {
         return IgnorePointer(
           child: Center(
             child: Glass(
-              color: const Color(0xE60B1216),
+              color: Palette.veil.withAlpha(0xE6),
               radius: 24,
               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
               child: Row(
@@ -70,7 +70,7 @@ class LinkOverlay extends StatelessWidget {
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 400),
                 child: Glass(
-                  color: const Color(0xF20B1216),
+                  color: Palette.veil.withAlpha(0xF2),
                   radius: 22,
                   padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
                   child: Column(

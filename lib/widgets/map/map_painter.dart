@@ -260,7 +260,7 @@ class MapPainter extends CustomPainter {
   void _grid(Canvas canvas, Size size, Offset Function(double, double) toScreen) {
     final step = _step;
     final paint = Paint()
-      ..color = const Color(0x14FFFFFF)
+      ..color = Palette.tint.withAlpha(0x14)
       ..strokeWidth = 1;
     final reach = size.longestSide / scale; // more than half the diagonal, in metres
     final cx = center.dx, cy = center.dy;

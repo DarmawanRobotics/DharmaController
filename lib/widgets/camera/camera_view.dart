@@ -258,7 +258,7 @@ class _CameraViewState extends State<CameraView> {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
           decoration: BoxDecoration(
-            color: const Color(0xB3000000),
+            color: Palette.shade.withAlpha(0xB3),
             borderRadius: BorderRadius.circular(3),
           ),
           child: Row(

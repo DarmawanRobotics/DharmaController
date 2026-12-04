@@ -31,7 +31,7 @@ class _GridPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     canvas.drawRect(Offset.zero & size, Paint()..color = Palette.night);
     final line = Paint()
-      ..color = const Color(0x12FFFFFF)
+      ..color = Palette.tint.withAlpha(0x12)
       ..strokeWidth = 1;
     const step = 48.0;
     for (var x = size.width / 2 % step; x < size.width; x += step) {

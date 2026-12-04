@@ -7,7 +7,7 @@ TextStyle figureStyle(Color color, [double size = 12.5]) => Txt.figure.copyWith(
   fontSize: size,
   color: color,
   fontWeight: FontWeight.w700,
-  shadows: const [Shadow(color: Color(0xE6000000), blurRadius: 6)],
+  shadows: [Shadow(color: Palette.shade.withAlpha(0xE6), blurRadius: 6)],
 );
 
 /// One figure of the quiet line along the bottom of the view.

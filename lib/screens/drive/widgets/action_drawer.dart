@@ -52,9 +52,10 @@ class ActionDrawer extends StatelessWidget {
       },
     );
     return Container(
-      decoration: glassBox(s.settings.panelOpacity, 20).copyWith(
-        color: const Color(0xFF0B1216).withValues(alpha: math.max(0.85, s.settings.panelOpacity)),
-      ),
+      decoration: glassBox(
+        s.settings.panelOpacity,
+        20,
+      ).copyWith(color: Palette.veil.withValues(alpha: math.max(0.85, s.settings.panelOpacity))),
       clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -60,7 +60,8 @@ class Segments<T> extends StatelessWidget {
 
   Widget _segment(Segment<T> segment, bool on) {
     final dark = segment.color.computeLuminance() > 0.4;
-    final ink = on ? (dark ? Palette.night : Colors.white) : Palette.muted;
+    // on the fill, whichever of the two reads on it
+    final ink = on ? (dark ? const Color(0xFF080D10) : Colors.white) : Palette.muted;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: on || onSelect == null

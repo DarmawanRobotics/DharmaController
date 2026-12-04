@@ -65,7 +65,7 @@ ThemeData buildTheme() {
     ),
     switchTheme: SwitchThemeData(
       thumbColor: WidgetStateProperty.resolveWith(
-        (states) => states.contains(WidgetState.selected) ? Palette.night : Palette.muted,
+        (states) => states.contains(WidgetState.selected) ? Palette.ink : Palette.muted,
       ),
       trackColor: WidgetStateProperty.resolveWith(
         (states) => states.contains(WidgetState.selected) ? Palette.auto : Palette.raised,

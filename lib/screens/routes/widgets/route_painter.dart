@@ -33,7 +33,7 @@ class RoutePainter extends CustomPainter {
 
     // a metre grid, faint
     final grid = Paint()
-      ..color = const Color(0x0FFFFFFF)
+      ..color = Palette.tint.withAlpha(0x0F)
       ..strokeWidth = 1;
     final step = scale >= 24 ? 1.0 : (scale >= 6 ? 5.0 : 10.0);
     for (var x = (minX / step).floor() * step; x <= maxX + step; x += step) {

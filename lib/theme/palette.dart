@@ -20,6 +20,13 @@ class PaletteData {
     required this.stop,
     required this.ok,
     required this.caution,
+    required this.veil,
+    required this.tint,
+    required this.shade,
+    required this.ink,
+    required this.glow,
+    required this.faint,
+    required this.shine,
   });
 
   final Brightness brightness;
@@ -52,6 +59,27 @@ class PaletteData {
   final Color stop;
   final Color ok;
   final Color caution;
+
+  /// What a see-through panel over the picture is made of; its users set how solid.
+  final Color veil;
+
+  /// Lifts a surface a little when laid over it thinly: a chip, a hairline, a grid.
+  final Color tint;
+
+  /// Goes under text that sits on the picture itself: a shadow, a chip.
+  final Color shade;
+
+  /// Text on a fill of [auto], [remote] or [caution].
+  final Color ink;
+
+  /// The lit top of the start screen's backdrop.
+  final Color glow;
+
+  /// A mark that is there but not lit: a step still to come.
+  final Color faint;
+
+  /// The far end of the sheen across a robot's name.
+  final Color shine;
 }
 
 /// Dark glass over the video: indoors and at night.
@@ -73,6 +101,13 @@ const darkPalette = PaletteData(
   stop: Color(0xFFFF4D4F),
   ok: Color(0xFF59D98E),
   caution: Color(0xFFF5CD47),
+  veil: Color(0xFF0B1216),
+  tint: Color(0xFFFFFFFF),
+  shade: Color(0xFF000000),
+  ink: Color(0xFF080D10),
+  glow: Color(0xFF14232A),
+  faint: Color(0xFF3A4A52),
+  shine: Color(0xFFBFEFEA),
 );
 
 /// Colours of the handheld, and one colour per driver. They come from the set in use
@@ -114,5 +149,26 @@ abstract final class Palette {
   static Color get stop => _now.stop;
   static Color get ok => _now.ok;
   static Color get caution => _now.caution;
+
+  /// What a see-through panel over the picture is made of; its users set how solid.
+  static Color get veil => _now.veil;
+
+  /// Lifts a surface a little when laid over it thinly: a chip, a hairline, a grid.
+  static Color get tint => _now.tint;
+
+  /// Goes under text that sits on the picture itself: a shadow, a chip.
+  static Color get shade => _now.shade;
+
+  /// Text on a fill of [auto], [remote] or [caution].
+  static Color get ink => _now.ink;
+
+  /// The lit top of the start screen's backdrop.
+  static Color get glow => _now.glow;
+
+  /// A mark that is there but not lit: a step still to come.
+  static Color get faint => _now.faint;
+
+  /// The far end of the sheen across a robot's name.
+  static Color get shine => _now.shine;
   static Color forMode(String mode) => mode == 'remote' ? remote : auto;
 }

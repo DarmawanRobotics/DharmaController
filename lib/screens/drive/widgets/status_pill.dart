@@ -49,7 +49,7 @@ class StatusPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Glass(
-      color: const Color(0xE60B1216),
+      color: Palette.veil.withAlpha(0xE6),
       border: color.withValues(alpha: 0.5),
       radius: 22,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
