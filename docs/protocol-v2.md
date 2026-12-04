@@ -107,6 +107,12 @@ robot gives the same answer to the same request. After 2 s without an answer the
 over with a new session number and a new key pair. Once it has the answer it repeats the session
 open the same way.
 
+**Coming back.** A handheld that has not had the robot's state for 1.5 s calls the link lost
+and starts a new handshake every second. Until the robot has taken the new session the old one
+stays as it was at both ends: an emergency stop pressed meanwhile goes out over it at once, and
+is asked again in the new session. When the old session is heard again before the robot's
+answer, the handheld keeps it and drops the handshake.
+
 ## 4. Sealed APDUs
 
 Every APDU after the handshake is sealed with ChaCha20-Poly1305 (RFC 8439):
