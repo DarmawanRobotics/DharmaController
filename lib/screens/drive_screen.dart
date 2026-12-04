@@ -31,7 +31,7 @@ import '../widgets/touch_stick.dart';
 import 'patrol/inspection_look.dart';
 import 'patrol/patrol_screen.dart';
 import 'routes/routes_screen.dart';
-import 'settings_screen.dart';
+import 'settings/settings_screen.dart';
 
 /// Home while connected: the camera and the map (tap the small box to swap them), STOP and the
 /// robot's own actions on the right, mapping, patrol, the camera recorder and an inspection at

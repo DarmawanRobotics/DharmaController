@@ -23,7 +23,7 @@ import 'package:flutter_teleop/screens/connect/connect_screen.dart';
 import 'package:flutter_teleop/screens/drive_screen.dart';
 import 'package:flutter_teleop/screens/patrol/patrol_screen.dart';
 import 'package:flutter_teleop/screens/routes/routes_screen.dart';
-import 'package:flutter_teleop/screens/settings_screen.dart';
+import 'package:flutter_teleop/screens/settings/settings_screen.dart';
 import 'package:flutter_teleop/theme/theme.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';

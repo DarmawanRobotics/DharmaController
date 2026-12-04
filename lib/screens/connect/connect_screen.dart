@@ -10,7 +10,7 @@ import '../../robots/robots.dart';
 import '../../theme/theme.dart';
 import '../../widgets/pin_pad.dart';
 import '../drive_screen.dart';
-import '../settings_screen.dart';
+import '../settings/settings_screen.dart';
 import 'widgets/connect_backdrop.dart';
 import 'widgets/connect_footer.dart';
 import 'widgets/connect_header.dart';

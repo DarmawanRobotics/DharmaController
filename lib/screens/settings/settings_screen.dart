@@ -3,14 +3,16 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:gamepads/gamepads.dart';
 
-import '../app/app_settings.dart';
-import '../app/services.dart';
-import '../app/version.dart' show appVersion;
-import '../net/webrtc_video.dart';
-import '../robots/robot_actions.dart';
-import '../robots/robots.dart';
-import '../theme/theme.dart';
-import '../widgets/form_rows.dart';
+import '../../app/app_settings.dart';
+import '../../app/services.dart';
+import '../../app/version.dart' show appVersion;
+import '../../net/webrtc_video.dart';
+import '../../robots/robot_actions.dart';
+import '../../robots/robots.dart';
+import '../../theme/theme.dart';
+import '../../widgets/form_rows.dart';
+import 'widgets/stick_dot.dart';
+import 'widgets/tab_tile.dart';
 
 /// Settings. Control, display and patrol apply at once (the gear while driving); the robot
 /// connection and the gamepad test only in [admin] mode (three taps on the version).
@@ -130,7 +132,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ),
                         const SizedBox(height: 10),
                         for (final (id, icon, label) in tabs)
-                          _TabTile(
+                          TabTile(
                             icon: icon,
                             label: label,
                             selected: _tab == id,
@@ -636,12 +638,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
               height: 74,
               child: Row(
                 children: [
-                  _StickDot(
+                  StickDot(
                     x: pad.axis(GamepadAxis.leftStickX),
                     y: pad.axis(GamepadAxis.leftStickY),
                   ),
                   const SizedBox(width: 12),
-                  _StickDot(
+                  StickDot(
                     x: pad.axis(GamepadAxis.rightStickX),
                     y: pad.axis(GamepadAxis.rightStickY),
                   ),
@@ -660,91 +662,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ],
         );
       },
-    );
-  }
-}
-
-/// One stick of the physical gamepad as a dot in a circle.
-class _StickDot extends StatelessWidget {
-  const _StickDot({required this.x, required this.y});
-
-  final double x;
-  final double y;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox.square(dimension: 70, child: CustomPaint(painter: _StickDotPainter(x, y)));
-  }
-}
-
-class _StickDotPainter extends CustomPainter {
-  _StickDotPainter(this.x, this.y);
-
-  final double x;
-  final double y;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = size.center(Offset.zero);
-    final radius = size.shortestSide / 2 - 4;
-    canvas.drawCircle(
-      center,
-      radius,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..color = Palette.line,
-    );
-    canvas.drawCircle(center + Offset(x * radius, -y * radius), 6, Paint()..color = Palette.remote);
-  }
-
-  @override
-  bool shouldRepaint(_StickDotPainter oldDelegate) => oldDelegate.x != x || oldDelegate.y != y;
-}
-
-/// A section in the column on the left: its icon and name, lit when shown.
-class _TabTile extends StatelessWidget {
-  const _TabTile({
-    required this.icon,
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
-      child: Material(
-        color: selected ? Palette.auto.withValues(alpha: 0.14) : Colors.transparent,
-        borderRadius: BorderRadius.circular(14),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(14),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-            child: Row(
-              children: [
-                Icon(icon, size: 19, color: selected ? Palette.auto : Palette.muted),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    label,
-                    style: Txt.label.copyWith(
-                      fontSize: 14,
-                      color: selected ? Palette.text : Palette.muted,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
     );
   }
 }
