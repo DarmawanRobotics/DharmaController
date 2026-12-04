@@ -17,7 +17,7 @@ class StatusCell extends StatelessWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Text(label.toUpperCase(), style: Txt.micro.copyWith(fontSize: 8.5)),
+          Text(label.toUpperCase(), style: Txt.micro.copyWith(fontSize: 10)),
           const SizedBox(height: 3),
           value,
         ],

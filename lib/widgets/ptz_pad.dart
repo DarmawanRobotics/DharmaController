@@ -24,7 +24,7 @@ class PtzReadout extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.baseline,
         textBaseline: TextBaseline.alphabetic,
         children: [
-          Text(label, style: Txt.micro.copyWith(fontSize: 10, shadows: _shadow)),
+          Text(label, style: Txt.micro.copyWith(shadows: _shadow)),
           const SizedBox(width: 3),
           Text(
             value,

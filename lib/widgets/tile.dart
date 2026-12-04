@@ -80,15 +80,17 @@ class Tile extends StatelessWidget {
                 SizedBox(height: height < 40 ? 2 : 3),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 3),
-                  child: Text(
-                    label.toUpperCase(),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                    style: Txt.micro.copyWith(
-                      fontSize: 8.5,
-                      letterSpacing: 0.6,
-                      color: enabled ? Palette.text : Palette.muted.withValues(alpha: 0.5),
+                  // a long label gets smaller, it is not cut
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      label.toUpperCase(),
+                      maxLines: 1,
+                      style: Txt.micro.copyWith(
+                        fontSize: 10,
+                        letterSpacing: 0.4,
+                        color: enabled ? Palette.text : Palette.muted.withValues(alpha: 0.5),
+                      ),
                     ),
                   ),
                 ),

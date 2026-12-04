@@ -88,7 +88,7 @@ class RobotDetails extends StatelessWidget {
           ),
           child: Text(
             robot.maker.toUpperCase(),
-            style: Txt.micro.copyWith(fontSize: 10.5, color: Palette.auto, letterSpacing: 2),
+            style: Txt.micro.copyWith(color: Palette.auto, letterSpacing: 2),
           ),
         ),
         const SizedBox(height: 8),
