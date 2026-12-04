@@ -3,21 +3,16 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../app/app_settings.dart';
 import '../../app/services.dart';
-import '../../l10n/l10n.dart' show categoryLabel;
 import '../../net/teleop_client.dart';
-import '../../protocol/messages.dart' show formatDistance, formatDuration;
 import '../../robots/robot_actions.dart';
 import '../../theme/theme.dart';
 import '../../widgets/camera/camera_view.dart';
 import '../../widgets/estop_button.dart';
 import '../../widgets/glass.dart';
-import '../../widgets/info_badge.dart';
 import '../../widgets/map/map_view.dart';
-import '../../widgets/map/map_viewport.dart';
 import '../../widgets/ptz_pad.dart';
 import '../../widgets/segments.dart';
 import '../../widgets/tile.dart';
@@ -30,9 +25,13 @@ import '../settings/settings_screen.dart';
 import 'drive_controller.dart';
 import 'drive_input.dart';
 import 'drive_layout.dart';
+import 'widgets/camera_badges.dart';
 import 'widgets/hold_button.dart';
+import 'widgets/info_strip.dart';
 import 'widgets/status_bar.dart';
 import 'widgets/view_box.dart';
+import 'widgets/view_buttons.dart';
+import 'widgets/zoom_figures.dart';
 
 /// Home while connected: the camera and the map (tap the small box to swap them), STOP and the
 /// robot's own actions on the right, mapping, patrol, the camera recorder and an inspection at
@@ -183,7 +182,7 @@ class _DriveScreenState extends State<DriveScreen> {
         if ((scale - c.cameraZoom).abs() > 0.05) setState(() => c.cameraZoom = scale);
       },
       label: mapMain ? camera?.label(s.settings.language) : null,
-      badges: mapMain ? _cameraBadges(compact: true) : const [],
+      badges: mapMain ? cameraBadges(c, compact: true) : const [],
     );
     final map = MapView(
       viewport: c.viewport,
@@ -230,7 +229,10 @@ class _DriveScreenState extends State<DriveScreen> {
           top: viewTop + insetHeight + 6,
           width: side,
           // the map listens to the viewport itself: a pinch does not rebuild the whole screen
-          child: ListenableBuilder(listenable: c.viewport, builder: (context, _) => _viewButtons()),
+          child: ListenableBuilder(
+            listenable: c.viewport,
+            builder: (context, _) => ViewButtons(c: c),
+          ),
         ),
         // trip, lidar and the robot's computer in one line along the bottom of the view
         // what the robot reports, low on the left; how far the view is zoomed, low on the right
@@ -244,13 +246,16 @@ class _DriveScreenState extends State<DriveScreen> {
               ? size.width / 2
               : (c.touchSticks ? size.width - side - 8 : size.width / 2),
           bottom: DriveLayout.bottomHeight + 2,
-          child: Align(alignment: Alignment.centerLeft, child: _infoStrip(mapMain)),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: InfoStrip(c: c, mapMain: mapMain, onOpenPatrol: _openPatrol),
+          ),
         ),
         Positioned(
           key: const ValueKey('zoom'),
           right: sticksLow ? besideSticks + 8 : DriveLayout.railWidth + 10,
           bottom: DriveLayout.bottomHeight + 2,
-          child: _zoomFigures(mapMain),
+          child: ZoomFigures(c: c, mapMain: mapMain),
         ),
 
         if (c.ptzShown) ...[
@@ -357,201 +362,6 @@ class _DriveScreenState extends State<DriveScreen> {
   // ---------------------------------------------------------------- the status bar
 
   // ---------------------------------------------------------------- the left column
-
-  /// Under the small view: swap the two views; the map follows the robot or shows the route,
-  /// and the compass turns it north up or with the robot's heading.
-  Widget _viewButtons() {
-    final follow = c.viewport.mode == MapMode.follow;
-    final fit = c.viewport.mode == MapMode.fit;
-    final headingUp = c.viewport.headingUp;
-    final pose = client.state.pose;
-    // not localized: the map shows the robot looking up, unturned
-    final rotation = pose == null ? 0.0 : c.viewport.rotationFor(pose.yaw);
-    final turned = headingUp || c.viewport.rotation.abs() > 0.01;
-    Widget button(
-      IconData icon,
-      String label,
-      VoidCallback onTap, {
-      bool on = false,
-      double angle = 0,
-    }) => Expanded(
-      child: Tooltip(
-        message: label,
-        child: Material(
-          color: on ? Palette.auto.withValues(alpha: 0.28) : glassColor(s.settings.panelOpacity),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-            side: BorderSide(color: on ? Palette.auto : const Color(0x1AFFFFFF)),
-          ),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(12),
-            onTap: () {
-              HapticFeedback.selectionClick();
-              onTap();
-            },
-            child: SizedBox(
-              height: 34,
-              child: Transform.rotate(
-                angle: angle,
-                child: Icon(icon, size: 18, color: on ? Palette.auto : Palette.text),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-    return Row(
-      children: [
-        button(Icons.swap_horiz_rounded, s.t('swap_views'), c.swapViews),
-        const SizedBox(width: 5),
-        button(Icons.gps_fixed_rounded, s.t('map_follow'), c.viewport.follow, on: follow),
-        const SizedBox(width: 5),
-        button(Icons.zoom_out_map_rounded, s.t('map_fit'), c.viewport.fit, on: fit),
-        const SizedBox(width: 5),
-        // the needle points to map north; turned or heading up: back to north up
-        button(
-          Icons.navigation_rounded,
-          s.t(turned ? 'map_north' : 'map_heading'),
-          turned ? c.viewport.northUp : c.viewport.trackHeading,
-          on: headingUp,
-          angle: -rotation,
-        ),
-      ],
-    );
-  }
-
-  /// What the robot sees in the camera picture: the people in it and the AI's last finding
-  /// (a tap opens the inspection page).
-  List<Widget> _cameraBadges({required bool compact}) {
-    final state = client.state;
-    final language = s.settings.language;
-    final people = state.people;
-    final inspection = state.inspection;
-    final badges = <Widget>[];
-    if (people != null && people.on && people.state == 'running' && people.count != null) {
-      final n = people.count!;
-      badges.add(
-        InfoBadge(
-          icon: n > 0 ? Icons.person_rounded : Icons.person_outline_rounded,
-          text: compact ? '$n' : (n == 1 ? s.t('person_one') : s.t('people_count', {'n': n})),
-          color: n > 0 ? Palette.caution : Palette.muted,
-        ),
-      );
-    }
-    final last = inspection?.last;
-    if (inspection != null && inspection.on && inspection.state == 'running' && last != null) {
-      final what = last.clear ? s.t('cat_none') : categoryLabel(language, last.category);
-      final age = last.age;
-      badges.add(
-        InfoBadge(
-          icon: last.clear ? Icons.check_circle_rounded : Icons.report_rounded,
-          text: compact || age == null ? what : '$what · ${s.t('ago_s', {'n': age})}',
-          color: last.clear ? Palette.ok : (last.reported ? Palette.stop : Palette.caution),
-          onTap: compact || !(client.welcome?.has('inspection_set') ?? false) ? null : _openPatrol,
-        ),
-      );
-    }
-    return badges;
-  }
-
-  /// One quiet line of figures along the bottom of the view: over the map the trip (hold to
-  /// reset) and the lidar, over the camera what it sees (the AI's last finding, people); the
-  /// robot's computer at the end of both.
-  Widget _infoStrip(bool mapMain) {
-    final state = client.state;
-    final trip = state.trip;
-    final load = state.load;
-    final people = state.people;
-    final inspection = state.inspection;
-    final last = inspection?.last;
-    final language = s.settings.language;
-    String pct(double? v) => v == null ? '–' : '${v.round()}%';
-    final items = <Widget>[
-      if (mapMain && s.settings.showTrip && trip != null)
-        GestureDetector(
-          key: const ValueKey('trip'),
-          behavior: HitTestBehavior.opaque,
-          onLongPress: (client.welcome?.has('trip_reset') ?? false) ? c.resetTrip : null,
-          child: _figure(
-            Icons.route_rounded,
-            '${formatDistance(trip.distance)} · ${formatDuration(trip.movingSeconds)} · '
-            '${trip.speed.toStringAsFixed(2)} m/s',
-          ),
-        ),
-      if (mapMain && client.lidarEnabled && client.lidarCount > 0)
-        _figure(
-          Icons.radar_rounded,
-          s.t('lidar_stats', {
-            'n': client.lidarCount >= 1000
-                ? '${(client.lidarCount / 1000).toStringAsFixed(1)}k'
-                : '${client.lidarCount}',
-            'hz': client.lidarHz.toStringAsFixed(client.lidarHz < 10 ? 1 : 0),
-          }),
-        ),
-      if (!mapMain && inspection != null && inspection.on)
-        GestureDetector(
-          key: const ValueKey('ai'),
-          behavior: HitTestBehavior.opaque,
-          onTap: (client.welcome?.has('inspection_set') ?? false) ? _openPatrol : null,
-          child: last == null || inspection.state != 'running'
-              ? _figure(Icons.visibility_rounded, s.t('act_inspection'))
-              : _figure(
-                  last.clear ? Icons.check_circle_rounded : Icons.report_rounded,
-                  [
-                    'AI',
-                    last.clear ? s.t('cat_none') : categoryLabel(language, last.category),
-                    if (last.age != null) s.t('ago_s', {'n': last.age!}),
-                  ].join(' · '),
-                  color: last.clear ? Palette.ok : (last.reported ? Palette.stop : Palette.caution),
-                ),
-        ),
-      if (!mapMain && people != null && people.on && people.state == 'running')
-        _figure(
-          Icons.person_rounded,
-          people.count == null
-              ? s.t('people_waiting')
-              : (people.count == 1 ? s.t('person_one') : s.t('people_count', {'n': people.count!})),
-          color: (people.count ?? 0) > 0 ? Palette.caution : Palette.text,
-        ),
-      if (s.settings.showLoad && load != null)
-        _figure(
-          Icons.memory_rounded,
-          [
-            'CPU ${pct(load.cpu)}',
-            if (load.gpu != null) 'GPU ${pct(load.gpu)}',
-            if (load.temp != null) '${load.temp!.round()}°C',
-          ].join(' · '),
-          color: (load.temp ?? 0) >= 80 || (load.cpu ?? 0) >= 90 ? Palette.caution : Palette.text,
-        ),
-    ];
-    if (items.isEmpty) return const SizedBox.shrink();
-    return Wrap(spacing: 16, runSpacing: 2, children: items);
-  }
-
-  /// The PTZ's pan, tilt and zoom, or how far the camera picture is pinched in.
-  Widget _zoomFigures(bool mapMain) {
-    if (mapMain) return const SizedBox.shrink();
-    if (c.ptzShown) return PtzReadout(status: client.state.ptz, joystick: c.ptz.joy);
-    if (c.cameraZoom < 1.05) return const SizedBox.shrink();
-    return Text('${c.cameraZoom.toStringAsFixed(1)}×', style: _figureStyle(Palette.text, 15));
-  }
-
-  /// Text straight on the picture: bright, with a shadow so it reads on any picture.
-  static TextStyle _figureStyle(Color color, [double size = 12.5]) => Txt.figure.copyWith(
-    fontSize: size,
-    color: color,
-    fontWeight: FontWeight.w700,
-    shadows: const [Shadow(color: Color(0xE6000000), blurRadius: 6)],
-  );
-
-  Widget _figure(IconData icon, String text, {Color color = Palette.text}) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Flexible(
-        child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: _figureStyle(color)),
-      ),
-    ],
-  );
 
   // ---------------------------------------------------------------- over the view
 
