@@ -7,10 +7,12 @@ import '../../net/teleop_client.dart';
 import '../../protocol/messages.dart';
 import '../../theme/theme.dart';
 import '../../widgets/form_rows.dart';
-import '../../widgets/glass.dart';
-import 'inspection_look.dart';
-import 'widgets/model_tile.dart';
+import 'widgets/inspection_card.dart';
+import 'widgets/interval_slider.dart';
+import 'widgets/model_list.dart';
+import 'widgets/people_card.dart';
 import 'widgets/type_dialog.dart';
+import 'widgets/type_list.dart';
 
 /// Inspection and patrol, live on the robot: the VLM inspection on or off, its pace and model,
 /// what it saw last, person detection on or off, and the patrol speed.
@@ -31,28 +33,6 @@ class PatrolScreen extends StatefulWidget {
 }
 
 class _PatrolScreenState extends State<PatrolScreen> {
-  /// Seconds between interval frames the slider steps through.
-  static const _intervals = [
-    0.1,
-    0.2,
-    0.5,
-    1.0,
-    2.0,
-    3.0,
-    5.0,
-    10.0,
-    15.0,
-    20.0,
-    30.0,
-    45.0,
-    60.0,
-    90.0,
-    120.0,
-    180.0,
-    300.0,
-  ];
-  static const _maxTypes = 12;
-
   List<InspectionModel>? _models;
   String? _modelsError;
   List<InspectionCategory>? _types;
@@ -60,7 +40,6 @@ class _PatrolScreenState extends State<PatrolScreen> {
   Timer? _typesRefresh;
   final Set<String> _busy = {};
   String? _switchingTo;
-  int? _intervalDraft; // index into _intervals while the slider is dragged
 
   TeleopClient get client => widget.client;
 
@@ -198,29 +177,13 @@ class _PatrolScreenState extends State<PatrolScreen> {
     _send('pace', 'inspection_set', {'interval': interval}, t('pace'));
   }
 
-  Future<void> _setInterval(double seconds) async {
-    await _send('pace', 'inspection_set', {'interval': seconds}, t('pace'));
-    if (mounted) setState(() => _intervalDraft = null);
-  }
-
-  String _every(double seconds) {
-    if (seconds >= 120 && seconds % 60 == 0) return t('every_min', {'n': seconds ~/ 60});
-    return t('every_s', {'n': seconds < 1 ? seconds.toStringAsFixed(1) : '${seconds.round()}'});
-  }
+  Future<void> _setInterval(double seconds) =>
+      _send('pace', 'inspection_set', {'interval': seconds}, t('pace'));
 
   Future<void> _setModel(String name) async {
     setState(() => _switchingTo = name);
     await _send('model', 'inspection_set', {'model': name}, t('model'));
     if (mounted) setState(() => _switchingTo = null);
-  }
-
-  /// The index of the offered interval closest to [seconds].
-  static int _nearest(double seconds) {
-    var best = 0;
-    for (var i = 1; i < _intervals.length; i++) {
-      if ((_intervals[i] - seconds).abs() < (_intervals[best] - seconds).abs()) best = i;
-    }
-    return best;
   }
 
   @override
@@ -282,7 +245,7 @@ class _PatrolScreenState extends State<PatrolScreen> {
       padding: const EdgeInsets.only(left: 8, right: 4, bottom: 16),
       children: [
         SectionTitle(t('section_inspection')),
-        _statusCard(status),
+        InspectionCard(status: status, language: widget.language),
         const SizedBox(height: 6),
         SwitchListTile(
           key: const ValueKey('inspection-switch'),
@@ -310,239 +273,43 @@ class _PatrolScreenState extends State<PatrolScreen> {
           ),
           hint: t('pace_hint_$pace'),
         ),
-        if (pace == 'interval') _intervalSlider(current, live),
+        if (pace == 'interval')
+          IntervalSlider(
+            current: current,
+            enabled: live && !_busy.contains('pace'),
+            language: widget.language,
+            onChanged: _setInterval,
+          ),
         SectionTitle(t('section_model')),
-        ..._modelTiles(status, live),
+        ModelList(
+          models: _models,
+          error: _modelsError,
+          status: status,
+          live: live,
+          switchingTo: _switchingTo,
+          language: widget.language,
+          onPick: _setModel,
+        ),
         SectionTitle(t('section_types')),
-        ..._typeTiles(live),
+        TypeList(
+          supported: _has('inspection_categories'),
+          types: _types,
+          error: _typesError,
+          editable: live && !_busy.contains('types'),
+          language: widget.language,
+          onSave: _saveTypes,
+          onEdit: _editType,
+        ),
       ],
     );
   }
 
-  List<Widget> _typeTiles(bool live) {
-    if (!_has('inspection_categories')) return [Text(t('types_unsupported'), style: Txt.small)];
-    final types = _types;
-    final error = _typesError;
-    if (types == null) {
-      return const [
-        Padding(
-          padding: EdgeInsets.all(16),
-          child: Center(child: CircularProgressIndicator(color: Palette.auto)),
-        ),
-      ];
-    }
-    if (error != null) return [Text(error, style: Txt.body.copyWith(color: Palette.stop))];
-    final editable = live && !_busy.contains('types');
-    return [
-      // its own Material: list tiles paint their ink there
-      Material(
-        type: MaterialType.transparency,
-        child: Column(
-          children: [
-            for (final type in types)
-              ListTile(
-                key: ValueKey('type-${type.name}'),
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(
-                  type.report ? Icons.campaign_rounded : Icons.visibility_rounded,
-                  color: type.report ? Palette.stop : Palette.muted,
-                ),
-                title: Text(categoryLabel(widget.language, type.name), style: Txt.body),
-                subtitle: Text(
-                  type.desc,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: Txt.small,
-                ),
-                trailing: Switch(
-                  value: type.report,
-                  onChanged: editable
-                      ? (report) => _saveTypes([
-                          for (final other in types)
-                            other.name == type.name ? other.copyWith(report: report) : other,
-                        ])
-                      : null,
-                ),
-                onTap: editable ? () => _editType(type) : null,
-              ),
-          ],
-        ),
-      ),
-      Align(
-        alignment: Alignment.centerLeft,
-        child: TextButton.icon(
-          key: const ValueKey('type-add'),
-          onPressed: editable && types.length < _maxTypes ? () => _editType(null) : null,
-          icon: const Icon(Icons.add_rounded),
-          label: Text(t('type_add')),
-        ),
-      ),
-      Text(t('types_hint'), style: Txt.small),
-    ];
-  }
-
-  /// How often interval mode takes a frame for the queue: 0.1 s to 5 min.
-  Widget _intervalSlider(double current, bool live) {
-    final index = _intervalDraft ?? _nearest(current);
-    final seconds = _intervalDraft == null ? current : _intervals[index];
-    final enabled = live && !_busy.contains('pace');
-    return ChoiceRow(
-      _every(seconds),
-      Slider(
-        key: const ValueKey('interval-slider'),
-        value: index.toDouble(),
-        max: (_intervals.length - 1).toDouble(),
-        divisions: _intervals.length - 1,
-        label: _every(_intervals[index]),
-        onChanged: enabled ? (v) => setState(() => _intervalDraft = v.round()) : null,
-        onChangeEnd: enabled ? (v) => _setInterval(_intervals[v.round()]) : null,
-      ),
-      hint: t('pace_hint_queue'),
-    );
-  }
-
-  Widget _statusCard(InspectionStatus? status) {
-    final look = inspectionLook(status);
-    final lines = <String>[];
-    if (status == null) {
-      lines.add(t('inspection_missing'));
-    } else {
-      if (status.model.isNotEmpty) lines.add(status.model);
-      lines.add(t('inspection_counts', {'n': status.count, 'm': status.reports}));
-      if (status.queue > 0 || (status.pace == 'interval' && status.queueMax > 0)) {
-        lines.add(t('queue_line', {'n': status.queue, 'm': status.queueMax}));
-      }
-      final last = status.last;
-      if (last != null) lines.add(_lastText(last));
-      if (status.state == 'error' && status.error.isNotEmpty) lines.add(status.error);
-    }
-    return Glass(
-      color: Palette.panel,
-      border: look.color.withValues(alpha: 0.5),
-      radius: 14,
-      padding: const EdgeInsets.all(12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(look.icon, size: 18, color: look.color),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(t(look.key), style: Txt.title.copyWith(color: look.color)),
-              ),
-            ],
-          ),
-          for (final line in lines)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text(line, style: Txt.small.copyWith(color: Palette.text)),
-            ),
-        ],
-      ),
-    );
-  }
-
-  String _lastText(InspectionResult last) {
-    final what = last.clear ? t('cat_none') : categoryLabel(widget.language, last.category);
-    final age = last.age;
-    final parts = [
-      t('last_result', {'what': what}),
-      '${(last.latencyMs / 1000).toStringAsFixed(1)} s',
-      if (age != null) age < 60 ? t('ago_s', {'n': age}) : t('ago_min', {'n': age ~/ 60}),
-      if (last.waited > 1) t('waited', {'n': last.waited}),
-      if (last.reported) t('reported'),
-    ];
-    final text = parts.join('  ·  ');
-    return last.description.isEmpty ? text : '$text\n${last.description}';
-  }
-
-  List<Widget> _modelTiles(InspectionStatus? status, bool live) {
-    final models = _models;
-    final error = _modelsError;
-    if (models == null) {
-      return const [
-        Padding(
-          padding: EdgeInsets.all(16),
-          child: Center(child: CircularProgressIndicator(color: Palette.auto)),
-        ),
-      ];
-    }
-    if (error != null) return [Text(error, style: Txt.body.copyWith(color: Palette.stop))];
-    if (models.isEmpty) return [Text(t('no_models'), style: Txt.small)];
-    final current = status == null ? '' : fullModelName(status.model);
-    final loading = status?.state == 'loading';
-    return [
-      for (final model in models)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: ModelTile(
-            name: model.name,
-            note: fullModelName(model.name) == current
-                ? t('model_active')
-                : switch (model.installed) {
-                    true => t('model_ready'),
-                    false => t('model_missing', {'name': model.name}),
-                    null => t('model_unknown'),
-                  },
-            active: fullModelName(model.name) == current,
-            working:
-                _switchingTo == model.name || (loading && fullModelName(model.name) == current),
-            onTap:
-                live &&
-                    _switchingTo == null &&
-                    model.installed != false &&
-                    fullModelName(model.name) != current
-                ? () => _setModel(model.name)
-                : null,
-          ),
-        ),
-    ];
-  }
-
   Widget _people(PeopleStatus? people) {
     final live = _has('people_set') && people != null && people.state != 'offline';
-    final lines = <String>[];
-    if (people == null) {
-      lines.add(t('people_missing'));
-    } else {
-      final count = people.count;
-      if (count != null) {
-        lines.add(
-          t('people_detail', {'n': count, 'ms': people.latencyMs, 'backend': people.backend}),
-        );
-      }
-      if (people.state == 'error' && people.error.isNotEmpty) lines.add(people.error);
-    }
-    return Glass(
-      color: Palette.panel,
-      radius: 14,
-      padding: const EdgeInsets.all(12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(t('section_people'), style: Txt.title),
-          // its own Material: the panel's colour would hide the tile's ink
-          Material(
-            type: MaterialType.transparency,
-            child: SwitchListTile(
-              key: const ValueKey('people-switch'),
-              dense: true,
-              contentPadding: EdgeInsets.zero,
-              title: Text(t('people_switch'), style: Txt.body),
-              subtitle: Text(t('people_switch_hint'), style: Txt.small),
-              value: people?.on ?? false,
-              onChanged: live && !_busy.contains('people') ? _setPeople : null,
-            ),
-          ),
-          for (final line in lines)
-            Padding(
-              padding: const EdgeInsets.only(top: 2),
-              child: Text(line, style: Txt.small.copyWith(color: Palette.text)),
-            ),
-        ],
-      ),
+    return PeopleCard(
+      people: people,
+      language: widget.language,
+      onChanged: live && !_busy.contains('people') ? _setPeople : null,
     );
   }
 }
