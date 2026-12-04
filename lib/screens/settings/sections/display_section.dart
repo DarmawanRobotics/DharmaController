@@ -1,0 +1,85 @@
+import 'package:flutter/material.dart';
+
+import '../../../app/app_settings.dart';
+import '../../../app/services.dart';
+import '../../../theme/theme.dart';
+import '../../../widgets/form_rows.dart';
+import '../widgets/settings_page.dart';
+import '../widgets/video_status.dart';
+
+/// Display: the camera and its rate, how solid the panels are, the lidar on the map and which
+/// figures the driving screen shows.
+class DisplaySection extends StatefulWidget {
+  const DisplaySection({super.key, required this.services});
+
+  final Services services;
+
+  @override
+  State<DisplaySection> createState() => _DisplaySectionState();
+}
+
+class _DisplaySectionState extends State<DisplaySection> {
+  /// The camera rate while its slider moves.
+  late double _fps = _settings.cameraFps;
+
+  AppSettings get _settings => widget.services.settings;
+  String t(String key, [Map<String, Object> args = const {}]) => widget.services.t(key, args);
+
+  @override
+  Widget build(BuildContext context) {
+    return SettingsPage(
+      title: t('section_display'),
+      children: [
+        SwitchRow(t('video'), _settings.video, (value) => _settings.update(video: value)),
+        VideoStatus(services: widget.services),
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text(
+            t('camera_rate', {'n': _fps.round()}),
+            style: Txt.body.copyWith(color: _settings.video ? Palette.text : Palette.muted),
+          ),
+        ),
+        Slider(
+          value: _fps,
+          min: 2,
+          max: 15,
+          divisions: 13,
+          label: '${_fps.round()}',
+          onChanged: _settings.video ? (value) => setState(() => _fps = value) : null,
+          onChangeEnd: (value) => _settings.update(cameraFps: value),
+        ),
+        Text(t('panel_opacity', {'p': (_settings.panelOpacity * 100).round()}), style: Txt.body),
+        Slider(
+          value: _settings.panelOpacity,
+          min: 0.3,
+          max: 1,
+          divisions: 7,
+          onChanged: (value) => _settings.update(panelOpacity: value),
+        ),
+        SwitchRow(t('lidar_on_map'), _settings.lidar, (value) => _settings.update(lidar: value)),
+        if (_settings.lidar) ...[
+          ChoiceRow(
+            t('lidar_color'),
+            SegmentedButton<String>(
+              segments: [
+                for (final mode in const ['height', 'range', 'mono'])
+                  ButtonSegment(value: mode, label: Text(t('lidar_color_$mode'))),
+              ],
+              selected: {_settings.lidarColor},
+              showSelectedIcon: false,
+              expandedInsets: EdgeInsets.zero,
+              onSelectionChanged: (selection) => _settings.update(lidarColor: selection.first),
+            ),
+          ),
+          SwitchRow(
+            t('lidar_trail'),
+            _settings.lidarTrail,
+            (value) => _settings.update(lidarTrail: value),
+          ),
+        ],
+        SwitchRow(t('show_load'), _settings.showLoad, (value) => _settings.update(showLoad: value)),
+        SwitchRow(t('show_trip'), _settings.showTrip, (value) => _settings.update(showTrip: value)),
+      ],
+    );
+  }
+}
