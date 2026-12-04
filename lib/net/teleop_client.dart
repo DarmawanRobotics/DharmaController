@@ -7,8 +7,10 @@ import 'package:flutter/foundation.dart';
 
 import '../protocol/messages.dart';
 import '../protocol/streams.dart';
+import '../protocol/v2/key.dart';
 import 'wire.dart';
 import 'wire_v1.dart';
+import 'wire_v2.dart';
 
 enum LinkStatus {
   /// Not connected and not trying.
@@ -23,7 +25,7 @@ enum LinkStatus {
   /// Was connected, telemetry stopped; reconnecting on its own.
   lost,
 
-  /// The robot rejected the token.
+  /// The robot rejected the token, or the key of protocol v2.
   denied,
 
   /// Another handheld is driving.
@@ -66,7 +68,8 @@ class _Pending {
 
 /// UDP client of one robot: session, telemetry, commands, joystick and streams.
 ///
-/// It speaks in the messages of wire.dart; a [Wire] puts them on the network.
+/// It speaks in the messages of wire.dart; a [Wire] puts them on the network: protocol v1, or
+/// v2 (sealed, docs/protocol-v2.md) when [connect] is given a key.
 class TeleopClient extends ChangeNotifier {
   static const _tick = Duration(milliseconds: 50);
   static const _helloConnecting = Duration(milliseconds: 300);
@@ -83,6 +86,7 @@ class TeleopClient extends ChangeNotifier {
   String _host = '';
   int _port = 9870;
   String _token = '';
+  String _key = '';
   Wire? _wire;
   String handheldName = 'handheld';
   Timer? _timer;
@@ -100,7 +104,8 @@ class TeleopClient extends ChangeNotifier {
 
   LinkStatus status = LinkStatus.idle;
 
-  /// Robot message for busy / unreachable.
+  /// Robot message for busy / unreachable; for denied over protocol v2 what was refused
+  /// ([Refused.key], [Refused.password] or [Refused.version]).
   String statusDetail = '';
   Welcome? welcome;
   RobotState state = const RobotState();
@@ -108,6 +113,9 @@ class TeleopClient extends ChangeNotifier {
 
   /// The token of this session; the robot's WebRTC video takes it too.
   String get token => _token;
+
+  /// The protocol version of this session: 2 (sealed) when it was started with a key, else 1.
+  int get protocol => _wire?.version ?? 1;
 
   /// Round trip in ms (smoothed), null before the first pong.
   double? rttMs;
@@ -159,13 +167,27 @@ class TeleopClient extends ChangeNotifier {
   }
 
   /// Starts a session with the robot at host:port (IP address or name).
-  Future<void> connect({required String host, required int port, required String token}) async {
+  ///
+  /// [key]: the key of protocol v2 as text (64 hex digits). With one the session is sealed and
+  /// never falls back to v1; a text that is no key is refused here. Empty: protocol v1.
+  Future<void> connect({
+    required String host,
+    required int port,
+    required String token,
+    String key = '',
+  }) async {
     disconnect();
     final attempt = ++_attempt;
     _host = host;
     _port = port;
     _token = token;
-    _wire = WireV1(token: token, transmit: _transmit, deliver: _onMessage);
+    _key = key;
+    final wire = _wireFor(token, key);
+    if (wire == null) {
+      _setStatus(LinkStatus.denied, detail: Refused.key);
+      return;
+    }
+    _wire = wire;
     _setStatus(LinkStatus.connecting);
     try {
       final address = await _resolve(host);
@@ -213,8 +235,16 @@ class TeleopClient extends ChangeNotifier {
     }
   }
 
+  /// The wire of a session: v1 without a key, v2 with one; null when [key] is no key.
+  Wire? _wireFor(String token, String key) {
+    if (key.trim().isEmpty) return WireV1(token: token, transmit: _transmit, deliver: _onMessage);
+    final bytes = parseTeleopKey(key);
+    if (bytes == null) return null;
+    return WireV2(key: bytes, password: token, transmit: _transmit, deliver: _onMessage);
+  }
+
   /// Retries the last robot after denied / busy / unreachable.
-  Future<void> retry() => connect(host: _host, port: _port, token: _token);
+  Future<void> retry() => connect(host: _host, port: _port, token: _token, key: _key);
 
   /// Leaves the session; the robot zeroes the remote velocity at once.
   void disconnect() {
