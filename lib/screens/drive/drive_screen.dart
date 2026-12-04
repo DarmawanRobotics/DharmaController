@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -7,10 +6,8 @@ import 'package:flutter/material.dart';
 import '../../app/app_settings.dart';
 import '../../app/services.dart';
 import '../../net/teleop_client.dart';
-import '../../robots/robot_actions.dart';
 import '../../theme/theme.dart';
 import '../../widgets/camera/camera_view.dart';
-import '../../widgets/estop_button.dart';
 import '../../widgets/glass.dart';
 import '../../widgets/map/map_view.dart';
 import '../../widgets/ptz_pad.dart';
@@ -23,6 +20,8 @@ import '../settings/settings_screen.dart';
 import 'drive_controller.dart';
 import 'drive_input.dart';
 import 'drive_layout.dart';
+import 'widgets/action_drawer.dart';
+import 'widgets/action_rail.dart';
 import 'widgets/camera_badges.dart';
 import 'widgets/info_strip.dart';
 import 'widgets/notices.dart';
@@ -322,7 +321,7 @@ class _DriveScreenState extends State<DriveScreen> {
             child: AnimatedOpacity(
               duration: const Duration(milliseconds: 160),
               opacity: c.actionsOpen ? 1 : 0,
-              child: _actionDrawer(),
+              child: ActionDrawer(c: c),
             ),
           ),
         ),
@@ -341,7 +340,7 @@ class _DriveScreenState extends State<DriveScreen> {
           bottom: DriveLayout.bottomHeight,
           right: 8,
           width: 64,
-          child: _rail(),
+          child: ActionRail(c: c),
         ),
         Positioned(
           key: const ValueKey('bottom'),
@@ -364,149 +363,6 @@ class _DriveScreenState extends State<DriveScreen> {
   // ---------------------------------------------------------------- over the view
 
   // ---------------------------------------------------------------- the rail and its drawer
-
-  /// STOP, the robot's four basic actions and More, in a see-through column.
-  Widget _rail() {
-    final basic = c.offer.basicActions;
-    final more = c.offer.moreActions;
-    final language = s.settings.language;
-    final connected = client.status == LinkStatus.connected;
-    return Container(
-      decoration: glassBox(s.settings.panelOpacity, 20),
-      child: LayoutBuilder(
-        builder: (context, box) {
-          // the tiles share what STOP leaves, 30 to 46 px each
-          const stop = 50.0, pad = 7.0, gap = 4.0;
-          final count = basic.length + (more.isEmpty ? 0 : 1);
-          final room = box.maxHeight - 2 * pad - 2 - stop - 8 - gap * math.max(0, count - 1);
-          final tile = count == 0 ? 40.0 : (room / count).clamp(30.0, 46.0);
-          // STOP stays outside the scrolling tiles: a finger that slides on it must not scroll
-          return Column(
-            children: [
-              const SizedBox(height: pad),
-              EStopButton(engaged: client.state.estop, onPressed: c.estop, size: stop),
-              const SizedBox(height: 8),
-              Expanded(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.only(bottom: pad),
-                  child: Column(
-                    children: [
-                      for (final (i, action) in basic.indexed) ...[
-                        if (i > 0) const SizedBox(height: gap),
-                        Tile(
-                          icon: action.icon,
-                          label: action.label(language),
-                          width: 56,
-                          height: tile,
-                          framed: false,
-                          busy: c.busy.contains(action.name),
-                          onPressed: connected ? () => c.runAction(action) : null,
-                        ),
-                      ],
-                      if (more.isNotEmpty) ...[
-                        if (basic.isNotEmpty) const SizedBox(height: gap),
-                        Tile(
-                          icon: c.actionsOpen ? Icons.close_rounded : Icons.apps_rounded,
-                          label: s.t(c.actionsOpen ? 'close' : 'actions_more'),
-                          width: 56,
-                          height: tile,
-                          framed: false,
-                          active: c.actionsOpen,
-                          tint: Palette.auto,
-                          onPressed: () => setState(() => c.actionsOpen = !c.actionsOpen),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-
-  /// Every action of the robot, in its groups (gait, posture, ...), three to a row.
-  Widget _actionDrawer() {
-    final groups = c.offer.moreActions;
-    final basic = c.offer.basicActions;
-    final language = s.settings.language;
-    final connected = client.status == LinkStatus.connected;
-    // three to a row, filling the drawer
-    Widget grid(List<RobotAction> actions) => LayoutBuilder(
-      builder: (context, box) {
-        final tileWidth = ((box.maxWidth - 2 * 6) / 3).floorToDouble();
-        return Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: [
-            for (final action in actions)
-              Tile(
-                icon: action.icon,
-                label: action.label(language),
-                width: tileWidth,
-                height: 54,
-                busy: c.busy.contains(action.name),
-                onPressed: connected
-                    ? () {
-                        setState(() => c.actionsOpen = false);
-                        c.runAction(action);
-                      }
-                    : null,
-              ),
-          ],
-        );
-      },
-    );
-    return Container(
-      decoration: glassBox(s.settings.panelOpacity, 20).copyWith(
-        color: const Color(0xFF0B1216).withValues(alpha: math.max(0.85, s.settings.panelOpacity)),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 6, 4, 0),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(s.t('actions_title'), style: Txt.title.copyWith(fontSize: 16)),
-                ),
-                IconButton(
-                  onPressed: () => setState(() => c.actionsOpen = false),
-                  icon: const Icon(Icons.close_rounded, size: 20),
-                ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(12, 2, 12, 12),
-              children: [
-                if (basic.isNotEmpty) ...[_groupTitle(s.t('group_basic')), grid(basic)],
-                for (final (id, actions) in groups) ...[
-                  _groupTitle(_groupLabel(id)),
-                  grid(actions),
-                ],
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _groupTitle(String text) => Padding(
-    padding: const EdgeInsets.fromLTRB(4, 8, 0, 6),
-    child: Text(text.toUpperCase(), style: Txt.micro),
-  );
-
-  String _groupLabel(String id) {
-    final label = s.t('group_$id');
-    return label == 'group_$id' ? id.replaceAll('_', ' ') : label;
-  }
 
   // ---------------------------------------------------------------- the bottom bar
 

@@ -95,6 +95,11 @@ class DriveController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Opens or closes the drawer with every action of the robot.
+  void toggleActions() => _update(() => actionsOpen = !actionsOpen);
+
+  void closeActions() => _update(() => actionsOpen = false);
+
   /// Something the screen shows changed outside this class (the sticks).
   void refresh() => notifyListeners();
 
