@@ -15,7 +15,7 @@ import '../protocol/messages.dart' show Battery, RobotState, formatDistance, for
 import '../robots/robot_actions.dart';
 import '../robots/robots.dart';
 import '../theme/theme.dart';
-import '../widgets/camera_view.dart';
+import '../widgets/camera/camera_view.dart';
 import '../widgets/estop_button.dart';
 import '../widgets/glass.dart';
 import '../widgets/info_badge.dart';
