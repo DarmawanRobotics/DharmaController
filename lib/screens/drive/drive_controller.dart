@@ -95,6 +95,9 @@ class DriveController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Something the screen shows changed outside this class (the sticks).
+  void refresh() => notifyListeners();
+
   /// A PTZ camera's picture is the big view.
   bool get ptzShown => s.settings.mainView != 'map' && (offer.camera?.ptz ?? false);
 
