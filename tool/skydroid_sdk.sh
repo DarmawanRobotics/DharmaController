@@ -16,16 +16,27 @@ SOURCES=(
 )
 LIBS="$(cd "$(dirname "$0")/.." && pwd)/android/app/libs"
 
+# The file has the expected sha256. The digest is compared here, not by `sha256sum -c --status`:
+# macOS has no such flags (its sha256sum is BSD's), and a build there would get no SDK.
+verified() {
+  local sum
+  if command -v sha256sum >/dev/null 2>&1; then
+    sum=$(sha256sum "$1" | cut -d' ' -f1)
+  else
+    sum=$(shasum -a 256 "$1" | cut -d' ' -f1)
+  fi
+  [ "$sum" = "$SHA256" ]
+}
+
 fetch() {
   local require=${1:-} tmp
-  if [ -f "$LIBS/$NAME" ] && echo "$SHA256  $LIBS/$NAME" | sha256sum -c --status; then
+  if [ -f "$LIBS/$NAME" ] && verified "$LIBS/$NAME"; then
     echo "Skydroid SDK: $LIBS/$NAME is there"
     return 0
   fi
   tmp=$(mktemp)
   for url in "${SOURCES[@]}"; do
-    if curl -fsSL --retry 2 --max-time 120 -o "$tmp" "$url" &&
-      echo "$SHA256  $tmp" | sha256sum -c --status; then
+    if curl -fsSL --retry 2 --max-time 120 -o "$tmp" "$url" && verified "$tmp"; then
       mkdir -p "$LIBS"
       mv "$tmp" "$LIBS/$NAME"
       echo "Skydroid SDK: $NAME from $url"
