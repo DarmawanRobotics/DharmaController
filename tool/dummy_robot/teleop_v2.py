@@ -583,8 +583,8 @@ class RobotLink:
 
 
 def parse_key(text: str) -> bytes:
-    """A key as people write it: 64 hex digits, spaces, colons and dashes between them allowed."""
-    digits = text.replace(" ", "").replace(":", "").replace("-", "")
-    if len(digits) != 64:
-        raise ValueError("the key is 32 bytes: 64 hex digits")
+    """A key as people write it: 64 hex digits, spaces and colons between them allowed."""
+    digits = "".join(text.split()).replace(":", "")
+    if len(digits) != 64 or any(c not in "0123456789abcdefABCDEF" for c in digits):
+        raise ValueError("the key is 32 bytes, written as 64 hex digits")
     return bytes.fromhex(digits)

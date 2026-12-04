@@ -155,6 +155,19 @@ def session() -> None:
     assert link.receive(stop, addr, 0.4) == (channel, {"t": "bye"})
 
 
+def key_text() -> None:
+    text = KEY.hex()
+    assert v2.parse_key(text) == v2.parse_key(text.upper()) == KEY
+    assert v2.parse_key(" ".join(text[i:i + 4] for i in range(0, 64, 4)) + "\n") == KEY
+    assert v2.parse_key(":".join(text[i:i + 2] for i in range(0, 64, 2))) == KEY
+    for bad in ("", text[1:], text + "0", "g" + text[1:], text[:8] + "-" + text[8:], "0x" + text):
+        try:
+            v2.parse_key(bad)
+        except ValueError:
+            continue
+        raise AssertionError(f"taken for a key: {bad!r}")
+
+
 if __name__ == "__main__":
     x25519_rfc7748()
     aead_rfc8439()
@@ -162,4 +175,5 @@ if __name__ == "__main__":
     print("noise:", against_noiseprotocol(*keys))
     replay_window()
     session()
+    key_text()
     print("ok")
