@@ -33,6 +33,7 @@ import '../routes/routes_screen.dart';
 import '../settings/settings_screen.dart';
 import 'battery_estimate.dart';
 import 'drive_layout.dart';
+import 'ptz_control.dart';
 import 'robot_offer.dart';
 import 'widgets/hold_button.dart';
 import 'widgets/view_box.dart';
@@ -63,6 +64,9 @@ class _DriveScreenState extends State<DriveScreen> {
   /// The time the battery still lasts.
   final _battery = BatteryEstimate();
 
+  /// The pan-tilt-zoom camera's speeds.
+  late final _ptz = PtzControl(widget.services);
+
   final Set<String> _busy = {};
   Toast? _toast;
   Timer? _toastTimer;
@@ -82,56 +86,21 @@ class _DriveScreenState extends State<DriveScreen> {
   /// How far the big camera picture is pinched in (1: whole).
   double _cameraZoom = 1;
 
-  /// The sticks move the PTZ camera (JOY), the robot stands still meanwhile.
-  bool _ptzJoy = false;
-  (double, double, double) _ptzSent = (0, 0, 0);
-
-  /// The PTZ speeds a finger on its picture asks for, and where that drag started.
-  (double, double, double) _ptzTouch = (0, 0, 0);
-  Offset? _ptzTouchFrom;
-
   /// A PTZ camera's picture is the big view.
   bool get _ptzShown => s.settings.mainView != 'map' && (_offer.camera?.ptz ?? false);
 
   void _togglePtzJoy() {
-    if (!_ptzShown && !_ptzJoy) return;
-    setState(() => _ptzJoy = !_ptzJoy);
+    if (!_ptzShown && !_ptz.joy) return;
+    setState(() => _ptz.joy = !_ptz.joy);
     client.drive(0, 0, 0);
-    _stopPtz();
+    _ptz.stop();
     _show(
       Toast(
-        s.t(_ptzJoy ? 'ptz_joy_on' : 'ptz_joy_off'),
+        s.t(_ptz.joy ? 'ptz_joy_on' : 'ptz_joy_off'),
         color: Palette.auto,
         icon: Icons.sports_esports_rounded,
       ),
     );
-  }
-
-  void _sendPtz((double, double, double) next) {
-    if (next == _ptzSent) return;
-    _ptzSent = next;
-    client.ptz(next.$1, next.$2, next.$3);
-  }
-
-  /// The gamepad's D-pad (pan, tilt) and triggers (zoom), or null when none is held.
-  (double, double, double)? _ptzFromPad() {
-    final pad = s.gamepad;
-    if (!pad.connected) return null;
-    double on(GamepadButton b) => pad.pressed(b) ? 1 : 0;
-    double trigger(GamepadAxis axis, GamepadButton button) =>
-        pad.axis(axis) > 0.3 || pad.pressed(button) ? 1 : 0;
-    final pan = on(GamepadButton.dpadRight) - on(GamepadButton.dpadLeft);
-    final tilt = on(GamepadButton.dpadUp) - on(GamepadButton.dpadDown);
-    final zoom =
-        trigger(GamepadAxis.rightTrigger, GamepadButton.rightTrigger) -
-        trigger(GamepadAxis.leftTrigger, GamepadButton.leftTrigger);
-    return pan == 0 && tilt == 0 && zoom == 0 ? null : (pan, tilt, zoom);
-  }
-
-  void _stopPtz() {
-    if (_ptzSent == (0.0, 0.0, 0.0)) return;
-    _ptzSent = (0, 0, 0);
-    client.ptz(0, 0, 0);
   }
 
   /// The route being recorded: since when, and the stop points marked in it.
@@ -196,16 +165,16 @@ class _DriveScreenState extends State<DriveScreen> {
     final sticks = s.sticks.read(s.settings);
     if (!_ptzShown) {
       // left the PTZ picture: the sticks drive the robot, the camera stops
-      if (_ptzJoy) setState(() => _ptzJoy = false);
-      _stopPtz();
-    } else if (_ptzJoy) {
+      if (_ptz.joy) setState(() => _ptz.joy = false);
+      _ptz.stop();
+    } else if (_ptz.joy) {
       // JOY: left stick pans and tilts, the right one zooms; the robot stands still
       client.drive(0, 0, 0);
-      _sendPtz(_covers > 0 ? (0, 0, 0) : (sticks.right, sticks.forward, sticks.turn));
+      _ptz.send(_covers > 0 ? (0, 0, 0) : (sticks.right, sticks.forward, sticks.turn));
       return;
     } else {
       // the D-pad pans and tilts, L2 / R2 zoom, a finger on the picture too; the sticks drive
-      _sendPtz(_covers > 0 ? (0, 0, 0) : _ptzFromPad() ?? _ptzTouch);
+      _ptz.send(_covers > 0 ? (0, 0, 0) : _ptz.fromPad() ?? _ptz.touch);
     }
     if (_covers > 0 || !sticks.hold) {
       client.drive(0, 0, 0);
@@ -262,7 +231,7 @@ class _DriveScreenState extends State<DriveScreen> {
         _robotAction('stand_up');
       case GamepadButton.y when shift:
         _robotAction('sit_down');
-      case GamepadButton.y when _ptzShown || _ptzJoy:
+      case GamepadButton.y when _ptzShown || _ptz.joy:
         _togglePtzJoy();
       default:
         break;
@@ -751,20 +720,9 @@ class _DriveScreenState extends State<DriveScreen> {
             key: const ValueKey('ptz-touch'),
             child: GestureDetector(
               behavior: HitTestBehavior.translucent,
-              onScaleStart: (d) => _ptzTouchFrom = d.localFocalPoint,
-              onScaleUpdate: (d) {
-                final from = _ptzTouchFrom ?? d.localFocalPoint;
-                final move = d.localFocalPoint - from;
-                double speed(double v) => (v / 90).clamp(-1.0, 1.0);
-                final zoom = d.pointerCount > 1 && (d.scale - 1).abs() > 0.05
-                    ? ((d.scale - 1) * 3).clamp(-1.0, 1.0)
-                    : 0.0;
-                _ptzTouch = zoom != 0 ? (0, 0, zoom) : (speed(move.dx), speed(-move.dy), 0);
-              },
-              onScaleEnd: (_) {
-                _ptzTouchFrom = null;
-                _ptzTouch = (0, 0, 0);
-              },
+              onScaleStart: _ptz.touchStart,
+              onScaleUpdate: _ptz.touchUpdate,
+              onScaleEnd: _ptz.touchEnd,
             ),
           ),
           if (s.settings.controller != Controller.retroid)
@@ -772,7 +730,7 @@ class _DriveScreenState extends State<DriveScreen> {
               key: const ValueKey('ptz-joy'),
               right: DriveLayout.railWidth + 4,
               bottom: _touchSticks ? stickBottom + stick + 8 : DriveLayout.bottomHeight + 36,
-              child: PtzJoyChip(on: _ptzJoy, onTap: _togglePtzJoy),
+              child: PtzJoyChip(on: _ptz.joy, onTap: _togglePtzJoy),
             ),
         ],
 
@@ -1181,7 +1139,7 @@ class _DriveScreenState extends State<DriveScreen> {
   /// The PTZ's pan, tilt and zoom, or how far the camera picture is pinched in.
   Widget _zoomFigures(bool mapMain) {
     if (mapMain) return const SizedBox.shrink();
-    if (_ptzShown) return PtzReadout(status: client.state.ptz, joystick: _ptzJoy);
+    if (_ptzShown) return PtzReadout(status: client.state.ptz, joystick: _ptz.joy);
     if (_cameraZoom < 1.05) return const SizedBox.shrink();
     return Text('${_cameraZoom.toStringAsFixed(1)}×', style: _figureStyle(Palette.text, 15));
   }
