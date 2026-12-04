@@ -74,10 +74,22 @@ class SkydroidInput extends ChangeNotifier {
   bool get live => DateTime.now().difference(_last) < const Duration(milliseconds: 500);
 
   bool _forced = false;
+  bool _starting = false;
 
   /// Read the handheld's sticks when this is a Skydroid handheld. [force]: also when the SDK does
   /// not recognize the model (the H12's sticks chosen in the settings); never without the SDK.
   Future<void> start({bool force = false}) async {
+    // every settings change calls this: two calls at once must not both subscribe
+    if (_starting) return;
+    _starting = true;
+    try {
+      await _start(force);
+    } finally {
+      _starting = false;
+    }
+  }
+
+  Future<void> _start(bool force) async {
     try {
       available = await _methods.invokeMethod<bool>('available') ?? false;
       device = await _methods.invokeMethod<String>('device') ?? 'none';

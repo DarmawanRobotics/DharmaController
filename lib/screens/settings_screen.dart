@@ -553,7 +553,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (widget.services.skydroid.available) ...[_h12Test(), const SizedBox(height: 14)],
+        if (_skydroidReads) ...[_h12Test(), const SizedBox(height: 14)],
         if (widget.admin) ...[_gamepadTest(), const SizedBox(height: 14)],
         for (final (control, meaning) in help)
           Padding(
@@ -569,6 +569,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+  /// The Skydroid sticks are read: on a handheld the SDK knows, or with the G12 picked by hand on
+  /// one it does not know (never without the SDK in the build).
+  bool get _skydroidReads =>
+      widget.services.skydroid.available ||
+      (_settings.controller == Controller.g12 && widget.services.skydroid.device != 'none');
+
   /// Which H12 channel drives, strafes and turns, and which are reversed.
   Widget _h12Mapping() {
     final skydroid = widget.services.skydroid;
@@ -579,7 +585,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          skydroid.available
+          _skydroidReads
               ? t('h12_state', {'state': skydroid.state.isEmpty ? '…' : skydroid.state})
               : t(skydroid.device == 'none' ? 'h12_none' : 'h12_not_here'),
           style: Txt.small,
