@@ -30,7 +30,7 @@ class EStopButton extends StatelessWidget {
           padding: EdgeInsets.all(size * 0.08),
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: Palette.caution,
+            color: const Color(0xFFF5CD47), // safety yellow, whatever the look
             boxShadow: [
               BoxShadow(
                 color: Palette.stop.withValues(alpha: engaged ? 0.75 : 0.25),

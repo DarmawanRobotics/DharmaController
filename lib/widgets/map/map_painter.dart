@@ -215,7 +215,9 @@ class MapPainter extends CustomPainter {
     for (var k = 0; k < buckets; k++) {
       final count = _counts[k];
       if (count == 0) continue;
-      final color = mono ? Palette.text : _ramp[k];
+      // the ramp is made for a dark map: deeper on a light one
+      final ramp = Palette.light ? Color.lerp(_ramp[k], Palette.text, 0.35)! : _ramp[k];
+      final color = mono ? Palette.text : ramp;
       paint.color = color.withValues(alpha: alpha * (mono ? 0.75 : 0.95));
       canvas.drawRawPoints(
         ui.PointMode.points,

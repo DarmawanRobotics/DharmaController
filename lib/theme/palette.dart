@@ -110,6 +110,38 @@ const darkPalette = PaletteData(
   shine: Color(0xFFBFEFEA),
 );
 
+/// Paper white with dark text: outdoors, where a dark screen mirrors the sky. The driver
+/// colours are deeper than the dark set's, so they read as text on white.
+const lightPalette = PaletteData(
+  brightness: Brightness.light,
+  night: Color(0xFFE9EEF1),
+  panel: Color(0xFFFFFFFF),
+  glass: Color(0xD9FFFFFF),
+  glassHigh: Color(0xF2FFFFFF),
+  line: Color(0x24081014),
+  bar: Color(0xFAFFFFFF),
+  plate: Color(0xFCFFFFFF),
+  raised: Color(0xFFE1E8EC),
+  edge: Color(0x4D081014),
+  text: Color(0xFF0A1216),
+  muted: Color(0xFF47565E),
+  remote: Color(0xFFD9620A),
+  auto: Color(0xFF0A847C),
+  stop: Color(0xFFD7262B),
+  ok: Color(0xFF12803F),
+  caution: Color(0xFF9A6200),
+  veil: Color(0xFFFFFFFF),
+  tint: Color(0xFF000000),
+  shade: Color(0xFFFFFFFF),
+  ink: Color(0xFFFFFFFF),
+  glow: Color(0xFFFFFFFF),
+  faint: Color(0xFFB4C0C6),
+  shine: Color(0xFF0A6F68),
+);
+
+/// The set of a look by its name in the settings: 'dark', else the light one.
+PaletteData paletteOf(String look) => look == 'dark' ? darkPalette : lightPalette;
+
 /// Colours of the handheld, and one colour per driver. They come from the set in use
 /// ([darkPalette] unless [use] picked another), so every widget follows it.
 abstract final class Palette {
@@ -120,6 +152,9 @@ abstract final class Palette {
 
   /// Picks the set every colour comes from. The app is built again after it.
   static void use(PaletteData data) => _now = data;
+
+  /// The set in use is a light one.
+  static bool get light => _now.brightness == Brightness.light;
 
   static Color get night => _now.night;
   static Color get panel => _now.panel;
@@ -170,5 +205,6 @@ abstract final class Palette {
 
   /// The far end of the sheen across a robot's name.
   static Color get shine => _now.shine;
+
   static Color forMode(String mode) => mode == 'remote' ? remote : auto;
 }

@@ -3,12 +3,14 @@ import 'package:flutter/material.dart';
 import 'palette.dart';
 import 'typography.dart';
 
+/// The Material theme of the palette in use.
 ThemeData buildTheme() {
-  final scheme = ColorScheme.dark(
+  final light = Palette.light;
+  final scheme = (light ? ColorScheme.light : ColorScheme.dark)(
     primary: Palette.remote,
-    onPrimary: Color(0xFF221303),
+    onPrimary: light ? Colors.white : const Color(0xFF221303),
     secondary: Palette.auto,
-    onSecondary: Color(0xFF04201D),
+    onSecondary: light ? Colors.white : const Color(0xFF04201D),
     error: Palette.stop,
     surface: Palette.panel,
     onSurface: Palette.text,
