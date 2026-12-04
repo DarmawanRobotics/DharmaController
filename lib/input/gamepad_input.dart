@@ -6,7 +6,7 @@ import 'package:gamepads/gamepads.dart';
 
 /// The handheld's physical controls (Retroid sticks and buttons), normalized by `gamepads`.
 class GamepadInput extends ChangeNotifier {
-  final _state = NormalizedGamepadState();
+  var _state = NormalizedGamepadState();
   final _presses = StreamController<GamepadButton>.broadcast();
   StreamSubscription<NormalizedGamepadEvent>? _subscription;
 
@@ -25,7 +25,14 @@ class GamepadInput extends ChangeNotifier {
   void start() {
     try {
       _subscription ??= Gamepads.normalizedEvents.listen(_onEvent, onError: (Object _) {});
-      _connections ??= Gamepads.connectionEvents.listen((_) => refresh(), onError: (Object _) {});
+      _connections ??= Gamepads.connectionEvents.listen((event) {
+        if (event.type == GamepadConnectionEventType.disconnected) {
+          // a pad that goes away sends no last "centred": its held stick must not drive on
+          rest();
+          _lastInput = DateTime.fromMillisecondsSinceEpoch(0);
+        }
+        refresh();
+      }, onError: (Object _) {});
     } on Exception {
       // no gamepad plugin on this platform (tests, desktop without support)
     }
@@ -46,6 +53,13 @@ class GamepadInput extends ChangeNotifier {
     } on Exception {
       // no gamepad plugin on this platform
     }
+  }
+
+  /// Forgets what the sticks and buttons read: all centred and released until the next event.
+  /// For when no more events can be trusted to come (the pad went away, the app lost the focus).
+  void rest() {
+    _state = NormalizedGamepadState();
+    notifyListeners();
   }
 
   void _setConnected(bool value, String padName) {
@@ -74,7 +88,8 @@ class GamepadInput extends ChangeNotifier {
     final wasDown = button != null && _state.isPressed(button);
     _state.update(event);
     if (button != null && event.value != 0 && !wasDown) _presses.add(button);
-    lastEvent = '${event.button?.name ?? event.axis?.name}  ${event.value.toStringAsFixed(2)}'
+    lastEvent =
+        '${event.button?.name ?? event.axis?.name}  ${event.value.toStringAsFixed(2)}'
         '  (${event.rawEvent.key})';
     notifyListeners();
   }

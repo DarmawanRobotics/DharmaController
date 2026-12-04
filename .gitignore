@@ -22,3 +22,10 @@ android/key.properties
 android/app/src/main/java/io/flutter/plugins/GeneratedPluginRegistrant.java
 *.jks
 *.keystore
+
+# Skydroid's SDK is proprietary: put it in android/app/libs yourself (tool/skydroid_sdk.sh)
+android/app/libs/*.aar
+
+
+# the dummy robot's Python environment
+tool/dummy_robot/.venv/

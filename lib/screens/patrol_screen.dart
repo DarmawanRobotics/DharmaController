@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -44,8 +43,23 @@ class PatrolScreen extends StatefulWidget {
 class _PatrolScreenState extends State<PatrolScreen> {
   /// Seconds between interval frames the slider steps through.
   static const _intervals = [
-    0.1, 0.2, 0.5, 1.0, 2.0, 3.0, 5.0, 10.0, 15.0, 20.0, 30.0, 45.0, 60.0, 90.0, 120.0,
-    180.0, 300.0,
+    0.1,
+    0.2,
+    0.5,
+    1.0,
+    2.0,
+    3.0,
+    5.0,
+    10.0,
+    15.0,
+    20.0,
+    30.0,
+    45.0,
+    60.0,
+    90.0,
+    120.0,
+    180.0,
+    300.0,
   ];
   static const _maxTypes = 12;
 
@@ -56,7 +70,6 @@ class _PatrolScreenState extends State<PatrolScreen> {
   Timer? _typesRefresh;
   final Set<String> _busy = {};
   String? _switchingTo;
-  double? _speedDraft;
   int? _intervalDraft; // index into _intervals while the slider is dragged
 
   TeleopClient get client => widget.client;
@@ -68,8 +81,12 @@ class _PatrolScreenState extends State<PatrolScreen> {
   @override
   void initState() {
     super.initState();
-    _fetchModels();
-    _fetchTypes();
+    // after the first frame: asking the robot marks the screen below busy, which rebuilds it
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _fetchModels();
+      _fetchTypes();
+    });
   }
 
   @override
@@ -124,7 +141,10 @@ class _PatrolScreenState extends State<PatrolScreen> {
     );
     if (edited == null) return;
     if (edited.delete) {
-      await _saveTypes([for (final other in types) if (other.name != type!.name) other]);
+      await _saveTypes([
+        for (final other in types)
+          if (other.name != type!.name) other,
+      ]);
       return;
     }
     final changed = InspectionCategory(
@@ -204,12 +224,6 @@ class _PatrolScreenState extends State<PatrolScreen> {
     if (mounted) setState(() => _switchingTo = null);
   }
 
-  Future<void> _setSpeed(double speed) async {
-    final value = double.parse(speed.toStringAsFixed(2));
-    await _send('speed', 'nav_speed', {'speed': value}, t('patrol_speed'));
-    if (mounted) setState(() => _speedDraft = null);
-  }
-
   /// The index of the offered interval closest to [seconds].
   static int _nearest(double seconds) {
     var best = 0;
@@ -256,11 +270,7 @@ class _PatrolScreenState extends State<PatrolScreen> {
                         flex: 5,
                         child: ListView(
                           padding: const EdgeInsets.only(bottom: 16),
-                          children: [
-                            _people(client.state.people),
-                            const SizedBox(height: 12),
-                            _speed(client.state.speed),
-                          ],
+                          children: [_people(client.state.people)],
                         ),
                       ),
                     ],
@@ -499,48 +509,6 @@ class _PatrolScreenState extends State<PatrolScreen> {
           ),
         ),
     ];
-  }
-
-  Widget _speed(PatrolSpeed? speed) {
-    final supported = _has('nav_speed');
-    final children = <Widget>[
-      Text(t('patrol_speed'), style: Txt.title),
-      const SizedBox(height: 8),
-    ];
-    if (!supported || speed == null || speed.max <= speed.min) {
-      final why = t(supported ? 'speed_unavailable' : 'speed_unsupported');
-      children.add(Text(why, style: Txt.small));
-    } else {
-      final value = math.min(math.max(_speedDraft ?? speed.target, speed.min), speed.max);
-      children.addAll([
-        Text('${value.toStringAsFixed(2)} m/s', style: Txt.display.copyWith(fontSize: 34)),
-        const SizedBox(height: 4),
-        Slider(
-          value: value,
-          min: speed.min,
-          max: speed.max,
-          divisions: math.max(1, ((speed.max - speed.min) / 0.05).round()),
-          label: value.toStringAsFixed(2),
-          onChanged: _busy.contains('speed') ? null : (v) => setState(() => _speedDraft = v),
-          onChangeEnd: _busy.contains('speed') ? null : _setSpeed,
-        ),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(speed.min.toStringAsFixed(2), style: Txt.small),
-            Text(speed.max.toStringAsFixed(2), style: Txt.small),
-          ],
-        ),
-        const SizedBox(height: 8),
-        Text(t('patrol_speed_hint'), style: Txt.small),
-      ]);
-    }
-    return Glass(
-      color: Palette.panel,
-      radius: 14,
-      padding: const EdgeInsets.all(12),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: children),
-    );
   }
 
   Widget _people(PeopleStatus? people) {
@@ -817,11 +785,7 @@ class _TypeDialogState extends State<_TypeDialog> {
             child: Text(t('type_delete'), style: const TextStyle(color: Palette.stop)),
           ),
         TextButton(onPressed: () => Navigator.pop(context), child: Text(t('cancel'))),
-        FilledButton(
-          key: const ValueKey('type-save'),
-          onPressed: _save,
-          child: Text(t('save')),
-        ),
+        FilledButton(key: const ValueKey('type-save'), onPressed: _save, child: Text(t('save'))),
       ],
     );
   }

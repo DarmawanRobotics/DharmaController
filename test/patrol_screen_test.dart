@@ -74,9 +74,7 @@ Future<FakeRobot> openPage(WidgetTester tester, TeleopClient client) async {
 }
 
 void main() {
-  testWidgets('shows the inspection and switches it, its model and the patrol speed', (
-    tester,
-  ) async {
+  testWidgets('shows the inspection and switches it and its model', (tester) async {
     final client = robotClient({
       'inspection': {
         'on': true,
@@ -100,7 +98,6 @@ void main() {
     final robot = await openPage(tester, client);
 
     expect(find.text('Running'), findsOneWidget);
-    expect(find.text('0.40 m/s'), findsOneWidget);
     expect(find.textContaining('Trash'), findsOneWidget);
     expect(find.text('3 in view · 80 ms · onnxruntime-cpu'), findsOneWidget);
 
@@ -127,13 +124,8 @@ void main() {
     );
     expect(find.textContaining('ollama pull ahmadwaqar'), findsOneWidget);
 
-    await tester.ensureVisible(find.byType(Slider));
-    await tester.pumpAndSettle();
-    await tester.drag(find.byType(Slider), const Offset(80, 0));
-    await tester.pumpAndSettle();
-    final speed = robot.sent['nav_speed']!['speed']! as double;
-    expect(speed, greaterThan(0.4));
-    expect(speed, lessThanOrEqualTo(0.6));
+    // the patrol speed is in the settings now, not on this page
+    expect(find.text('Patrol speed'), findsNothing);
   });
 
   testWidgets('without inspection or navigation on the robot it says so', (tester) async {
@@ -142,7 +134,6 @@ void main() {
     await openPage(tester, client);
     expect(find.text('Not running'), findsOneWidget);
     expect(find.textContaining('INSPECTION=true'), findsOneWidget);
-    expect(find.textContaining('Navigation is not running'), findsOneWidget);
     expect(tester.widget<Switch>(switchOf('inspection-switch')).onChanged, isNull);
     expect(tester.widget<Switch>(switchOf('people-switch')).onChanged, isNull);
     expect(find.textContaining('PEOPLE=true'), findsOneWidget);
@@ -193,10 +184,7 @@ void main() {
     expect(find.text('a dry mark'), findsOneWidget);
 
     await tester.tap(
-      find.descendant(
-        of: find.byKey(const ValueKey('type-stain')),
-        matching: find.byType(Switch),
-      ),
+      find.descendant(of: find.byKey(const ValueKey('type-stain')), matching: find.byType(Switch)),
     );
     await tester.pumpAndSettle();
     expect(robot.sent['inspection_set'], {

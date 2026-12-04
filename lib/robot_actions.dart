@@ -68,12 +68,7 @@ const _known = <RobotAction>[
     'Keluar hiburan',
     'Fun mode off',
   ),
-  RobotAction(
-    'sdk_control_right',
-    Icons.sports_esports_rounded,
-    'Ambil kendali',
-    'Take control',
-  ),
+  RobotAction('sdk_control_right', Icons.sports_esports_rounded, 'Ambil kendali', 'Take control'),
   RobotAction(
     'remote_control_right',
     Icons.settings_remote_rounded,
@@ -81,13 +76,27 @@ const _known = <RobotAction>[
     'Give to remote',
     confirm: true,
   ),
+  // the X30 (x30_driver): stepping in place before it walks, its gaits
+  RobotAction('start_stepping', Icons.directions_walk_rounded, 'Mulai melangkah', 'Start stepping'),
+  RobotAction('stop_stepping', Icons.front_hand_rounded, 'Berhenti melangkah', 'Stop stepping'),
+  RobotAction('torque_control', Icons.fitness_center_rounded, 'Mode torsi', 'Torque stand'),
+  RobotAction('gait_walk', Icons.hiking_rounded, 'Jalan', 'Walk'),
+  RobotAction('gait_off_road', Icons.terrain_rounded, 'Off-road', 'Off-road'),
+  RobotAction('gait_slope', Icons.trending_up_rounded, 'Tanjakan', 'Slope'),
+  RobotAction('gait_stair', Icons.stairs_rounded, 'Tangga', 'Stairs', confirm: true),
+  RobotAction('gait_silent', Icons.volume_off_rounded, 'Senyap', 'Silent'),
+  RobotAction('height_normal', Icons.height_rounded, 'Tinggi normal', 'Normal height'),
+  RobotAction('height_crawl', Icons.vertical_align_bottom_rounded, 'Rendah', 'Crawl height'),
+  // to the charging dock and off it again (the robot walks by itself)
+  RobotAction('charge', Icons.ev_station_rounded, 'Ke charger', 'Go charge', confirm: true),
   RobotAction(
-    'emergency_stop',
-    Icons.dangerous_rounded,
-    'Stop motor',
-    'Motor stop',
+    'exit_charge',
+    Icons.logout_rounded,
+    'Keluar charger',
+    'Leave charger',
     confirm: true,
   ),
+  RobotAction('emergency_stop', Icons.dangerous_rounded, 'Stop motor', 'Motor stop', confirm: true),
 ];
 
 final _byName = {for (final action in _known) action.name: action};

@@ -70,6 +70,7 @@ class TeleopClient extends ChangeNotifier {
   static const _helloLost = Duration(seconds: 1);
   static const _connectTimeout = Duration(seconds: 6);
   static const _stateTimeout = Duration(milliseconds: 1500);
+
   /// No answer at all; once the robot answered `pending`, slow actions get [_runTimeout].
   static const _commandTimeout = Duration(seconds: 8);
   static const _runTimeout = Duration(seconds: 90);
@@ -117,14 +118,30 @@ class TeleopClient extends ChangeNotifier {
   final lidarPoints = ValueNotifier<Float32List?>(null);
   final routePoints = ValueNotifier<List<RoutePoint>>(const []);
 
+  /// Points in the last lidar scan and scans per second (smoothed).
+  int lidarCount = 0;
+  double lidarHz = 0;
+  DateTime? _lastScan;
+
   bool cameraEnabled = true;
   bool lidarEnabled = true;
   double cameraFps = 8;
+
+  /// The camera the robot streams (the X30's `visible` or `thermal`); empty: its default.
+  String cameraName = '';
 
   /// The WebRTC video plays (or is starting): the robot keeps sending the tags for it.
   bool videoEnabled = false;
 
   double _vx = 0, _vy = 0, _wz = 0;
+
+  /// The pan-tilt-zoom camera's speeds (-1..1), sent while not all zero, and once zero after.
+  double _pan = 0, _tilt = 0, _zoom = 0;
+  bool _ptzMoving = false;
+  DateTime _lastJoy = DateTime.fromMillisecondsSinceEpoch(0);
+
+  /// The fastest the sticks go out when they move (the tick still sends every 50 ms).
+  static const _joyEvery = Duration(milliseconds: 25);
 
   bool get isLive => status == LinkStatus.connected || status == LinkStatus.lost;
 
@@ -138,11 +155,7 @@ class TeleopClient extends ChangeNotifier {
   }
 
   /// Starts a session with the robot at host:port (IP address or name).
-  Future<void> connect({
-    required String host,
-    required int port,
-    required String token,
-  }) async {
+  Future<void> connect({required String host, required int port, required String token}) async {
     disconnect();
     final attempt = ++_attempt;
     _host = host;
@@ -180,10 +193,16 @@ class TeleopClient extends ChangeNotifier {
   /// Room for a whole camera frame, which arrives as one burst of datagrams (the default buffer
   /// overflows and one lost datagram loses the frame).
   static void _growReceiveBuffer(RawDatagramSocket socket) {
-    if (!Platform.isAndroid && !Platform.isLinux) return;
-    const soRcvbuf = 8; // SO_RCVBUF on Linux and Android
+    final int soRcvbuf;
+    if (Platform.isAndroid || Platform.isLinux) {
+      soRcvbuf = 8; // SO_RCVBUF on Linux and Android
+    } else if (Platform.isMacOS || Platform.isIOS) {
+      soRcvbuf = 0x1002; // SO_RCVBUF on Darwin
+    } else {
+      return;
+    }
     try {
-      socket.setRawOption(RawSocketOption.fromInt(RawSocketOption.levelSocket, soRcvbuf, 1 << 20));
+      socket.setRawOption(RawSocketOption.fromInt(RawSocketOption.levelSocket, soRcvbuf, 2 << 20));
     } on Exception {
       // keep the system default
     }
@@ -202,8 +221,11 @@ class TeleopClient extends ChangeNotifier {
     _timer?.cancel();
     _timer = null;
     _failPending('disconnected');
+    _estopWanted = false;
     _reassembler.reset();
     _vx = _vy = _wz = 0;
+    _pan = _tilt = _zoom = 0;
+    _ptzMoving = false;
     welcome = null;
     state = const RobotState();
     rttMs = null;
@@ -211,6 +233,9 @@ class TeleopClient extends ChangeNotifier {
     trail.clear();
     cameraFrame.value = null;
     lidarPoints.value = null;
+    lidarCount = 0;
+    lidarHz = 0;
+    _lastScan = null;
     routePoints.value = const [];
     _address = null; // late datagrams of this robot are ignored from now on
     _setStatus(LinkStatus.idle);
@@ -226,16 +251,54 @@ class TeleopClient extends ChangeNotifier {
     super.dispose();
   }
 
-  /// Joystick velocity in m/s and rad/s; sent at 20 Hz while the robot is in REMOTE mode.
+  /// STOP was pressed and the robot has not yet reported the stop.
+  bool _estopWanted = false;
+  static const _reset = 'connection reset';
+
+  /// Joystick velocity in m/s and rad/s; sent at once when it changes (at most every 25 ms) and
+  /// at 20 Hz anyway, while the robot is in REMOTE mode. A stop goes out at once, always.
   void drive(double vx, double vy, double wz) {
+    if (_estopWanted) vx = vy = wz = 0; // STOP was pressed: nothing but zero until it is settled
+    final changed = vx != _vx || vy != _vy || wz != _wz;
     _vx = vx;
     _vy = vy;
     _wz = wz;
+    if (!changed || status != LinkStatus.connected || !state.remote || state.estop) return;
+    final now = DateTime.now();
+    final stop = vx == 0 && vy == 0 && wz == 0;
+    if (stop || now.difference(_lastJoy) >= _joyEvery) _sendJoy(now);
+  }
+
+  void _sendJoy(DateTime now) {
+    _lastJoy = now;
+    _send({'t': 'joy', 'vx': _vx, 'vy': _vy, 'wz': _wz});
+  }
+
+  /// Moves the pan-tilt-zoom camera: each -1..1 (right, up, in); zeros stop it.
+  void ptz(double pan, double tilt, double zoom) {
+    _pan = pan;
+    _tilt = tilt;
+    _zoom = zoom;
+    if (status != LinkStatus.connected) return;
+    _sendPtz();
+  }
+
+  void _sendPtz() {
+    _ptzMoving = _pan != 0 || _tilt != 0 || _zoom != 0;
+    _send({'t': 'ptz', 'pan': _pan, 'tilt': _tilt, 'zoom': _zoom});
   }
 
   /// Runs a named command and completes with the robot's acknowledgement.
-  Future<CommandResult> command(String name, [Map<String, Object?> args = const {}]) {
-    if (status != LinkStatus.connected) {
+  Future<CommandResult> command(String name, [Map<String, Object?> args = const {}]) =>
+      _command(name, args, whileLost: false);
+
+  /// [whileLost]: also sent while the robot's telemetry is missing (it may still hear us).
+  Future<CommandResult> _command(
+    String name,
+    Map<String, Object?> args, {
+    required bool whileLost,
+  }) {
+    if (status != LinkStatus.connected && !(whileLost && status == LinkStatus.lost)) {
       return Future.value(const CommandResult(false, 'not connected'));
     }
     final pending = _Pending(_nextId++, name, args);
@@ -247,20 +310,32 @@ class TeleopClient extends ChangeNotifier {
   Future<CommandResult> setMode(String mode) => command('set_mode', {'mode': mode});
 
   /// Latches the software e-stop on the robot (only zero velocity reaches it).
+  ///
+  /// It goes out also while the link reads lost (the robot may hear the handheld when the handheld
+  /// does not hear the robot), is asked again in a session that starts over, and until the robot
+  /// reports the stop (or refuses it) the sticks send nothing but zero.
   Future<CommandResult> estop() {
+    _estopWanted = true;
     drive(0, 0, 0);
-    return command('estop');
+    if (isLive) _send({'t': 'joy', 'vx': 0.0, 'vy': 0.0, 'wz': 0.0});
+    return _command('estop', const {}, whileLost: true).then((result) {
+      // a session that starts over asks again (see welcome); any other answer settles it
+      // (while still connecting it waits for the session, too)
+      if (result.message != _reset && status != LinkStatus.connecting) _estopWanted = false;
+      return result;
+    });
   }
 
   /// Forgets where the robot has been (a new route recording starts); shown on the next state.
   void clearTrail() => trail.clear();
 
   /// Turns the JPEG camera, the lidar and the WebRTC video flag on or off; sets the camera rate.
-  void setStreams({bool? camera, bool? lidar, bool? video, double? fps}) {
+  void setStreams({bool? camera, bool? lidar, bool? video, double? fps, String? cameraName}) {
     cameraEnabled = camera ?? cameraEnabled;
     lidarEnabled = lidar ?? lidarEnabled;
     videoEnabled = video ?? videoEnabled;
     cameraFps = fps ?? cameraFps;
+    this.cameraName = cameraName ?? this.cameraName;
     if (!cameraEnabled) cameraFrame.value = null;
     if (!lidarEnabled) lidarPoints.value = null;
     if (isLive) _send({'t': 'streams', ..._streams()});
@@ -274,6 +349,7 @@ class TeleopClient extends ChangeNotifier {
     'lidar': lidarEnabled,
     'video': videoEnabled,
     'camera_fps': cameraFps,
+    if (cameraName.isNotEmpty) 'camera_name': cameraName, // the X30's visible or thermal
   };
 
   Future<InternetAddress> _resolve(String host) async {
@@ -281,10 +357,7 @@ class TeleopClient extends ChangeNotifier {
     if (ip != null) return ip;
     final found = await InternetAddress.lookup(host);
     if (found.isEmpty) throw SocketException('cannot resolve $host');
-    return found.firstWhere(
-      (a) => a.type == InternetAddressType.IPv4,
-      orElse: () => found.first,
-    );
+    return found.firstWhere((a) => a.type == InternetAddressType.IPv4, orElse: () => found.first);
   }
 
   void _setStatus(LinkStatus value, {String detail = ''}) {
@@ -344,9 +417,10 @@ class TeleopClient extends ChangeNotifier {
           _lastPing = now;
           _send({'t': 'ping', 'ts': now.millisecondsSinceEpoch});
         }
-        if (state.remote && !state.estop) {
-          _send({'t': 'joy', 'vx': _vx, 'vy': _vy, 'wz': _wz});
+        if (state.remote && !state.estop && now.difference(_lastJoy) >= _joyEvery) {
+          _sendJoy(now);
         }
+        if (_ptzMoving) _sendPtz(); // held: keep it going, the robot stops it when this ends
         _resendCommands(now);
       case LinkStatus.idle:
       case LinkStatus.denied:
@@ -411,10 +485,11 @@ class TeleopClient extends ChangeNotifier {
         _lastState = now;
         if (status != LinkStatus.connected) {
           // A new session: the robot forgot the old command ids and restarts its frame counters.
-          _failPending('connection reset');
+          _failPending(_reset);
           _reassembler.reset();
           _lastSeq = 0;
           _setStatus(LinkStatus.connected);
+          if (_estopWanted) unawaited(estop()); // pressed while the link was down: ask again
         } else {
           notifyListeners();
         }
@@ -424,6 +499,7 @@ class TeleopClient extends ChangeNotifier {
         _trackLoss(next.seq);
         _trackTrail(next.pose);
         state = next;
+        if (next.estop) _estopWanted = false; // the robot holds the stop itself now
         _lastState = now;
         if (status == LinkStatus.lost) {
           _setStatus(LinkStatus.connected);
@@ -488,7 +564,18 @@ class TeleopClient extends ChangeNotifier {
       case streamCamera:
         if (cameraEnabled) cameraFrame.value = frame.payload;
       case streamLidar:
-        if (lidarEnabled) lidarPoints.value = decodePoints(frame.payload);
+        if (lidarEnabled) {
+          final points = decodePoints(frame.payload);
+          final now = DateTime.now();
+          final last = _lastScan;
+          if (last != null) {
+            final gap = now.difference(last).inMicroseconds / 1e6;
+            if (gap > 0) lidarHz = lidarHz == 0 ? 1 / gap : lidarHz * 0.8 + 0.2 / gap;
+          }
+          _lastScan = now;
+          lidarCount = points.length ~/ 3;
+          lidarPoints.value = points;
+        }
       case streamRoute:
         routePoints.value = decodeRoute(frame.payload);
     }

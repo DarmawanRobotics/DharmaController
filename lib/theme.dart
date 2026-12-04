@@ -9,6 +9,18 @@ abstract final class Palette {
   static const glass = Color(0xA6111A1F);
   static const glassHigh = Color(0xE6111A1F);
   static const line = Color(0x24FFFFFF);
+
+  /// The status bar, the bottom bar and the rail: solid, a shade above the night.
+  static const bar = Color(0xFA0C1317);
+
+  /// A panel over the video: nearly solid, so text stays readable on any picture.
+  static const plate = Color(0xFC0D151A);
+
+  /// Raised parts in a bar or a panel (an unselected segment, a tile).
+  static const raised = Color(0xFF17232A);
+
+  /// Panel edges, a little stronger than [line].
+  static const edge = Color(0x33FFFFFF);
   static const text = Color(0xFFF1F4F5);
   static const muted = Color(0xFF9DA9AF);
 
@@ -65,6 +77,16 @@ abstract final class Txt {
     height: 1.2,
     color: Palette.muted,
   );
+
+  /// Small capitals over a value: the labels of an instrument panel.
+  static const micro = TextStyle(
+    fontFamily: family,
+    fontSize: 9.5,
+    fontWeight: FontWeight.w700,
+    height: 1.0,
+    letterSpacing: 1.3,
+    color: Palette.muted,
+  );
   static const figure = TextStyle(
     fontFamily: family,
     fontSize: 14,
@@ -85,11 +107,75 @@ ThemeData buildTheme() {
     surface: Palette.panel,
     onSurface: Palette.text,
   );
+  const corner = RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(12)));
+  const edge = BorderSide(color: Palette.edge);
   return ThemeData(
     useMaterial3: true,
     colorScheme: scheme,
     fontFamily: Txt.family,
     scaffoldBackgroundColor: Palette.night,
     visualDensity: VisualDensity.compact,
+    dividerColor: Palette.line,
+    appBarTheme: const AppBarTheme(backgroundColor: Palette.bar, elevation: 0),
+    cardTheme: const CardThemeData(color: Palette.panel, shape: corner, elevation: 0),
+    dialogTheme: const DialogThemeData(
+      backgroundColor: Palette.panel,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(8)), side: edge),
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        shape: corner,
+        textStyle: Txt.label.copyWith(fontWeight: FontWeight.w700, letterSpacing: 0.6),
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(shape: corner, side: edge, foregroundColor: Palette.text),
+    ),
+    textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(shape: corner)),
+    segmentedButtonTheme: SegmentedButtonThemeData(
+      style: ButtonStyle(
+        shape: const WidgetStatePropertyAll(corner),
+        side: const WidgetStatePropertyAll(edge),
+        textStyle: WidgetStatePropertyAll(
+          Txt.label.copyWith(fontWeight: FontWeight.w700, letterSpacing: 0.4),
+        ),
+        backgroundColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected) ? Palette.text : Palette.night,
+        ),
+        foregroundColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected) ? Palette.night : Palette.muted,
+        ),
+      ),
+    ),
+    inputDecorationTheme: const InputDecorationTheme(
+      isDense: true,
+      filled: true,
+      fillColor: Palette.night,
+      border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.all(Radius.circular(12)),
+        borderSide: edge,
+      ),
+    ),
+    switchTheme: SwitchThemeData(
+      thumbColor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.selected) ? Palette.night : Palette.muted,
+      ),
+      trackColor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.selected) ? Palette.auto : Palette.raised,
+      ),
+      trackOutlineColor: const WidgetStatePropertyAll(Palette.edge),
+    ),
+    sliderTheme: const SliderThemeData(
+      activeTrackColor: Palette.auto,
+      thumbColor: Palette.auto,
+      inactiveTrackColor: Palette.raised,
+    ),
+    snackBarTheme: const SnackBarThemeData(
+      backgroundColor: Palette.raised,
+      contentTextStyle: Txt.body,
+      shape: corner,
+      behavior: SnackBarBehavior.floating,
+    ),
   );
 }

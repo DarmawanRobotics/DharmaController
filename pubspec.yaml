@@ -1,7 +1,7 @@
 name: flutter_teleop
 description: Handheld teleop for Pashupati robots (Retroid Pocket and other Android devices).
 publish_to: none
-version: 2.8.0+31
+version: 3.0.0+32
 
 environment:
   sdk: ^3.9.0
@@ -24,6 +24,8 @@ flutter:
   uses-material-design: true
   assets:
     - assets/images/logo.png
+    - assets/robots.json
+    - assets/images/robots/
   fonts:
     - family: Barlow
       fonts:

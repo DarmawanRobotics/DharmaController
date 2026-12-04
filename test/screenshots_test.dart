@@ -22,6 +22,7 @@ import 'package:flutter_teleop/screens/routes_screen.dart';
 import 'package:flutter_teleop/screens/settings_screen.dart';
 import 'package:flutter_teleop/settings.dart';
 import 'package:flutter_teleop/theme.dart';
+import 'package:flutter_teleop/robots.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
@@ -174,6 +175,7 @@ Future<Services> _services(WidgetTester tester, {String mainView = 'map'}) async
   SharedPreferencesAsyncPlatform.instance = InMemorySharedPreferencesAsync.withData({
     'language': 'en',
     'main_view': mainView,
+    'controller': 'retroid',
     'token': 'demo',
   });
   final settings = (await tester.runAsync(AppSettings.load))!;
@@ -231,6 +233,7 @@ Future<void> _save(WidgetTester tester, String name) async {
 }
 
 void main() {
+  setUpAll(() => setRobots(File('assets/robots.json').readAsStringSync()));
   setUpAll(() async {
     if (!_enabled) return;
     final manifest = jsonDecode(await rootBundle.loadString('FontManifest.json')) as List;
@@ -245,20 +248,22 @@ void main() {
 
   testWidgets('start screen', skip: !_enabled, (tester) async {
     final services = await _services(tester);
-    await _show(tester, ConnectScreen(services: services));
-    await tester.runAsync(
-      () => precacheImage(
-        const AssetImage('assets/images/logo.png'),
-        tester.element(find.byType(ConnectScreen)),
-      ),
-    );
+    await _show(tester, ConnectScreen(services: services, autoConnect: false));
+    await tester.runAsync(() async {
+      final context = tester.element(find.byType(ConnectScreen));
+      for (final path in ['assets/images/logo.png']) {
+        await precacheImage(AssetImage(path), context);
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 200)); // the asset list
+    });
+    await tester.pump();
     await _save(tester, '01_start');
   });
 
   testWidgets('connection settings', skip: !_enabled, (tester) async {
     final services = await _services(tester);
     await _show(tester, SettingsScreen(services: services, admin: true));
-    final address = find.text('Robot address');
+    final address = find.text('Port');
     await tester.scrollUntilVisible(address, 120, scrollable: find.byType(Scrollable).first);
     await tester.pump(const Duration(milliseconds: 300));
     await _save(tester, '02_connection');
@@ -296,10 +301,7 @@ void main() {
   testWidgets('inspection page and a new finding type', skip: !_enabled, (tester) async {
     final services = await _services(tester);
     services.client.state = RobotState.fromJson(_state());
-    await _show(
-      tester,
-      PatrolScreen(client: services.client, language: 'en', onRun: _robot),
-    );
+    await _show(tester, PatrolScreen(client: services.client, language: 'en', onRun: _robot));
     await _save(tester, '07_inspection');
     final add = find.byKey(const ValueKey('type-add'));
     await tester.scrollUntilVisible(add, 80, scrollable: find.byType(Scrollable).first);

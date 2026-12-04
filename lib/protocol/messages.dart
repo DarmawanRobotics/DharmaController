@@ -1,5 +1,8 @@
-/// JSON messages of the Pashupati teleop protocol v1 (robot_bridge/PROTOCOL.md).
+/// JSON messages of the teleop protocol v1 (Pashupati's, with the X30's own parts: x30_ros
+/// x30_bridge/PROTOCOL.md).
 library;
+
+import 'dart:math' as math;
 
 /// Commands that belong to Pashupati itself; everything else in `welcome.commands` is the robot's.
 const pashupatiCommands = {
@@ -16,6 +19,7 @@ const pashupatiCommands = {
   'load_route',
   'get_route',
   'list_routes',
+  'route_info',
   'localize',
   'record_tags',
   'inspection_set',
@@ -24,6 +28,15 @@ const pashupatiCommands = {
   'people_set',
   'nav_speed',
   'trip_reset',
+  // the X30's (x30_bridge): not the robot driver's actions
+  'dock',
+  'undock',
+  'recorder_start',
+  'recorder_stop',
+  'inspect',
+  // a pan-tilt-zoom camera (the Lynx S10)
+  'ptz_home',
+  'ptz_add_pose',
 };
 
 double? _num(Object? value) => value is num && value.isFinite ? value.toDouble() : null;
@@ -62,6 +75,7 @@ class Beacon {
     required this.seen,
     this.mode,
     this.battery,
+    this.robot = '',
   });
 
   factory Beacon.fromJson(Map<String, dynamic> json, String host) => Beacon(
@@ -71,6 +85,7 @@ class Beacon {
     inUseBy: _str(json['in_use_by']),
     mode: json['mode'] is String ? json['mode'] as String : null,
     battery: _num(json['battery']),
+    robot: _str(json['robot']),
     seen: DateTime.now(),
   );
 
@@ -80,6 +95,9 @@ class Beacon {
   final String inUseBy;
   final String? mode;
   final double? battery;
+
+  /// The robot's model (l1w, go2, lite3, s10) when it says; empty otherwise.
+  final String robot;
   final DateTime seen;
 }
 
@@ -116,6 +134,10 @@ class Welcome {
     required this.robotCommands,
     required this.limits,
     this.video,
+    this.robot = '',
+    this.cameras = const [],
+    this.serial = '',
+    this.version = '',
   });
 
   factory Welcome.fromJson(Map<String, dynamic> json) {
@@ -133,6 +155,10 @@ class Welcome {
       robotCommands: robot,
       limits: limits,
       video: VideoOffer.fromJson(json['video']),
+      robot: _str(json['robot']),
+      cameras: _strings(json['cameras']),
+      serial: _str(json['serial']),
+      version: _str(json['version']),
     );
   }
 
@@ -148,6 +174,16 @@ class Welcome {
   /// WebRTC video, when the robot runs MediaMTX; else the camera comes as JPEG frames only.
   final VideoOffer? video;
 
+  /// The robot's kind ('x30'); empty for Pashupati.
+  final String robot;
+
+  /// The cameras the robot streams as JPEG frames (X30: visible, thermal), the first by default.
+  final List<String> cameras;
+
+  /// The robot's serial number and its software's version, when it says.
+  final String serial;
+  final String version;
+
   bool has(String command) => commands.contains(command);
 }
 
@@ -160,12 +196,15 @@ class Pose {
 }
 
 class Battery {
-  const Battery({this.percent, this.voltage, this.current, this.temperature});
+  const Battery({this.percent, this.voltage, this.current, this.temperature, this.minutes});
 
   final double? percent;
   final double? voltage;
   final double? current;
   final double? temperature;
+
+  /// Minutes left, when the robot says (`battery.min`).
+  final double? minutes;
 }
 
 /// One `state` telemetry message (10 Hz).
@@ -194,6 +233,10 @@ class RobotState {
     this.speed,
     this.trip,
     this.net,
+    this.camera = '',
+    this.recorder,
+    this.substation,
+    this.ptz,
   });
 
   factory RobotState.fromJson(Map<String, dynamic> json) {
@@ -219,6 +262,7 @@ class RobotState {
               voltage: _num(battery['v']),
               current: _num(battery['a']),
               temperature: _num(battery['temp']),
+              minutes: _num(battery['min']),
             )
           : null,
       driverLevel: driver is Map && driver['level'] is int ? driver['level'] as int : null,
@@ -237,6 +281,10 @@ class RobotState {
       speed: PatrolSpeed.fromJson(json['speed']),
       trip: TripStatus.fromJson(json['trip']),
       net: NetStatus.fromJson(json['net']),
+      camera: _str(json['camera']),
+      recorder: RecorderStatus.fromJson(json['recorder']),
+      substation: SubstationStatus.fromJson(json['substation']),
+      ptz: PtzStatus.fromJson(json['ptz']),
     );
   }
 
@@ -285,20 +333,35 @@ class RobotState {
   /// The robot's own internet (a ping through its modem); null when it does not check.
   final NetStatus? net;
 
+  /// The camera the robot streams now (X30: visible or thermal).
+  final String camera;
+
+  /// The X30's camera recorder (raw thermal, video, acoustic); null without one.
+  final RecorderStatus? recorder;
+
+  /// The X30's substation inspection (thermal and partial discharge at the stop points).
+  final SubstationStatus? substation;
+
+  /// Where the pan-tilt-zoom camera points; null without one.
+  final PtzStatus? ptz;
+
   bool get remote => mode == 'remote';
   bool get localized => localization.isNotEmpty && localization != 'none';
 
   /// Where map->odom comes from: none, start (identity at the start pose), tag, pose (RViz), other.
   String get localizationKind {
     if (!localized) return 'none';
-    if (localization.startsWith('apriltag')) return 'tag';
-    if (localization.startsWith('start')) return 'start';
+    if (localization.startsWith('apriltag') || localization.startsWith('tag:')) return 'tag';
+    if (localization.startsWith('start') || localization.startsWith('origin')) return 'start';
     if (localization.contains('Pose Estimate')) return 'pose';
     return 'other';
   }
 
-  /// The tag frame of a tag localization ('base_map' from 'apriltag "base_map" (auto start)').
-  String? get localizationTag => RegExp(r'"([^"]+)"').firstMatch(localization)?.group(1);
+  /// The tag frame of a tag localization ('base_map' from 'apriltag "base_map" (auto start)',
+  /// 'gate' from the X30's 'tag:gate').
+  String? get localizationTag => localization.startsWith('tag:')
+      ? localization.substring(4)
+      : RegExp(r'"([^"]+)"').firstMatch(localization)?.group(1);
   bool get navPaused => nav == 'PAUSED';
   bool get navActive => !const {'NAV_INACTIVE', 'NO_PATH', 'PAUSED'}.contains(nav);
 }
@@ -725,4 +788,217 @@ class InspectionCategory {
     'desc': ownDesc || !builtin ? desc : '',
     'report': report,
   };
+}
+
+/// `state.recorder` of the X30: the camera recorder on its perception host.
+class RecorderStatus {
+  const RecorderStatus({
+    required this.on,
+    this.reason = '',
+    this.session = '',
+    this.seconds = 0,
+    this.frames = 0,
+    this.chunks = 0,
+    this.videos = 0,
+    this.dropped = 0,
+    this.streams = const [],
+    this.freeGb,
+    this.message = '',
+    this.offline = false,
+  });
+
+  static RecorderStatus? fromJson(Object? json) {
+    if (json is! Map) return null;
+    int count(String key) => _num(json[key])?.round() ?? 0;
+    return RecorderStatus(
+      on: json['on'] == true,
+      reason: _str(json['reason']),
+      session: _str(json['session']),
+      seconds: count('sec'),
+      frames: count('frames'),
+      chunks: count('chunks'),
+      videos: count('videos'),
+      dropped: count('dropped'),
+      streams: _strings(json['streams']),
+      freeGb: _num(json['free_gb']),
+      message: _str(json['msg']),
+      offline: json['offline'] == true,
+    );
+  }
+
+  /// Recording now.
+  final bool on;
+
+  /// patrol (a route runs) or manual (recorder_start).
+  final String reason;
+
+  /// The session's folder on the robot (`101500_patrol`).
+  final String session;
+  final int seconds;
+
+  /// Raw thermal frames (.npz), acoustic chunks and MP4 segments written.
+  final int frames;
+  final int chunks;
+  final int videos;
+  final int dropped;
+
+  /// Each camera stream and its state (`visible: recording`).
+  final List<String> streams;
+  final double? freeGb;
+  final String message;
+
+  /// No status from the recorder for a while.
+  final bool offline;
+}
+
+/// `state.substation` of the X30: its inspection of thermal and partial discharge.
+class SubstationStatus {
+  const SubstationStatus({
+    required this.state,
+    this.site = '',
+    this.points = 0,
+    this.targets = 0,
+    this.thermal = false,
+    this.acoustic = false,
+    this.current = '',
+    this.last = '',
+    this.severity = 'normal',
+    this.ambient,
+    this.message = '',
+    this.offline = false,
+  });
+
+  static SubstationStatus? fromJson(Object? json) {
+    if (json is! Map) return null;
+    return SubstationStatus(
+      state: _str(json['state'], 'idle'),
+      site: _str(json['site']),
+      points: _num(json['points'])?.round() ?? 0,
+      targets: _num(json['targets'])?.round() ?? 0,
+      thermal: json['thermal'] == true,
+      acoustic: json['acoustic'] == true,
+      current: _str(json['current']),
+      last: _str(json['last']),
+      severity: _str(json['severity'], 'normal'),
+      ambient: _num(json['ambient']),
+      message: _str(json['msg']),
+      offline: json['offline'] == true,
+    );
+  }
+
+  /// idle, inspecting or disabled.
+  final String state;
+  final String site;
+  final int points;
+  final int targets;
+
+  /// The thermal camera and the acoustic camera are connected.
+  final bool thermal;
+  final bool acoustic;
+
+  /// The point being inspected now, and the last one with its severity.
+  final String current;
+  final String last;
+
+  /// normal, attention, warning or critical.
+  final String severity;
+  final double? ambient;
+  final String message;
+  final bool offline;
+}
+
+/// `state.ptz`: the pan-tilt-zoom camera's pose (degrees, zoom factor) and the poses taken into
+/// the route being recorded.
+class PtzStatus {
+  const PtzStatus({required this.pan, required this.tilt, required this.zoom, this.poses = 0});
+
+  static PtzStatus? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final pan = _num(json['pan']);
+    final tilt = _num(json['tilt']);
+    if (pan == null || tilt == null) return null;
+    return PtzStatus(
+      pan: pan,
+      tilt: tilt,
+      zoom: _num(json['zoom']) ?? 1,
+      poses: _num(json['poses'])?.round() ?? 0,
+    );
+  }
+
+  final double pan;
+  final double tilt;
+  final double zoom;
+  final int poses;
+}
+
+/// A recorded route as `list_routes` or `route_info` describe it: its file, and when the robot
+/// says, its points (map frame, dwell seconds at stop points) and when it was recorded. An older
+/// robot lists only the files.
+class RouteInfo {
+  const RouteInfo({required this.file, this.name = '', this.points, this.created});
+
+  /// From a file name, or an object {file, name, points: [[x, y, dwell], ...], created}.
+  static RouteInfo? fromJson(Object? json) {
+    if (json is String && json.isNotEmpty) return RouteInfo(file: json);
+    if (json is! Map || json['file'] is! String) return null;
+    final raw = json['points'];
+    List<RoutePoint>? points;
+    if (raw is List) {
+      points = [
+        for (final p in raw)
+          if (p is List && p.length >= 2 && _num(p[0]) != null && _num(p[1]) != null)
+            RoutePoint(_num(p[0])!, _num(p[1])!, p.length > 2 ? _num(p[2]) ?? 0 : 0),
+      ];
+    }
+    final created = _num(json['created']);
+    return RouteInfo(
+      file: json['file'] as String,
+      name: _str(json['name']),
+      points: points,
+      created: created != null && created > 0
+          ? DateTime.fromMillisecondsSinceEpoch((created * 1000).round())
+          : null,
+    );
+  }
+
+  final String file;
+
+  /// A name of its own, when it was given one.
+  final String name;
+
+  /// Null until the robot described it.
+  final List<RoutePoint>? points;
+  final DateTime? created;
+
+  /// When it was recorded: as the robot says, else from its path (`2026-10-15/093012_path.csv`).
+  DateTime? get recorded {
+    if (created != null) return created;
+    final m = RegExp(r'(\d{4})-(\d{2})-(\d{2})/(\d{2})(\d{2})(\d{2})').firstMatch(file);
+    if (m == null) return null;
+    final v = [for (var i = 1; i <= 6; i++) int.parse(m.group(i)!)];
+    return DateTime(v[0], v[1], v[2], v[3], v[4], v[5]);
+  }
+
+  /// The file's own name, without its folder and the `_path.csv` ending.
+  String get baseName => file.split('/').last.replaceAll(RegExp(r'(_path)?\.csv$'), '');
+
+  /// Metres along it.
+  double get length {
+    final p = points;
+    if (p == null || p.length < 2) return 0;
+    var sum = 0.0;
+    for (var i = 1; i < p.length; i++) {
+      final dx = p[i].x - p[i - 1].x, dy = p[i].y - p[i - 1].y;
+      sum += math.sqrt(dx * dx + dy * dy);
+    }
+    return sum;
+  }
+
+  int get stops => points?.where((p) => p.isStop).length ?? 0;
+
+  /// Seconds spent at its stop points.
+  double get dwell => points?.fold<double>(0, (sum, p) => sum + p.dwell) ?? 0;
+
+  RouteInfo withPoints(List<RoutePoint> points, {DateTime? created}) =>
+      RouteInfo(file: file, name: name, points: points, created: created ?? this.created);
 }

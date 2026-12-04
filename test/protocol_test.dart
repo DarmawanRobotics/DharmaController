@@ -15,11 +15,7 @@ Uint8List datagram(int stream, int frame, int index, int count, List<int> payloa
     ..setUint32(1, frame, Endian.little)
     ..setUint16(5, index, Endian.little)
     ..setUint16(7, count, Endian.little);
-  return Uint8List.fromList([
-    ...ascii.encode('PSH1'),
-    ...header.buffer.asUint8List(),
-    ...payload,
-  ]);
+  return Uint8List.fromList([...ascii.encode('PSH1'), ...header.buffer.asUint8List(), ...payload]);
 }
 
 void main() {
@@ -97,7 +93,10 @@ void main() {
       'mode': 'remote',
       'pose': [1.0, 2.0, 0.5],
       'battery': {'pct': 77.0, 'v': 25.1},
-      'health': {'ok': false, 'issues': ['odometry lost']},
+      'health': {
+        'ok': false,
+        'issues': ['odometry lost'],
+      },
       'cmd': [0.2, 'x', 0.1],
       'estop': true,
       'field': 'limited',
@@ -147,8 +146,18 @@ void main() {
     expect(inspection.last!.age, 3);
     expect(state.speed!.max, 0.6);
     expect(RobotState.fromJson({'inspection': null}).inspection, isNull);
-    expect(RobotState.fromJson({'speed': {'target': 'x', 'min': 0.1, 'max': 0.6}}).speed, isNull);
-    expect(RobotState.fromJson({'speed': {'target': 0.4, 'min': 0.7, 'max': 0.6}}).speed, isNull);
+    expect(
+      RobotState.fromJson({
+        'speed': {'target': 'x', 'min': 0.1, 'max': 0.6},
+      }).speed,
+      isNull,
+    );
+    expect(
+      RobotState.fromJson({
+        'speed': {'target': 0.4, 'min': 0.7, 'max': 0.6},
+      }).speed,
+      isNull,
+    );
     expect(InspectionStatus.fromJson({'interval': -1})!.pace, 'stops');
     expect(InspectionStatus.fromJson({'interval': 5})!.pace, 'interval');
     expect(InspectionStatus.fromJson({})!.state, 'offline');
@@ -186,8 +195,19 @@ void main() {
 
   test('people and the robot load in the state', () {
     final state = RobotState.fromJson({
-      'people': {'on': true, 'state': 'running', 'count': 2, 'ms': 90, 'age': 1, 'backend': 'cpu',
-        'boxes': [[0.1, 0.2, 0.3, 0.9, 0.87], [1, 2], 'x']},
+      'people': {
+        'on': true,
+        'state': 'running',
+        'count': 2,
+        'ms': 90,
+        'age': 1,
+        'backend': 'cpu',
+        'boxes': [
+          [0.1, 0.2, 0.3, 0.9, 0.87],
+          [1, 2],
+          'x',
+        ],
+      },
       'health': {'ok': true, 'issues': [], 'cpu': 12.0, 'gpu': null, 'ram_used': 4.2},
     });
     expect(state.people!.count, 2);
@@ -198,7 +218,12 @@ void main() {
     expect(state.load!.gpu, isNull);
     expect(state.load!.ramUsed, 4.2);
     expect(state.healthOk, isTrue);
-    expect(RobotState.fromJson({'health': {'ok': true, 'issues': []}}).load, isNull);
+    expect(
+      RobotState.fromJson({
+        'health': {'ok': true, 'issues': []},
+      }).load,
+      isNull,
+    );
     expect(PeopleStatus.fromJson({})!.state, 'offline');
     expect(PeopleStatus.fromJson({'state': 'loading'})!.count, isNull);
   });
@@ -213,7 +238,12 @@ void main() {
     expect(net.poor, isFalse);
     expect(RobotState.fromJson({'net': null}).net, isNull);
     expect(RobotState.fromJson({}).net, isNull);
-    expect(RobotState.fromJson({'net': {'ms': 3}}).net, isNull);
+    expect(
+      RobotState.fromJson({
+        'net': {'ms': 3},
+      }).net,
+      isNull,
+    );
     expect(NetStatus.fromJson({'online': true, 'ms': 450})!.poor, isTrue);
   });
 

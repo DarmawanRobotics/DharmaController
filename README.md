@@ -4,12 +4,12 @@
 
 # Pashupati Controller
 
-**The handheld for [Pashupati](https://github.com/DarmawanRobotics/Pashupati) patrol robots: drive
-them, watch through their camera, teach routes and run their AI inspection, from a Retroid
-Pocket 4 or any Android device in landscape.**
+**One handheld app for the small patrol robots (Genisom L1W EDU, Unitree Go2 EDU, DEEP Robotics
+Lite3 and Lynx S10): drive them, watch through their camera, teach routes and run their AI
+inspection, from a Skydroid G12, a Retroid Pocket or any Android phone in landscape.**
 
 [![CI](https://github.com/DarmawanRobotics/PashupatiController/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/DarmawanRobotics/PashupatiController/actions/workflows/ci.yml)
-![Version](https://img.shields.io/badge/version-2.8.0-4FD1C5)
+![Version](https://img.shields.io/badge/version-3.0.0-4FD1C5)
 ![Flutter](https://img.shields.io/badge/Flutter-3.35%2B-02569B?logo=flutter&logoColor=white)
 ![Android](https://img.shields.io/badge/Android-11%2B-3DDC84?logo=android&logoColor=white)
 ![Robot](https://img.shields.io/badge/robot-ROS%202%20Humble-22314E?logo=ros&logoColor=white)
@@ -17,8 +17,8 @@ Pocket 4 or any Android device in landscape.**
 ![Languages](https://img.shields.io/badge/UI-Indonesia%20%7C%20English-FF9F43)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
-[Features](#features) · [Install](#install) · [Robot side](#robot-side) ·
-[Controls](#controls) · [Develop](#develop)
+[Robots and handhelds](#robots-and-handhelds) · [Features](#features) · [Install](#install) ·
+[Robot side](#robot-side) · [Controls](#controls) · [Dummy robot](#dummy-robot) · [Develop](#develop)
 
 </div>
 
@@ -27,6 +27,56 @@ Pocket 4 or any Android device in landscape.**
 The app talks the UDP teleop protocol v1 straight to the robot's `teleop_udp_node`
 ([PROTOCOL.md](https://github.com/DarmawanRobotics/Pashupati/blob/dev/src/robot_bridge/PROTOCOL.md)),
 and takes the video over WebRTC. There is no ROS on the handheld.
+
+## Robots and handhelds
+
+One app, one token, one receiver on every robot (`teleop_udp_node`). Each robot's address is
+built in, so nothing has to be typed: the handheld drives the robot whose network its Wi-Fi is
+on, and connects by itself as soon as it starts (of two robots on one network, the one that
+answers). To drive another robot or use another controller, tap the version three times and set
+them in the admin settings.
+
+| Robot | Default address | Usual handheld |
+|---|---|---|
+| Genisom L1W EDU | `192.168.234.234` | any |
+| Unitree Go2 EDU | `192.168.123.18` | any |
+| DEEP Robotics Lite3 | `192.168.1.103` | Retroid Pocket |
+| DEEP Robotics Lynx S10 | `192.168.1.110` | Skydroid G12 |
+
+Each robot is defined in **`assets/robots.json`**: its default address, the controller usually
+paired with it, its cameras (the Lynx S10 front, rear, left, right, a 360
+view; the others a camera and a RealSense depth camera) and its actions: four `basic` ones on the right rail, the rest in groups behind **More**
+(gait, posture, tricks, system), as Unitree's app does. Edit the file and rebuild; a test checks
+it.
+
+The Lynx S10 also has a **PTZ camera**: one picture with its visible view on the left and its
+thermal view on the right (the robot streams them side by side as camera `ptz`). It moves
+without leaving the sticks: on a **Retroid** the D-pad pans and tilts and L2 / R2 zoom; on a
+**phone** drag the picture to pan and tilt and pinch it to zoom; anywhere **JOY PTZ** (also the
+gamepad's Y) hands the sticks to it (left: pan and tilt, right: zoom) and holds the robot still
+until it is off. Its pan, tilt and zoom read in the line of figures. While a route is recorded,
+**PTZ pose** takes the camera's pose into it at the robot's place. On the wire:
+`{"t": "ptz", "pan", "tilt", "zoom"}` (-1..1, while moving, zeros to stop), `ptz_home`,
+`ptz_add_pose`, and `state.ptz` (pan, tilt in degrees, zoom, poses taken).
+
+Every other camera zooms by hand: pinch its picture (up to 6×), drag to look around,
+double tap for the whole picture again. Change an address on one handheld in the admin settings (tap the version three times). A robot that answers discovery with its model (`"robot": "lite3"` in the
+beacon) lights up its card wherever it is. The big robots (X30 with a G16, M20 with a G20) keep
+their own app.
+
+The handheld is found by itself from Android's model name: a **Skydroid G12** drives with its own
+sticks (Skydroid's SDK, `tool/skydroid_sdk.sh`), a **Retroid Pocket** with its gamepad, any
+other **phone or tablet** with touch sticks (or a Bluetooth pad). The admin settings pick one by
+hand.
+
+The token is the same for every robot. Build it in so nobody types it:
+
+```bash
+flutter build apk --release --dart-define=TELEOP_TOKEN=<secret>
+```
+
+or enter it once in the admin settings. Put the robot pictures in `assets/images/robots/`
+(`l1w.png`, `go2.png`, `lite3.png`, `s10.png`); without one a plain drawn robot shows.
 
 ## Features
 
@@ -72,6 +122,12 @@ and takes the video over WebRTC. There is no ROS on the handheld.
   since the last reset. The robot counts (also with no handheld connected) and keeps it across
   restarts; hold the panel to reset it to zero. Needs Pashupati with `odometry/trip`.
 
+**Map and lidar**
+- Lidar points coloured by height or by distance (or plain), sized with the zoom; the last scans
+  fade out behind the newest. Range rings, a view cone, the point count and scan rate.
+- Drawn from flat reused buffers, one batch per colour: smooth at 10 Hz scans of thousands of
+  points. The sticks go out the moment they move (up to 40 Hz), a stop at once.
+
 **Everything else**
 - Finds robots on the LAN by itself, and connects with a token.
 - Indonesian and English.
@@ -84,7 +140,7 @@ and takes the video over WebRTC. There is no ROS on the handheld.
 browser or file manager once), or from a computer:
 
 ```bash
-adb install -r pashupati-controller-2.8.0.apk     # -r: update in place, settings kept
+adb install -r pashupati-controller-3.0.0.apk     # -r: update in place, settings kept
 ```
 
 Releases are signed with one release key, so a newer release installs over an older one.
@@ -114,9 +170,10 @@ APKs built locally are signed with your debug key, releases and CI ones with the
 Android only updates an app in place with the same key, so when you switch between the two,
 uninstall first. Uninstalling clears the app's settings.
 
-**First connection.** On the start screen, tap the version three times to open the connection
-settings. Enter the robot address (default `192.168.234.234:9870`) and its token. Robots on the
-same network also show up in the list by themselves.
+**First connection.** Join the robot's Wi-Fi; the app picks that robot and connects by itself.
+Unless the token is built in, tap the version three times, enter the admin PIN (1234 unless
+changed there or built in with `--dart-define=ADMIN_PIN=...`) and enter the token once (the same
+for every robot); the robots' addresses can be changed there too.
 
 ## Robot side
 
@@ -155,8 +212,17 @@ features it lacks.
 | Robot actions | L1 + A stand up, L1 + Y sit down | icons under STOP |
 | Map | | pinch, drag, twist; double tap follows the robot |
 
+There is no AUTO / REMOTE button: **Start** (or Resume) hands the robot to AUTO and its
+navigation, and the sticks take it over (REMOTE) as soon as they move while it stands or a
+patrol is paused; during a patrol they say to pause first. The gamepad's Start still switches.
 The robot only takes the joystick in REMOTE; in AUTO, navigation drives. After a STOP, nothing
 but zero reaches the robot until *Hold to release* is held for a second.
+
+**Routes.** The Routes page lists the routes newest first by the day and time they were
+recorded, with their length, stop points and how long a patrol takes, and draws the picked one
+(start, direction, stop points) before it is loaded. The robot describes them in `list_routes`
+(objects `{file, points: [[x, y, dwell], ...], created}`) or, per route, in `route_info {file}`;
+a robot that lists only the file names still works, without the preview.
 
 **Teach and patrol.**
 1. Switch to REMOTE and tap Record.
@@ -168,15 +234,41 @@ but zero reaches the robot until *Hold to release* is held for a second.
 on screen, language, and how long the robot inspects at a stop point. A gamepad test is there
 too.
 
+## Dummy robot
+
+A pretend robot for trying every screen without one (`tool/dummy_robot/dummy_robot.py`, Python
+with numpy and Pillow): a hall with pillars, shelves and crates, a 5-layer lidar, a camera view,
+a patrol loop with stop points, battery, inspection, people and the trip meter. It drives in
+REMOTE, records routes and patrols in AUTO.
+
+```bash
+tool/dummy_robot/run.sh --robot lite3     # or l1w, go2, s10; --token to require one
+```
+
+`run.sh` makes its own `.venv` the first time. Put the computer and the handheld on the same
+network, a phone's hotspot is fine: off the robots' networks the app probes every address of its
+network, finds the dummy (it names the model it plays) and connects by itself. On an Android
+emulator set the robot's address to `10.0.2.2` in the admin settings. On the computer itself
+(`flutter run -d macos`, needs Xcode) the app probes `127.0.0.1`; a keyboard drives there:
+W A S D, Q E or the arrows, Space STOP, M mode, V views, 1 2 3 speed.
+
+Its cameras and actions come from `assets/robots.json`, as the app's do: `--robot s10` streams
+the front, rear, left, right and 360 views.
+
+`flutter test --dart-define=DUMMY=true test/dummy_live_test.dart` drives the app against a
+running dummy (`--dart-define=DUMMY_PORT=9871` for one on another port) and saves screenshots in
+`build/screenshots`.
+
 ## Develop
 
 ```
 lib/
 ├── protocol/   messages.dart (JSON of the teleop protocol), streams.dart (camera / lidar / route)
 ├── net/        teleop_client.dart (session, commands, joystick), discovery.dart,
-│               webrtc_video.dart + whep.dart (camera over WebRTC)
+│               webrtc_video.dart + whep.dart (camera over WebRTC), robot_finder.dart
 ├── input/      gamepad_input.dart (gamepads, normalized)
-├── widgets/    hud, camera (tag and person boxes), map, glance (AI, people, load), trip
+├── widgets/    industrial (bars, tiles, switches), camera (tags, people, badges), map, ptz_pad,
+│               robot_art, pin_pad, hud
 ├── screens/    connect, drive (home), patrol (inspection), routes, settings
 ├── robot_actions.dart   icons and labels of known robot commands
 └── l10n.dart            Indonesian and English text
@@ -197,11 +289,11 @@ Bump `version` in `pubspec.yaml` (the name and the `+` build number), merge it t
 that commit with the same version:
 
 ```bash
-git tag v2.8.0 && git push origin v2.8.0
+git tag v3.0.0 && git push origin v3.0.0
 ```
 
-The `release` workflow tests, builds and publishes `pashupati-controller-2.8.0.apk` (and its
-SHA-256) as the GitHub Release `v2.8.0`. A tag that differs from `pubspec.yaml` fails the run.
+The `release` workflow tests, builds and publishes `pashupati-controller-3.0.0.apk` (and its
+SHA-256) as the GitHub Release `v3.0.0`. A tag that differs from `pubspec.yaml` fails the run.
 
 The release key lives in four repository secrets (Settings → Secrets and variables → Actions):
 `ANDROID_KEYSTORE_BASE64` (the keystore, `base64 -w0 release.jks`), `ANDROID_KEYSTORE_PASSWORD`,

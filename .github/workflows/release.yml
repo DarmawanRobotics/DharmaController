@@ -51,6 +51,10 @@ jobs:
           echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
           echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
 
+      # Skydroid's SDK (tool/skydroid_sdk.sh): a release always reads the G12's own sticks
+      - name: Skydroid SDK
+        run: tool/skydroid_sdk.sh fetch --require
+
       - name: Build
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -60,6 +64,7 @@ jobs:
           flutter build apk --release
           apk="pashupati-controller-${{ steps.version.outputs.version }}.apk"
           cp build/app/outputs/flutter-apk/app-release.apk "$apk"
+          tool/skydroid_sdk.sh check "$apk"
           sha256sum "$apk" > "$apk.sha256"
           rm -f "$RUNNER_TEMP/release.jks"
 
