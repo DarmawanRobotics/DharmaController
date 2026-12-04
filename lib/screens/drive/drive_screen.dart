@@ -6,32 +6,34 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:gamepads/gamepads.dart';
 
-import '../app/app_settings.dart';
-import '../app/services.dart';
-import '../input/skydroid_input.dart';
-import '../l10n/l10n.dart' show categoryLabel;
-import '../net/teleop_client.dart';
-import '../protocol/messages.dart' show Battery, RobotState, formatDistance, formatDuration;
-import '../robots/robot_actions.dart';
-import '../robots/robots.dart';
-import '../theme/theme.dart';
-import '../widgets/camera/camera_view.dart';
-import '../widgets/estop_button.dart';
-import '../widgets/glass.dart';
-import '../widgets/info_badge.dart';
-import '../widgets/map/map_view.dart';
-import '../widgets/map/map_viewport.dart';
-import '../widgets/ptz_pad.dart';
-import '../widgets/segments.dart';
-import '../widgets/signal_bars.dart';
-import '../widgets/status_cell.dart';
-import '../widgets/tile.dart';
-import '../widgets/toast.dart';
-import '../widgets/touch_stick.dart';
-import 'patrol/inspection_look.dart';
-import 'patrol/patrol_screen.dart';
-import 'routes/routes_screen.dart';
-import 'settings/settings_screen.dart';
+import '../../app/app_settings.dart';
+import '../../app/services.dart';
+import '../../input/skydroid_input.dart';
+import '../../l10n/l10n.dart' show categoryLabel;
+import '../../net/teleop_client.dart';
+import '../../protocol/messages.dart' show Battery, RobotState, formatDistance, formatDuration;
+import '../../robots/robot_actions.dart';
+import '../../robots/robots.dart';
+import '../../theme/theme.dart';
+import '../../widgets/camera/camera_view.dart';
+import '../../widgets/estop_button.dart';
+import '../../widgets/glass.dart';
+import '../../widgets/info_badge.dart';
+import '../../widgets/map/map_view.dart';
+import '../../widgets/map/map_viewport.dart';
+import '../../widgets/ptz_pad.dart';
+import '../../widgets/segments.dart';
+import '../../widgets/signal_bars.dart';
+import '../../widgets/status_cell.dart';
+import '../../widgets/tile.dart';
+import '../../widgets/toast.dart';
+import '../../widgets/touch_stick.dart';
+import '../patrol/inspection_look.dart';
+import '../patrol/patrol_screen.dart';
+import '../routes/routes_screen.dart';
+import '../settings/settings_screen.dart';
+import 'widgets/hold_button.dart';
+import 'widgets/view_box.dart';
 
 /// Home while connected: the camera and the map (tap the small box to swap them), STOP and the
 /// robot's own actions on the right, mapping, patrol, the camera recorder and an inspection at
@@ -788,7 +790,7 @@ class _DriveScreenState extends State<DriveScreen> {
         // keeps playing
         Positioned.fill(
           key: ValueKey(mapMain ? 'map' : 'camera'),
-          child: _ViewBox(child: mapMain ? map : cameraView),
+          child: ViewBox(child: mapMain ? map : cameraView),
         ),
 
         // the small view, its buttons and the telemetry, down the left of the view
@@ -798,7 +800,7 @@ class _DriveScreenState extends State<DriveScreen> {
           top: viewTop,
           width: side,
           height: insetHeight,
-          child: _ViewBox(onTap: _swapViews, child: mapMain ? cameraView : map),
+          child: ViewBox(onTap: _swapViews, child: mapMain ? cameraView : map),
         ),
         Positioned(
           key: const ValueKey('view-buttons'),
@@ -1839,101 +1841,5 @@ class _DriveScreenState extends State<DriveScreen> {
           ),
         );
     }
-  }
-}
-
-/// The camera or the map, full screen or as the small framed box that swaps them on tap.
-///
-/// The same widget in both places, so a view keeps its state (the decoded video) when moved.
-class _ViewBox extends StatelessWidget {
-  const _ViewBox({required this.child, this.onTap});
-
-  final Widget child;
-
-  /// Set for the small box.
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final small = onTap != null;
-    final radius = BorderRadius.circular(small ? 14 : 0);
-    final frame = Border.all(color: Colors.white.withValues(alpha: 0.35));
-    return GestureDetector(
-      onTap: onTap,
-      child: DecoratedBox(
-        position: DecorationPosition.foreground,
-        decoration: BoxDecoration(borderRadius: radius, border: small ? frame : null),
-        child: ClipRRect(
-          borderRadius: radius,
-          clipBehavior: small ? Clip.antiAlias : Clip.none,
-          // the video and the map repaint on their own, not with the controls over them
-          child: RepaintBoundary(child: child),
-        ),
-      ),
-    );
-  }
-}
-
-/// Press and hold to confirm (releasing the e-stop must be deliberate).
-class HoldButton extends StatefulWidget {
-  const HoldButton({super.key, required this.label, required this.onHeld, this.busy = false});
-
-  final String label;
-  final VoidCallback onHeld;
-  final bool busy;
-
-  @override
-  State<HoldButton> createState() => _HoldButtonState();
-}
-
-class _HoldButtonState extends State<HoldButton> with SingleTickerProviderStateMixin {
-  late final AnimationController _hold =
-      AnimationController(vsync: this, duration: const Duration(milliseconds: 900))
-        ..addStatusListener((status) {
-          if (status == AnimationStatus.completed) {
-            HapticFeedback.mediumImpact();
-            widget.onHeld();
-            _hold.value = 0;
-          }
-        });
-
-  @override
-  void dispose() {
-    _hold.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTapDown: widget.busy ? null : (_) => _hold.forward(),
-      onTapUp: (_) => _hold.reverse(),
-      onTapCancel: () => _hold.reverse(),
-      child: AnimatedBuilder(
-        animation: _hold,
-        builder: (context, child) => Container(
-          height: 34,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(17),
-            gradient: LinearGradient(
-              colors: const [Colors.white, Colors.white, Color(0x33FFFFFF), Color(0x33FFFFFF)],
-              stops: [0, _hold.value, _hold.value, 1],
-            ),
-            border: Border.all(color: Colors.white),
-          ),
-          child: widget.busy
-              ? const SizedBox.square(
-                  dimension: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2, color: Palette.stop),
-                )
-              : Text(
-                  widget.label,
-                  style: Txt.label.copyWith(color: _hold.value > 0.5 ? Palette.stop : Colors.white),
-                ),
-        ),
-      ),
-    );
   }
 }

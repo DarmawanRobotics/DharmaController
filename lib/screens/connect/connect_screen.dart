@@ -9,7 +9,7 @@ import '../../protocol/messages.dart';
 import '../../robots/robots.dart';
 import '../../theme/theme.dart';
 import '../../widgets/pin_pad.dart';
-import '../drive_screen.dart';
+import '../drive/drive_screen.dart';
 import '../settings/settings_screen.dart';
 import 'widgets/connect_backdrop.dart';
 import 'widgets/connect_footer.dart';

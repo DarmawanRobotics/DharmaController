@@ -20,7 +20,7 @@ import 'package:flutter_teleop/net/webrtc_video.dart';
 import 'package:flutter_teleop/protocol/messages.dart';
 import 'package:flutter_teleop/robots/robots.dart';
 import 'package:flutter_teleop/screens/connect/connect_screen.dart';
-import 'package:flutter_teleop/screens/drive_screen.dart';
+import 'package:flutter_teleop/screens/drive/drive_screen.dart';
 import 'package:flutter_teleop/screens/patrol/patrol_screen.dart';
 import 'package:flutter_teleop/screens/routes/routes_screen.dart';
 import 'package:flutter_teleop/screens/settings/settings_screen.dart';

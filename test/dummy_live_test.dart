@@ -17,7 +17,7 @@ import 'package:flutter_teleop/net/discovery.dart';
 import 'package:flutter_teleop/net/teleop_client.dart';
 import 'package:flutter_teleop/net/webrtc_video.dart';
 import 'package:flutter_teleop/robots/robots.dart';
-import 'package:flutter_teleop/screens/drive_screen.dart';
+import 'package:flutter_teleop/screens/drive/drive_screen.dart';
 import 'package:flutter_teleop/theme/theme.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
