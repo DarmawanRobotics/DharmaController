@@ -7,7 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:gamepads/gamepads.dart';
 
 import '../input/skydroid_input.dart';
-import '../l10n.dart' show categoryLabel;
+import '../l10n/l10n.dart' show categoryLabel;
 import '../net/teleop_client.dart';
 import '../protocol/messages.dart' show Battery, RobotState, formatDistance, formatDuration;
 import '../robot_actions.dart';

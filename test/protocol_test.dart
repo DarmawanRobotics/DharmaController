@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_teleop/input/gamepad_input.dart';
-import 'package:flutter_teleop/l10n.dart';
+import 'package:flutter_teleop/l10n/l10n.dart';
 import 'package:flutter_teleop/protocol/messages.dart';
 import 'package:flutter_teleop/protocol/streams.dart';
 import 'package:flutter_teleop/robot_actions.dart';

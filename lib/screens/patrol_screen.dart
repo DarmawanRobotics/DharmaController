@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../l10n.dart';
+import '../l10n/l10n.dart';
 import '../net/teleop_client.dart';
 import '../protocol/messages.dart';
 import '../theme/theme.dart';

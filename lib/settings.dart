@@ -4,7 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'input/gamepad_input.dart';
 import 'input/skydroid_input.dart';
 import 'input/sticks.dart';
-import 'l10n.dart';
+import 'l10n/l10n.dart';
 import 'net/discovery.dart';
 import 'net/teleop_client.dart';
 import 'net/webrtc_video.dart';
