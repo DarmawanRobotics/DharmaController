@@ -10,6 +10,7 @@ import '../net/webrtc_video.dart';
 import '../robots/robot_actions.dart';
 import '../robots/robots.dart';
 import '../theme/theme.dart';
+import '../widgets/form_rows.dart';
 
 /// Settings. Control, display and patrol apply at once (the gear while driving); the robot
 /// connection and the gamepad test only in [admin] mode (three taps on the version).
@@ -203,7 +204,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final share = AppSettings.speedScale[gear - 1];
     final limits = widget.services.client.welcome?.limits;
     return [
-      _choice(
+      ChoiceRow(
         t('speed'),
         SegmentedButton<int>(
           segments: [
@@ -219,15 +220,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ? t('speed_share', {'p': (share * 100).round()})
             : t('speed_max', {'v': (limits[0] * share).toStringAsFixed(2)}),
       ),
-      _switch(t('deadman'), _settings.deadman, (value) => _settings.update(deadman: value)),
-      if (_settings.controller == Controller.g12) ...[_section(t('h12_sticks')), _h12Mapping()],
-      _section(t('controls')),
+      SwitchRow(t('deadman'), _settings.deadman, (value) => _settings.update(deadman: value)),
+      if (_settings.controller == Controller.g12) ...[SectionTitle(t('h12_sticks')), _h12Mapping()],
+      SectionTitle(t('controls')),
       _controls(),
     ];
   }
 
   List<Widget> _displayItems() => [
-    _switch(t('video'), _settings.video, (value) => _settings.update(video: value)),
+    SwitchRow(t('video'), _settings.video, (value) => _settings.update(video: value)),
     _videoStatus(),
     Padding(
       padding: const EdgeInsets.only(top: 4),
@@ -253,9 +254,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       divisions: 7,
       onChanged: (value) => _settings.update(panelOpacity: value),
     ),
-    _switch(t('lidar_on_map'), _settings.lidar, (value) => _settings.update(lidar: value)),
+    SwitchRow(t('lidar_on_map'), _settings.lidar, (value) => _settings.update(lidar: value)),
     if (_settings.lidar) ...[
-      _choice(
+      ChoiceRow(
         t('lidar_color'),
         SegmentedButton<String>(
           segments: [
@@ -268,18 +269,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
           onSelectionChanged: (selection) => _settings.update(lidarColor: selection.first),
         ),
       ),
-      _switch(
+      SwitchRow(
         t('lidar_trail'),
         _settings.lidarTrail,
         (value) => _settings.update(lidarTrail: value),
       ),
     ],
-    _switch(t('show_load'), _settings.showLoad, (value) => _settings.update(showLoad: value)),
-    _switch(t('show_trip'), _settings.showTrip, (value) => _settings.update(showTrip: value)),
+    SwitchRow(t('show_load'), _settings.showLoad, (value) => _settings.update(showLoad: value)),
+    SwitchRow(t('show_trip'), _settings.showTrip, (value) => _settings.update(showTrip: value)),
   ];
 
   List<Widget> _systemItems() => [
-    _choice(
+    ChoiceRow(
       t('language'),
       SegmentedButton<String>(
         segments: const [
@@ -384,7 +385,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     InputDecoration field(String label, {Widget? suffix}) =>
         InputDecoration(labelText: label, isDense: true, suffixIcon: suffix);
     return [
-      _choice(
+      ChoiceRow(
         t('robot_choice'),
         SegmentedButton<String>(
           segments: [
@@ -398,7 +399,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         hint: t('robot_choice_hint'),
       ),
-      _choice(
+      ChoiceRow(
         t('controller'),
         SegmentedButton<String>(
           segments: [
@@ -491,45 +492,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
           child: Text(text, style: Txt.small.copyWith(color: color)),
         );
       },
-    );
-  }
-
-  Widget _section(String title) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 14, bottom: 6),
-      child: Text(
-        title.toUpperCase(),
-        style: Txt.small.copyWith(
-          color: Palette.auto,
-          fontWeight: FontWeight.w700,
-          letterSpacing: 1.2,
-        ),
-      ),
-    );
-  }
-
-  Widget _choice(String label, Widget control, {String? hint}) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label, style: Txt.body),
-          const SizedBox(height: 6),
-          control,
-          if (hint != null) ...[const SizedBox(height: 4), Text(hint, style: Txt.small)],
-        ],
-      ),
-    );
-  }
-
-  Widget _switch(String title, bool value, ValueChanged<bool> onChanged) {
-    return SwitchListTile(
-      dense: true,
-      contentPadding: EdgeInsets.zero,
-      title: Text(title, style: Txt.body),
-      value: value,
-      onChanged: onChanged,
     );
   }
 

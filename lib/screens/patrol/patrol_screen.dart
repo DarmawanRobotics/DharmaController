@@ -6,6 +6,7 @@ import '../../l10n/l10n.dart';
 import '../../net/teleop_client.dart';
 import '../../protocol/messages.dart';
 import '../../theme/theme.dart';
+import '../../widgets/form_rows.dart';
 import '../../widgets/glass.dart';
 import 'inspection_look.dart';
 import 'widgets/model_tile.dart';
@@ -280,7 +281,7 @@ class _PatrolScreenState extends State<PatrolScreen> {
     return ListView(
       padding: const EdgeInsets.only(left: 8, right: 4, bottom: 16),
       children: [
-        _section(t('section_inspection')),
+        SectionTitle(t('section_inspection')),
         _statusCard(status),
         const SizedBox(height: 6),
         SwitchListTile(
@@ -292,7 +293,7 @@ class _PatrolScreenState extends State<PatrolScreen> {
           value: status?.on ?? false,
           onChanged: live && !_busy.contains('enabled') ? _setEnabled : null,
         ),
-        _choice(
+        ChoiceRow(
           t('pace'),
           SegmentedButton<String>(
             segments: [
@@ -310,9 +311,9 @@ class _PatrolScreenState extends State<PatrolScreen> {
           hint: t('pace_hint_$pace'),
         ),
         if (pace == 'interval') _intervalSlider(current, live),
-        _section(t('section_model')),
+        SectionTitle(t('section_model')),
         ..._modelTiles(status, live),
-        _section(t('section_types')),
+        SectionTitle(t('section_types')),
         ..._typeTiles(live),
       ],
     );
@@ -386,7 +387,7 @@ class _PatrolScreenState extends State<PatrolScreen> {
     final index = _intervalDraft ?? _nearest(current);
     final seconds = _intervalDraft == null ? current : _intervals[index];
     final enabled = live && !_busy.contains('pace');
-    return _choice(
+    return ChoiceRow(
       _every(seconds),
       Slider(
         key: const ValueKey('interval-slider'),
@@ -540,35 +541,6 @@ class _PatrolScreenState extends State<PatrolScreen> {
               padding: const EdgeInsets.only(top: 2),
               child: Text(line, style: Txt.small.copyWith(color: Palette.text)),
             ),
-        ],
-      ),
-    );
-  }
-
-  Widget _section(String title) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 14, bottom: 6),
-      child: Text(
-        title.toUpperCase(),
-        style: Txt.small.copyWith(
-          color: Palette.auto,
-          fontWeight: FontWeight.w700,
-          letterSpacing: 1.2,
-        ),
-      ),
-    );
-  }
-
-  Widget _choice(String label, Widget control, {String? hint}) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label, style: Txt.body),
-          const SizedBox(height: 6),
-          control,
-          if (hint != null) ...[const SizedBox(height: 4), Text(hint, style: Txt.small)],
         ],
       ),
     );
