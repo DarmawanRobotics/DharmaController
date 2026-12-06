@@ -1,5 +1,5 @@
 // Renders the app's screens with its real fonts at Retroid Pocket size and saves them as PNG in
-// build/screenshots, for the user manual (Pashupati docs/manual). Off in normal test runs:
+// build/screenshots, for the user manual (Dharma docs/manual). Off in normal test runs:
 //   flutter test --dart-define=SCREENSHOTS=true test/screenshots_test.dart
 // --dart-define=LOOK=light renders the light look; --dart-define=SHOTS_DIR=<folder> saves
 // the pictures there instead.
@@ -169,9 +169,9 @@ Future<CommandResult> _robot(
       {'name': 'stain', 'desc': 'a dry dirty mark or smear', 'report': false, 'builtin': true},
     ]),
     'list_routes' => const CommandResult(true, '', [
-      '/home/robot/dev/Pashupati/map/2026-10-15/093012_path.csv',
-      '/home/robot/dev/Pashupati/map/2026-10-15/141508_path.csv',
-      '/home/robot/dev/Pashupati/map/2026-10-16/061744_path.csv',
+      '/home/robot/sites/2026-10-15/093012_path.csv',
+      '/home/robot/sites/2026-10-15/141508_path.csv',
+      '/home/robot/sites/2026-10-16/061744_path.csv',
     ]),
     _ => const CommandResult(true, ''),
   };
@@ -188,7 +188,7 @@ Future<Services> _services(WidgetTester tester, {String mainView = 'map'}) async
   final client = TeleopClient()
     ..welcome = Welcome.fromJson({
       'name': 'genisom-l1w-01',
-      'commands': pashupatiCommands.toList(),
+      'commands': stackCommands.toList(),
       'robot_commands': _l1wCommands,
       'limits': [1.0, 0.5, 1.5],
     })

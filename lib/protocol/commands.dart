@@ -1,5 +1,6 @@
-/// Commands that belong to Pashupati itself; everything else in `welcome.commands` is the robot's.
-const pashupatiCommands = {
+/// Commands that belong to the Dharma stack itself (dharma_bridge); everything else in
+/// `welcome.commands` is the robot's.
+const stackCommands = {
   'set_mode',
   'estop',
   'estop_release',

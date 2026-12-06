@@ -1,7 +1,7 @@
 name: screenshots
 
 # Renders the app's screens (test/screenshots_test.dart) and publishes them on the `screenshots`
-# branch, for the user manual in the Pashupati repository (docs/manual).
+# branch, for the user manual in the Dharma repository (docs/manual).
 
 on:
   push:

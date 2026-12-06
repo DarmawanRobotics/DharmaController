@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A pretend robot that speaks the teleop protocol v1 (Pashupati's teleop_udp_node), or v2.
+"""A pretend robot that speaks the teleop protocol v2 (dharma_bridge), or v1 (teleop_udp_node).
 
 Run it on a laptop to try every screen of the app without a robot:
 
@@ -59,7 +59,7 @@ def profile(kind: str) -> tuple[list[dict], list[str]]:
     return [{"id": "front"}], ["stand_up", "sit_down"]
 
 
-PASHUPATI_COMMANDS = [
+STACK_COMMANDS = [
     "route_info",
     "set_mode", "estop", "estop_release", "nav_start", "nav_stop", "nav_pause", "nav_resume",
     "record_start", "record_stop", "mark_stop", "load_route", "get_route", "list_routes",
@@ -341,12 +341,12 @@ class DummyRobot:
             s.heard = time.monotonic()
             self.streams(s, msg.get("streams"))
             self.send({"t": "welcome", "name": self.name, "robot": self.kind,
-                       "commands": PASHUPATI_COMMANDS + self.actions
+                       "commands": STACK_COMMANDS + self.actions
                        + (["ptz_home", "ptz_add_pose"] if self.has_ptz else []),
                        "robot_commands": self.actions, "limits": self.limits,
                        "cameras": self.camera_ids,
                        "serial": f"{self.kind.upper()}-2026-{abs(hash(self.kind)) % 9000 + 1000}",
-                       "version": "pashupati 3.0 (dummy)"}, addr, channel)
+                       "version": "dharma 3.0 (dummy)"}, addr, channel)
             if fresh:
                 self.send_route(v2.REQUEST)
             return
