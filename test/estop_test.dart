@@ -13,6 +13,9 @@ class FakeRobot {
   int _peerPort = 0;
   int _seq = 0;
 
+  /// Off: hello goes unanswered, so the session can only come back through state.
+  bool answerHello = true;
+
   Future<void> start() async {
     socket = await RawDatagramSocket.bind(InternetAddress.loopbackIPv4, 0);
     socket.listen((event) {
@@ -22,7 +25,7 @@ class FakeRobot {
         _peerPort = d.port;
         final message = jsonDecode(utf8.decode(d.data)) as Map<String, dynamic>;
         received.add(message);
-        if (message['t'] == 'hello') {
+        if (message['t'] == 'hello' && answerHello) {
           say({
             't': 'welcome',
             'commands': ['estop'],
@@ -93,5 +96,38 @@ void main() {
 
     unawaited(client.estop());
     await until(() => robot.of('cmd').any((m) => m['name'] == 'estop'));
+  });
+
+  test('STOP that timed out while lost goes out again when telemetry comes back', () async {
+    final robot = FakeRobot();
+    await robot.start();
+    final client = TeleopClient();
+    addTearDown(client.dispose);
+    addTearDown(robot.socket.close);
+
+    await client.connect(host: '127.0.0.1', port: robot.socket.port, token: '');
+    await until(() => client.status == LinkStatus.connected);
+    robot.state();
+    await until(() => client.state.remote);
+    client.drive(0.5, 0, 0);
+
+    // the robot hears nothing back from now on, and never answers the stop
+    robot.answerHello = false;
+    await until(() => client.status == LinkStatus.lost);
+    final result = await client.estop();
+    expect(result.message, 'timeout');
+
+    // telemetry comes back in the same session (no new welcome)
+    robot.received.clear();
+    robot.state();
+    await until(() => client.status == LinkStatus.connected);
+    for (var i = 0; i < 10; i++) {
+      client.drive(0.5, 0, 0); // the stick is still pushed
+      robot.state();
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+    }
+    expect(robot.of('cmd').where((m) => m['name'] == 'estop'), isNotEmpty);
+    expect(robot.of('joy'), isNotEmpty);
+    expect(robot.of('joy').every((m) => m['vx'] == 0 && m['vy'] == 0 && m['wz'] == 0), isTrue);
   });
 }

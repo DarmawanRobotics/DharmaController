@@ -36,11 +36,14 @@ enum LinkStatus {
 }
 
 class CommandResult {
-  const CommandResult(this.ok, this.message, [this.data]);
+  const CommandResult(this.ok, this.message, [this.data, this.fromRobot = false]);
 
   final bool ok;
   final String message;
   final Object? data;
+
+  /// The robot sent this answer; false for one made here (timeout, not connected, reset).
+  final bool fromRobot;
 }
 
 /// Runs a command from the UI: tracks it as busy and reports the result (quiet: failures only).
@@ -347,19 +350,21 @@ class TeleopClient extends ChangeNotifier {
   /// Latches the software e-stop on the robot (only zero velocity reaches it).
   ///
   /// It goes out also while the link reads lost (the robot may hear the handheld when the handheld
-  /// does not hear the robot), is asked again in a session that starts over, and until the robot
-  /// reports the stop (or refuses it) the sticks send nothing but zero.
+  /// does not hear the robot), is asked again when the link comes back (a new session or the
+  /// telemetry again), and until the robot reports the stop (or refuses it) the sticks send
+  /// nothing but zero.
   Future<CommandResult> estop() {
     _estopWanted = true;
     drive(0, 0, 0);
     if (isLive) _send(const Joy(0, 0, 0));
     return _command('estop', const {}, whileLost: true).then((result) {
-      // a session that starts over asks again (see welcome); any other answer settles it
-      // (while still connecting it waits for the session, too)
-      if (result.message != _reset && status != LinkStatus.connecting) _estopWanted = false;
+      // only an answer of the robot settles it; a timeout or a reset waits for the link
+      if (result.fromRobot) _estopWanted = false;
       return result;
     });
   }
+
+  bool get _estopPending => _pending.values.any((pending) => pending.name == 'estop');
 
   /// Forgets where the robot has been (a new route recording starts); shown on the next state.
   void clearTrail() => trail.clear();
@@ -532,6 +537,8 @@ class TeleopClient extends ChangeNotifier {
         _lastState = now;
         if (status == LinkStatus.lost) {
           _setStatus(LinkStatus.connected);
+          // pressed while the link was down and not settled: ask again
+          if (_estopWanted && !_estopPending) unawaited(estop());
         } else {
           notifyListeners();
         }
@@ -543,7 +550,7 @@ class TeleopClient extends ChangeNotifier {
           return;
         }
         _pending.remove(pending.id);
-        pending.completer.complete(CommandResult(ok, text, data));
+        pending.completer.complete(CommandResult(ok, text, data, true));
       case Pong(:final time):
         final rtt = (now.millisecondsSinceEpoch - time).toDouble();
         rttMs = rttMs == null ? rtt : rttMs! * 0.7 + rtt * 0.3;
