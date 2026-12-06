@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../screens/connect/connect_screen.dart';
 import '../theme/theme.dart';
+import 'app_name.dart';
 import 'app_settings.dart';
 import 'services.dart';
 
@@ -45,7 +46,7 @@ class _TeleopAppState extends State<TeleopApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Pashupati Controller',
+      title: appName,
       debugShowCheckedModeBanner: false,
       theme: buildTheme(),
       themeAnimationDuration: Duration.zero, // with the app's own colours, not after them

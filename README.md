@@ -1,13 +1,13 @@
 <div align="center">
 
-<img src="assets/images/logo.png" width="104" alt="Pashupati Controller logo">
+<img src="assets/images/logo.png" width="104" alt="Dharma Controller logo">
 
-# Pashupati Controller
+# Dharma Controller
 
 **One handheld app for every small patrol robot.**<br>
 Drive it, see through its cameras, teach it a route and let it patrol.
 
-[![CI](https://github.com/DarmawanRobotics/PashupatiController/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/DarmawanRobotics/PashupatiController/actions/workflows/ci.yml)
+[![CI](https://github.com/DarmawanRobotics/DharmaController/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/DarmawanRobotics/DharmaController/actions/workflows/ci.yml)
 ![Version](https://img.shields.io/badge/version-3.0.0-4FD1C5)
 ![Flutter](https://img.shields.io/badge/Flutter-3.47%2B-02569B?logo=flutter&logoColor=white)
 ![Android](https://img.shields.io/badge/Android-11%2B-3DDC84?logo=android&logoColor=white)
@@ -62,12 +62,12 @@ Each robot (address, cameras, actions) is one entry in
 
 ## Install
 
-Download `pashupati-controller-<version>.apk` from
-[Releases](https://github.com/DarmawanRobotics/PashupatiController/releases/latest) and open it
+Download `dharma-controller-<version>.apk` from
+[Releases](https://github.com/DarmawanRobotics/DharmaController/releases/latest) and open it
 on the handheld, or install it from a computer:
 
 ```bash
-adb install -r pashupati-controller-3.0.0.apk
+adb install -r dharma-controller-3.0.0.apk
 ```
 
 Then join the robot's Wi-Fi and open the app. To enter the token, the encryption key or an

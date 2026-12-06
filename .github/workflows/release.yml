@@ -62,7 +62,7 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           flutter build apk --release
-          apk="pashupati-controller-${{ steps.version.outputs.version }}.apk"
+          apk="dharma-controller-${{ steps.version.outputs.version }}.apk"
           cp build/app/outputs/flutter-apk/app-release.apk "$apk"
           tool/skydroid_sdk.sh check "$apk"
           sha256sum "$apk" > "$apk.sha256"
@@ -74,10 +74,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          files=(pashupati-controller-"$VERSION".apk pashupati-controller-"$VERSION".apk.sha256)
+          files=(dharma-controller-"$VERSION".apk dharma-controller-"$VERSION".apk.sha256)
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber
           else
             gh release create "$GITHUB_REF_NAME" "${files[@]}" \
-              --title "PashupatiController $VERSION" --generate-notes
+              --title "Dharma Controller $VERSION" --generate-notes
           fi

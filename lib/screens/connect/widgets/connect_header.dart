@@ -23,7 +23,7 @@ class ConnectHeader extends StatelessWidget {
       children: [
         Image.asset('assets/images/logo.png', width: 26, height: 26),
         const SizedBox(width: 10),
-        Text('PASHUPATI', style: Txt.title.copyWith(fontSize: 14, letterSpacing: 3.2)),
+        Text('DHARMA', style: Txt.title.copyWith(fontSize: 14, letterSpacing: 3.2)),
         const Spacer(),
         HeaderPill(
           icon: local.isEmpty ? Icons.wifi_off_rounded : Icons.wifi_rounded,

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../app/app_name.dart';
 import '../../../app/app_settings.dart';
 import '../../../app/services.dart';
 import '../../../app/version.dart';
@@ -25,7 +26,7 @@ class AboutSection extends StatelessWidget {
     final skydroid = services.skydroid;
     String or(String v) => v.isEmpty ? '–' : v;
     final rows = <(String, String)>[
-      (t('about_app'), 'Pashupati Controller $appVersion'),
+      (t('about_app'), '$appName $appVersion'),
       (t('about_robot'), '${robot.maker} ${robot.name}'.trim()),
       (t('about_robot_name'), or(welcome?.name ?? '')),
       (t('about_serial'), or(welcome?.serial ?? '')),
