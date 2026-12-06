@@ -25,3 +25,7 @@ All notable changes to this app are written down here. The format follows
   it in time. Only an answer of the robot (or its report of the stop) settles the STOP; until then
   the sticks send nothing but zero, and the STOP goes out again when the telemetry comes back,
   not only when a new session starts.
+- A stick still pushed when the STOP is released no longer drives the robot at once at the held
+  speed: after a STOP the sticks send zero until they rest once.
+- Leaving the drive screen zeroes the velocity the client repeats at 20 Hz in REMOTE, whatever
+  way the screen goes, not only through the exit that disconnects.

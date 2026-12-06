@@ -260,6 +260,7 @@ class TeleopClient extends ChangeNotifier {
     _timer = null;
     _failPending('disconnected');
     _estopWanted = false;
+    _zeroUntilRest = false;
     _reassembler.reset();
     _vx = _vy = _wz = 0;
     _pan = _tilt = _zoom = 0;
@@ -293,10 +294,21 @@ class TeleopClient extends ChangeNotifier {
   bool _estopWanted = false;
   static const _reset = 'connection reset';
 
+  /// After a STOP (wanted or held by the robot) the sticks send zero until they rest once.
+  bool _zeroUntilRest = false;
+
   /// Joystick velocity in m/s and rad/s; sent at once when it changes (at most every 25 ms) and
   /// at 20 Hz anyway, while the robot is in REMOTE mode. A stop goes out at once, always.
+  ///
+  /// While a STOP is wanted or held, and after it until the sticks rest once, only zero is kept:
+  /// a stick still pushed when the stop is released does not drive the robot.
   void drive(double vx, double vy, double wz) {
-    if (_estopWanted) vx = vy = wz = 0; // STOP was pressed: nothing but zero until it is settled
+    if (_estopWanted || state.estop) {
+      _zeroUntilRest = true;
+    } else if (vx == 0 && vy == 0 && wz == 0) {
+      _zeroUntilRest = false;
+    }
+    if (_zeroUntilRest) vx = vy = wz = 0;
     final changed = vx != _vx || vy != _vy || wz != _wz;
     _vx = vx;
     _vy = vy;
@@ -533,7 +545,11 @@ class TeleopClient extends ChangeNotifier {
         _trackLoss(next.seq);
         _trackTrail(next.pose);
         state = next;
-        if (next.estop) _estopWanted = false; // the robot holds the stop itself now
+        if (next.estop) {
+          _estopWanted = false; // the robot holds the stop itself now
+          _zeroUntilRest = true; // and the tick resends no speed kept from before it
+          _vx = _vy = _wz = 0;
+        }
         _lastState = now;
         if (status == LinkStatus.lost) {
           _setStatus(LinkStatus.connected);

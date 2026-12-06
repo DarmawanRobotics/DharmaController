@@ -273,12 +273,14 @@ void main() {
     expect(robot.of('joy'), isNotEmpty);
     expect(robot.of('joy').every((m) => m['vx'] == 0 && m['vy'] == 0 && m['wz'] == 0), isTrue);
 
-    // the robot holds the stop: the sticks are the driver's again
+    // the robot holds the stop, then releases it: the sticks are the driver's again once they
+    // have rested
     robot.state(estop: true);
     await until(() => client.state.estop);
     robot.state();
     await until(() => !client.state.estop);
     robot.received.clear();
+    client.drive(0, 0, 0);
     client.drive(0.25, 0, 0);
     await until(() => robot.of('joy').any((m) => m['vx'] == 0.25));
   });
