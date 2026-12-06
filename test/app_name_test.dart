@@ -4,6 +4,8 @@ import 'package:flutter_teleop/app/app_settings.dart';
 import 'package:flutter_teleop/app/services.dart';
 import 'package:flutter_teleop/app/version.dart';
 import 'package:flutter_teleop/input/gamepad_input.dart';
+import 'package:flutter_teleop/l10n/strings_en.dart';
+import 'package:flutter_teleop/l10n/strings_id.dart';
 import 'package:flutter_teleop/net/discovery.dart';
 import 'package:flutter_teleop/net/teleop_client.dart';
 import 'package:flutter_teleop/net/webrtc_video.dart';
@@ -73,5 +75,12 @@ void main() {
     final readme = File('README.md').readAsStringSync();
     expect(readme, contains('# Dharma Controller'));
     expect(readme, isNot(contains('DarmawanRobotics/PashupatiController')));
+  });
+
+  test('no on-screen string names Pashupati, whatever robot is connected', () {
+    for (final table in [stringsEn, stringsId]) {
+      final named = table.entries.where((e) => e.value.toLowerCase().contains('pashupati'));
+      expect(named.map((e) => e.key), isEmpty);
+    }
   });
 }

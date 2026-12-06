@@ -146,7 +146,8 @@ const stringsEn = <String, String>{
   'insp_off': 'Off',
   'insp_offline': 'Not responding',
   'insp_missing': 'Not running',
-  'inspection_missing': 'No inspection here: INSPECTION=true in pashupati.env, then restart.',
+  'inspection_missing':
+      'No inspection here: set INSPECTION=true in the robot configuration, then restart.',
   'inspection_counts': '{n} inspections · {m} findings',
   'last_result': 'Last: {what}',
   'reported': 'sent to NETRA',
@@ -162,7 +163,7 @@ const stringsEn = <String, String>{
   'patrol_speed': 'Patrol speed',
   'patrol_speed_hint': 'Applies at once; back to the site.yaml value when the robot restarts.',
   'speed_unavailable': 'Navigation is not running (teach mode, or starting).',
-  'speed_unsupported': 'This robot cannot set its patrol speed yet: update Pashupati.',
+  'speed_unsupported': 'This robot cannot set its patrol speed yet: update the robot software.',
   'glance_waiting': 'AI: waiting for a result',
   'trip_distance': '{d} · moving {t}',
   'trip_speed': 'Now {v} m/s',
@@ -186,7 +187,8 @@ const stringsEn = <String, String>{
   'people_switch_hint': 'YOLO11n on the robot; people go on the crowd map while localized.',
   'people_on': 'People detection on',
   'people_off_done': 'People detection off',
-  'people_missing': 'No person detection here: PEOPLE=true in pashupati.env, then restart.',
+  'people_missing':
+      'No person detection here: set PEOPLE=true in the robot configuration, then restart.',
   'people_detail': '{n} in view · {ms} ms · {backend}',
   'show_load': 'Robot CPU, GPU and RAM on screen',
   'show_trip': 'Distance and speed on screen',

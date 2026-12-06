@@ -15,3 +15,6 @@ All notable changes to this app are written down here. The format follows
   v2 prologue stays `pashupati-teleop-v2`.
 - Releases publish `dharma-controller-<version>.apk` with its `.sha256` under the title
   `Dharma Controller <version>`, and the CI artifact is `dharma-controller-apk`.
+- The hints for a missing inspection, missing person detection and an unsupported patrol speed
+  no longer name Pashupati or `pashupati.env`: they point at the robot configuration and the
+  robot software, because they show for every robot.
