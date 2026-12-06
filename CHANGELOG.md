@@ -18,6 +18,11 @@ All notable changes to this app are written down here. The format follows
 - The hints for a missing inspection, missing person detection and an unsupported patrol speed
   no longer name Pashupati or `pashupati.env`: they point at the robot configuration and the
   robot software, because they show for every robot.
+- The names left from the rename now say Dharma: the stack's own commands are `stackCommands`
+  (`STACK_COMMANDS` in the pretend robot, which reports the version `dharma 3.0 (dummy)`), the
+  unused `note` fields are gone from `assets/robots.json`, and the screenshots for the user manual
+  point at the Dharma repository with neutral route paths. The protocol v2 prologue stays
+  `pashupati-teleop-v2`.
 
 ### Fixed
 

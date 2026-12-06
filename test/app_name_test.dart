@@ -83,4 +83,23 @@ void main() {
       expect(named.map((e) => e.key), isEmpty);
     }
   });
+
+  test('the code, the data and the tools name the Dharma stack, not Pashupati', () {
+    // the protocol v2 prologue keeps the old name on purpose: it is a protocol constant
+    const prologue = 'pashupati-teleop-v2';
+    final files = [
+      for (final dir in ['lib', 'tool', 'assets', 'test'])
+        ...Directory(dir).listSync(recursive: true).whereType<File>(),
+      ...Directory('.github/workflows').listSync().whereType<File>(),
+    ].where((f) => RegExp(r'\.(dart|py|json|yml)$').hasMatch(f.path));
+    final named = <String>[];
+    for (final file in files.where((f) => !f.path.endsWith('app_name_test.dart'))) {
+      final lines = file.readAsLinesSync();
+      for (var i = 0; i < lines.length; i++) {
+        final line = lines[i].toLowerCase().replaceAll(prologue, '');
+        if (line.contains('pashupati')) named.add('${file.path}:${i + 1}');
+      }
+    }
+    expect(named, isEmpty);
+  });
 }

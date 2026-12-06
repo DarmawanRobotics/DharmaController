@@ -1,4 +1,4 @@
-/// JSON messages of the teleop protocol v1 (Pashupati's, with the X30's own parts: x30_ros
+/// JSON messages of the teleop protocol (the Dharma stack's, with the X30's own parts: x30_ros
 /// x30_bridge/PROTOCOL.md).
 library;
 

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_teleop/robots/robot_actions.dart';
@@ -43,5 +44,14 @@ void main() {
     final before = robots;
     setRobots('{"robots": oops');
     expect(robots, same(before));
+  });
+
+  test('the help of assets/robots.json names files that exist', () {
+    final help = (jsonDecode(File('assets/robots.json').readAsStringSync()) as Map)['_help'];
+    final named = RegExp(r'lib/[\w/]+\.dart').allMatches((help as List).join(' '));
+    expect(named, isNotEmpty);
+    for (final match in named) {
+      expect(File(match[0]!).existsSync(), isTrue, reason: match[0]);
+    }
   });
 }

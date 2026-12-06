@@ -11,7 +11,7 @@
     "  The first camera is the one shown at first (and the one WebRTC carries).",
     "actions.basic: on the right rail at once; actions.more: behind 'More', in groups.",
     "  An action is a robot command name; a known one has its icon and label in the app",
-    "  (lib/robot_actions.dart), any other can carry its own: {name, id, en, confirm}.",
+    "  (lib/robots/robot_actions.dart), any other can carry its own: {name, id, en, confirm}.",
     "  Commands the robot offers that are not listed here go to 'More' too."
   ],
   "robots": [
@@ -21,7 +21,6 @@
       "maker": "Genisom",
       "host": "192.168.234.234",
       "controller": null,
-      "note": "Pashupati",
       "cameras": [
         { "id": "camera", "label": { "id": "Kamera", "en": "Camera" } },
         { "id": "realsense", "label": { "id": "RealSense", "en": "RealSense" }, "depth": true }
@@ -62,7 +61,6 @@
       "maker": "Deep Robotics",
       "host": "192.168.1.103",
       "controller": "retroid",
-      "note": "Pashupati",
       "cameras": [
         { "id": "camera", "label": { "id": "Kamera", "en": "Camera" } },
         { "id": "realsense", "label": { "id": "RealSense", "en": "RealSense" }, "depth": true }

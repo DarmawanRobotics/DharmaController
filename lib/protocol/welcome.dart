@@ -44,7 +44,7 @@ class Welcome {
     final commands = asStrings(json['commands']);
     final robot = json.containsKey('robot_commands')
         ? asStrings(json['robot_commands'])
-        : commands.where((c) => !pashupatiCommands.contains(c)).toList();
+        : commands.where((c) => !stackCommands.contains(c)).toList();
     final raw = json['limits'];
     final limits = raw is List && raw.length == 3 && raw.every((v) => asNum(v) != null)
         ? raw.map((v) => asNum(v)!).toList()
@@ -74,7 +74,7 @@ class Welcome {
   /// WebRTC video, when the robot runs MediaMTX; else the camera comes as JPEG frames only.
   final VideoOffer? video;
 
-  /// The robot's kind ('x30'); empty for Pashupati.
+  /// The robot's kind ('x30'); empty for the Dharma stack.
   final String robot;
 
   /// The cameras the robot streams as JPEG frames (X30: visible, thermal), the first by default.
