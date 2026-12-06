@@ -66,7 +66,9 @@ Download the APK of the latest release from
 [Releases](https://github.com/DarmawanRobotics/DharmaController/releases/latest) and open it
 on the handheld, or install it from a computer. Releases from 3.0.0 on publish
 `dharma-controller-<version>.apk`; the 2.x releases are named `pashupati-controller-<version>.apk`.
-Either installs over the other, because the application ID is the same.
+Either updates the other in place only when both carry the same application ID and are signed
+with the same release key. A release built without the release key (the workflow then warns
+"No release key") is signed with a debug key: uninstall the installed app before you install it.
 
 ```bash
 adb install -r dharma-controller-<version>.apk
