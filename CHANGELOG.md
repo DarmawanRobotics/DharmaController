@@ -29,3 +29,23 @@ All notable changes to this app are written down here. The format follows
   speed: after a STOP the sticks send zero until they rest once.
 - Leaving the drive screen zeroes the velocity the client repeats at 20 Hz in REMOTE, whatever
   way the screen goes, not only through the exit that disconnects.
+
+## [2.7.0] - 2026-11-14
+
+### Added
+
+- The robot's trip meter on the drive screen; holding it resets it.
+
+## [2.6.1] - 2026-11-14
+
+### Added
+
+- A version tag publishes a signed APK as a GitHub Release.
+
+### Changed
+
+- Android Gradle Plugin 9.1.1, the minimum of the current Flutter stable.
+
+[Unreleased]: https://github.com/DarmawanRobotics/DharmaController/compare/v2.7.0...HEAD
+[2.7.0]: https://github.com/DarmawanRobotics/DharmaController/releases/tag/v2.7.0
+[2.6.1]: https://github.com/DarmawanRobotics/DharmaController/releases/tag/v2.6.1
