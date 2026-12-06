@@ -42,12 +42,14 @@ class DriveInput {
     s.gamepad.refresh(); // the plugin may not have listed the controls yet at app start
   }
 
+  /// Ends reading and zeroes the client's velocity, which its tick would otherwise keep sending.
   void stop() {
     _loop?.cancel();
     _buttons?.cancel();
     _keys?.cancel();
     _levels?.cancel();
     s.sticks.rest();
+    client.drive(0, 0, 0);
     HardwareKeyboard.instance.removeHandler(_onKey);
   }
 

@@ -90,6 +90,7 @@ version on the start screen three times (admin PIN `1234` unless changed).
 a patrol is paused. After a STOP nothing but zero reaches the robot until *Hold to release* is
 held for a second. A STOP that the robot does not answer is sent again until the robot answers it
 or reports the stop: when the link comes back, and every 8 seconds while the link is up.
+After the release a stick still pushed does not drive: it has to rest once first.
 
 ## Try it without a robot
 

@@ -131,6 +131,36 @@ void main() {
     expect(robot.of('joy').every((m) => m['vx'] == 0 && m['vy'] == 0 && m['wz'] == 0), isTrue);
   });
 
+  test('a stick held through the release of the stop does not drive until it rests', () async {
+    final robot = FakeRobot();
+    await robot.start();
+    final client = TeleopClient();
+    addTearDown(client.dispose);
+    addTearDown(robot.socket.close);
+
+    await client.connect(host: '127.0.0.1', port: robot.socket.port, token: '');
+    await until(() => client.status == LinkStatus.connected);
+    robot.state(estop: true);
+    await until(() => client.state.estop);
+    client.drive(0.5, 0, 0); // pushed while the robot holds the stop
+
+    robot.received.clear();
+    robot.state();
+    await until(() => !client.state.estop);
+    for (var i = 0; i < 10; i++) {
+      client.drive(0.5, 0, 0); // still pushed after the release
+      robot.state();
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+    }
+    expect(robot.of('joy'), isNotEmpty);
+    expect(robot.of('joy').every((m) => m['vx'] == 0 && m['vy'] == 0 && m['wz'] == 0), isTrue);
+
+    // let go, push again: now it drives
+    client.drive(0, 0, 0);
+    client.drive(0.5, 0, 0);
+    await until(() => robot.of('joy').any((m) => m['vx'] == 0.5));
+  });
+
   test('STOP that timed out while connected goes out again', () async {
     final robot = FakeRobot();
     await robot.start();
