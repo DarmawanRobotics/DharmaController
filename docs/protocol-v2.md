@@ -82,7 +82,8 @@ handheld                                              robot
 ```
 
 - Prologue: the ASCII text `pashupati-teleop-v2`, then the 16 APCI bytes of the `STARTDT act`
-  (so the version and the session number are part of what is authenticated).
+  (so the version and the session number are part of what is authenticated). The prologue is a
+  protocol constant: it keeps this text although the app is now called Dharma Controller.
 - Payloads of both handshake messages are empty: each message is a 32-byte public key and a
   16-byte tag.
 - After message 2 both sides split the transport keys: the first is the handheld's sending key,

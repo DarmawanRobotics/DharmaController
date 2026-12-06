@@ -109,7 +109,7 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
       - uses: actions/upload-artifact@v4
         with:
-          name: pashupati-controller-apk
+          name: dharma-controller-apk
           path: build/app/outputs/flutter-apk/app-release.apk
       - name: The G12's sticks in the APK
         run: |
