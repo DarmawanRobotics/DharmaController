@@ -160,4 +160,27 @@ void main() {
     client.drive(0.5, 0, 0);
     await until(() => robot.of('joy').any((m) => m['vx'] == 0.5));
   });
+
+  test('STOP that timed out while connected goes out again', () async {
+    final robot = FakeRobot();
+    await robot.start();
+    final client = TeleopClient();
+    addTearDown(client.dispose);
+    addTearDown(robot.socket.close);
+
+    await client.connect(host: '127.0.0.1', port: robot.socket.port, token: '');
+    await until(() => client.status == LinkStatus.connected);
+    robot.state();
+    await until(() => client.state.remote);
+
+    // the telemetry keeps coming, but the robot never answers the stop
+    final telemetry = Timer.periodic(const Duration(milliseconds: 100), (_) => robot.state());
+    addTearDown(telemetry.cancel);
+    final result = await client.estop();
+    expect(result.message, 'timeout');
+    expect(client.status, LinkStatus.connected);
+
+    robot.received.clear();
+    await until(() => robot.of('cmd').any((m) => m['name'] == 'estop'));
+  });
 }

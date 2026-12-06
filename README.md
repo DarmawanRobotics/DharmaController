@@ -66,7 +66,9 @@ Download the APK of the latest release from
 [Releases](https://github.com/DarmawanRobotics/DharmaController/releases/latest) and open it
 on the handheld, or install it from a computer. Releases from 3.0.0 on publish
 `dharma-controller-<version>.apk`; the 2.x releases are named `pashupati-controller-<version>.apk`.
-Either installs over the other, because the application ID is the same.
+Either updates the other in place only when both carry the same application ID and are signed
+with the same release key. A release built without the release key (the workflow then warns
+"No release key") is signed with a debug key: uninstall the installed app before you install it.
 
 ```bash
 adb install -r dharma-controller-<version>.apk
@@ -90,9 +92,9 @@ version on the start screen three times (admin PIN `1234` unless changed).
 
 **Start** hands the robot to AUTO. Moving the sticks takes it back (REMOTE) while it stands or
 a patrol is paused. After a STOP nothing but zero reaches the robot until *Hold to release* is
-held for a second. A STOP pressed while the link is down is sent again when the link comes back,
-until the robot reports the stop. After the release a stick still pushed does not drive: it has
-to rest once first.
+held for a second. A STOP that the robot does not answer is sent again until the robot answers it
+or reports the stop: when the link comes back, and every 8 seconds while the link is up.
+After the release a stick still pushed does not drive: it has to rest once first.
 
 ## Try it without a robot
 
