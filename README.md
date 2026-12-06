@@ -62,12 +62,16 @@ Each robot (address, cameras, actions) is one entry in
 
 ## Install
 
-Download `dharma-controller-<version>.apk` from
+Download the APK of the latest release from
 [Releases](https://github.com/DarmawanRobotics/DharmaController/releases/latest) and open it
-on the handheld, or install it from a computer:
+on the handheld, or install it from a computer. Releases from 3.0.0 on publish
+`dharma-controller-<version>.apk`; the 2.x releases are named `pashupati-controller-<version>.apk`.
+Either updates the other in place only when both carry the same application ID and are signed
+with the same release key. A release built without the release key (the workflow then warns
+"No release key") is signed with a debug key: uninstall the installed app before you install it.
 
 ```bash
-adb install -r dharma-controller-3.0.0.apk
+adb install -r dharma-controller-<version>.apk
 ```
 
 Then join the robot's Wi-Fi and open the app. To enter the token, the encryption key or an
@@ -143,11 +147,12 @@ lib/
 └── screens/    connect, drive, routes, patrol, settings: each with its own widgets/
 ```
 
-The app speaks the
-[teleop protocol](https://github.com/DarmawanRobotics/Pashupati/blob/dev/src/robot_bridge/PROTOCOL.md)
-over UDP to the robot's `teleop_udp_node`. With a key it speaks [protocol v2](docs/protocol-v2.md)
-instead: the same messages in sealed datagrams, after a handshake only a holder of the key
-gets through.
+The app speaks the teleop protocol over UDP. With a key it speaks
+[protocol v2](docs/protocol-v2.md): JSON messages in sealed datagrams, after a handshake only a
+holder of the key gets through. The robot side of the Dharma stack is
+[`dharma_bridge`](https://github.com/DarmawanRobotics/dharma_bridge), which speaks v2 only and
+needs the key and the password. Without a key (an empty key) the app speaks v1, plain JSON with
+the token in every message, which only older robots with `teleop_udp_node` understand.
 
 ### Release
 
