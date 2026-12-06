@@ -88,9 +88,9 @@ version on the start screen three times (admin PIN `1234` unless changed).
 
 **Start** hands the robot to AUTO. Moving the sticks takes it back (REMOTE) while it stands or
 a patrol is paused. After a STOP nothing but zero reaches the robot until *Hold to release* is
-held for a second. A STOP pressed while the link is down is sent again when the link comes back,
-until the robot reports the stop. After the release a stick still pushed does not drive: it has
-to rest once first.
+held for a second. A STOP that the robot does not answer is sent again until the robot answers it
+or reports the stop: when the link comes back, and every 8 seconds while the link is up.
+After the release a stick still pushed does not drive: it has to rest once first.
 
 ## Try it without a robot
 

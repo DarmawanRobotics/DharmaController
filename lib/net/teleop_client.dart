@@ -363,8 +363,8 @@ class TeleopClient extends ChangeNotifier {
   ///
   /// It goes out also while the link reads lost (the robot may hear the handheld when the handheld
   /// does not hear the robot), is asked again when the link comes back (a new session or the
-  /// telemetry again), and until the robot reports the stop (or refuses it) the sticks send
-  /// nothing but zero.
+  /// telemetry again) or when it timed out while connected, and until the robot reports the stop
+  /// (or refuses it) the sticks send nothing but zero.
   Future<CommandResult> estop() {
     _estopWanted = true;
     drive(0, 0, 0);
@@ -479,6 +479,8 @@ class TeleopClient extends ChangeNotifier {
         }
         if (_ptzMoving) _sendPtz(); // held: keep it going, the robot stops it when this ends
         _resendCommands(now);
+        // a STOP that timed out unanswered: ask again (each try lasts the command timeout)
+        if (_estopWanted && !_estopPending) unawaited(estop());
       case LinkStatus.idle:
       case LinkStatus.denied:
       case LinkStatus.busy:
