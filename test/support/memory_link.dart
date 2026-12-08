@@ -98,11 +98,21 @@ class MemoryLink {
   /// `pump()` draws no frame when none was due before the datagrams arrived.)
   Future<void> heard() => tester.pump(Duration.zero);
 
-  /// The robot's state.
-  void state({String mode = 'remote', bool estop = false}) {
+  /// The robot's state; [more]: any other fields (`docking`, ...), v1 only.
+  void state({String mode = 'remote', bool estop = false, Map<String, Object?> more = const {}}) {
     final robot = _robot;
-    if (robot != null) return robot.state(estop: estop);
-    _say({'t': 'state', 'seq': ++_seq, 'mode': mode, 'estop': estop});
+    if (robot != null) {
+      assert(more.isEmpty, 'v2 sends the state without more fields');
+      return robot.state(estop: estop);
+    }
+    _say({'t': 'state', 'seq': ++_seq, 'mode': mode, 'estop': estop, ...more});
+  }
+
+  /// The robot ends the session.
+  void bye() {
+    final robot = _robot;
+    if (robot != null) return robot.stop();
+    _say({'t': 'bye'});
   }
 
   /// The robot's answer to the command [id]: [ok] null says it runs it, else how it ended.

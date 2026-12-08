@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter_teleop/net/link_timing.dart';
+import 'package:flutter_teleop/net/teleop_client.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/memory_link.dart';
@@ -164,6 +165,45 @@ void main() {
     final after = vxFrom(link, ms(61));
     expect(after, isNotEmpty);
     expect(after.every((vx) => vx == 0), isTrue);
+  });
+
+  testWidgets('no trailing joystick once the robot is in AUTO or its docking program has it', (
+    tester,
+  ) async {
+    for (final (why, mode, more) in [
+      ('AUTO', 'auto', const <String, Object?>{}),
+      (
+        'the docking program',
+        'remote',
+        const {
+          'docking': {'state': 'program', 'message': '', 'charging': false},
+        },
+      ),
+    ]) {
+      final link = MemoryLink(tester);
+      await link.up();
+      await link.at(ms(61)); // the keepalive went at 60
+      link.client.drive(0.5, 0, 0); // waits for 70
+      link.state(mode: mode, more: more);
+      await link.heard();
+      final state = link.client.state;
+      expect(state.remote && !state.dockLocked, isFalse, reason: why);
+      await link.at(ms(120));
+      expect(vxFrom(link, ms(61)), isEmpty, reason: '$why: not even a zero');
+      link.close();
+    }
+  });
+
+  testWidgets('no trailing joystick once the link is lost', (tester) async {
+    final link = MemoryLink(tester);
+    await link.up();
+    await link.at(ms(61)); // the keepalive went at 60
+    link.client.drive(0.5, 0, 0); // waits for 70
+    link.bye();
+    await link.heard();
+    expect(link.client.status, LinkStatus.lost);
+    await link.at(ms(120));
+    expect(vxFrom(link, ms(61)), isEmpty);
   });
 
   testWidgets('every joystick goes through the one send: it sets the last joystick time', (
