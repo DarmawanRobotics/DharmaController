@@ -20,8 +20,8 @@ class TouchStick extends StatefulWidget {
   final double size;
 
   /// False while the sticks may not drive (the robot's own docking program has the robot): faint,
-  /// with a lock, deaf to touches, and a knob held then springs back and stays dead until that
-  /// thumb lifts.
+  /// with a lock, deaf to touches, and a knob held then springs back and stays dead until the
+  /// fingers on it lift.
   final bool enabled;
 
   /// Only left and right (the turn stick).
@@ -38,8 +38,8 @@ class _TouchStickState extends State<TouchStick> {
   /// A thumb is on the stick.
   bool _held = false;
 
-  /// The stick went off under a thumb: it stays at rest until that thumb lifts, so a thumb held
-  /// through the lock does not drive the moment the lock ends.
+  /// The stick went off under a thumb: it stays at rest until that gesture ends (every finger on
+  /// the stick lifted), so a thumb held through the lock does not drive the moment the lock ends.
   bool _dead = false;
 
   @override

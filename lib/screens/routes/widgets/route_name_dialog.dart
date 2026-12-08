@@ -71,6 +71,9 @@ class _RouteNameDialogState extends State<RouteNameDialog> {
             hintText: t('route_name_hint'),
             helperText: broken ? null : t('route_name_rule'),
             errorText: broken ? t('route_name_rule') : null,
+            // the whole rule: why a name is refused is at its end
+            helperMaxLines: 2,
+            errorMaxLines: 2,
           ),
           onChanged: (_) => setState(() {}),
           onSubmitted: (_) => _save(),

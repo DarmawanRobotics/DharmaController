@@ -217,7 +217,14 @@ void main() {
     expect(RouteInfo(file: '2026-10-15_09-30-12.csv').recorded, DateTime(2026, 10, 15, 9, 30, 12));
     final renamed = RouteInfo(file: 'gerbang.csv', created: DateTime(2026, 10, 15, 9, 30));
     expect(routeTitle(renamed, 'id'), 'gerbang');
-    expect(routeSubtitle(renamed, 'id'), '15 Okt 2026 09:30');
+    expect(routeSubtitle(renamed, 'id'), '15 Okt 09:30');
+    // a name given in Dharma's recorded form reads as its name says, not as the file's time
+    final dated = RouteInfo(
+      file: '2026-12-25_10-00-00.csv',
+      created: DateTime(2026, 10, 15, 9, 30),
+    );
+    expect(routeTitle(dated, 'id'), '25 Des 2026');
+    expect(routeSubtitle(dated, 'id'), '10:00');
     final recorded = RouteInfo(
       file: '2026-10-15_09-30-12.csv',
       created: DateTime(2026, 10, 15, 9, 30),
@@ -248,6 +255,9 @@ void main() {
     await tester.pumpAndSettle();
     final field = find.byKey(const ValueKey('route-name'));
     expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+    // the rule is whole, its end (a letter or digit first) too
+    final decoration = tester.widget<TextField>(field).decoration!;
+    expect((decoration.helperMaxLines, decoration.errorMaxLines), (2, 2));
 
     // a pasted file name: its .csv goes, and 48 letters fit
     await tester.enterText(field, '${'a' * 48}.csv');
@@ -271,7 +281,7 @@ void main() {
     // the row and the page say its new name, the day it was recorded under it
     expect(find.text('gerbang'), findsNWidgets(2));
     expect(find.text('15 Oct 2026'), findsNothing);
-    expect(find.textContaining('15 Oct 2026 09:30'), findsWidgets);
+    expect(find.textContaining('15 Oct 09:30'), findsWidgets);
     await tester.pump(const Duration(seconds: 3));
   });
 

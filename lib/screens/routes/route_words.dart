@@ -43,13 +43,16 @@ String routeTitle(RouteInfo route, String language) {
   return _day(at, language);
 }
 
-String _day(DateTime at, String language) {
+String _day(DateTime at, String language, {bool year = true}) {
   final months = language == 'id' ? _monthsId : _monthsEn;
-  return '${at.day} ${months[at.month - 1]} ${at.year}';
+  return year
+      ? '${at.day} ${months[at.month - 1]} ${at.year}'
+      : '${at.day} ${months[at.month - 1]}';
 }
 
-/// The line under it: when it was recorded (the time, and the day too when the title is a name),
-/// its length and its stop points (empty while none of them is known: the title names it).
+/// The line under it: when it was recorded (the time, and the day without its year too when the
+/// title is a name: the row is narrow), its length and its stop points (empty while none of them
+/// is known: the title names it).
 String routeSubtitle(RouteInfo route, String language) {
   final at = route.recorded;
   final clock = at == null
@@ -57,7 +60,7 @@ String routeSubtitle(RouteInfo route, String language) {
       : '${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}';
   final time = at == null || route.name.isEmpty && route.recordedName
       ? clock
-      : '${_day(at, language)} $clock';
+      : '${_day(at, language, year: false)} $clock';
   if (route.points == null) return time;
   return [
     if (time.isNotEmpty) time,

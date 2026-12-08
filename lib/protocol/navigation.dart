@@ -72,12 +72,12 @@ class RouteInfo {
   final List<RoutePoint>? points;
   final DateTime? created;
 
-  /// When it was recorded: as the robot says, else from its path (`2026-10-15/093012_path.csv`,
-  /// or Dharma's `2026-10-15_09-30-12.csv`).
+  /// When it was recorded: from its path, a recording being named after the time it started
+  /// (`2026-10-15/093012_path.csv`, Dharma's `2026-10-15_09-30-12.csv`; a name given in that form
+  /// then reads as its title says), else as the robot says (the time its file was made).
   DateTime? get recorded {
-    if (created != null) return created;
     final m = RegExp(r'(\d{4})-(\d{2})-(\d{2})[/_](\d{2})-?(\d{2})-?(\d{2})').firstMatch(file);
-    if (m == null) return null;
+    if (m == null) return created;
     final v = [for (var i = 1; i <= 6; i++) int.parse(m.group(i)!)];
     return DateTime(v[0], v[1], v[2], v[3], v[4], v[5]);
   }
