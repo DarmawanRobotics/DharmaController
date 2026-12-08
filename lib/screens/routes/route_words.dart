@@ -47,13 +47,20 @@ String routeTitle(RouteInfo route, String language) {
 String formatDay(DateTime at, String language) => _day(at, language);
 
 /// [routes] sorted in place newest first (by when each was recorded; by file, the later name
-/// first, while that is not known), and returned.
-List<RouteInfo> newestFirst(List<RouteInfo> routes) => routes
-  ..sort((a, b) {
-    final ta = a.recorded, tb = b.recorded;
-    if (ta == null || tb == null) return b.file.compareTo(a.file);
+/// first, while that is not known), and returned. When each was recorded is read once a route,
+/// not twice a comparison.
+List<RouteInfo> newestFirst(List<RouteInfo> routes) {
+  final keyed = [for (final route in routes) (route: route, at: route.recorded)];
+  keyed.sort((a, b) {
+    final ta = a.at, tb = b.at;
+    if (ta == null || tb == null) return b.route.file.compareTo(a.route.file);
     return tb.compareTo(ta);
   });
+  for (var i = 0; i < keyed.length; i++) {
+    routes[i] = keyed[i].route;
+  }
+  return routes;
+}
 
 String _day(DateTime at, String language, {bool year = true}) {
   final months = language == 'id' ? _monthsId : _monthsEn;
@@ -64,8 +71,20 @@ String _day(DateTime at, String language, {bool year = true}) {
 
 /// The line under it: when it was recorded (the time, and the day without its year too when the
 /// title is a name: the row is narrow), its length and its stop points (empty while none of them
-/// is known: the title names it).
+/// is known: the title names it). Said once a route and language: a route is a new object each
+/// time the robot lists it, so a list built again (a tap, the robot's state) measures no route
+/// again.
 String routeSubtitle(RouteInfo route, String language) {
+  final kept = _subtitles[route];
+  if (kept != null && kept.language == language) return kept.text;
+  final text = _subtitle(route, language);
+  _subtitles[route] = (language: language, text: text);
+  return text;
+}
+
+final _subtitles = Expando<({String language, String text})>('routeSubtitle');
+
+String _subtitle(RouteInfo route, String language) {
   final at = route.recorded;
   final clock = at == null
       ? ''
