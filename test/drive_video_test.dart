@@ -1,16 +1,23 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_teleop/app/app_settings.dart';
 import 'package:flutter_teleop/app/services.dart';
 import 'package:flutter_teleop/input/gamepad_input.dart';
 import 'package:flutter_teleop/net/discovery.dart';
+import 'package:flutter_teleop/net/link_timing.dart';
 import 'package:flutter_teleop/net/teleop_client.dart';
 import 'package:flutter_teleop/net/webrtc_video.dart';
 import 'package:flutter_teleop/net/whep.dart';
 import 'package:flutter_teleop/protocol/welcome.dart';
+import 'package:flutter_teleop/screens/connect/connect_screen.dart';
+import 'package:flutter_teleop/screens/connect/widgets/robot_details.dart';
 import 'package:flutter_teleop/screens/drive/drive_controller.dart';
+import 'package:flutter_teleop/screens/drive/drive_screen.dart';
 import 'package:flutter_teleop/screens/drive/widgets/camera_badges.dart';
 import 'package:flutter_teleop/widgets/info_badge.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
@@ -61,6 +68,53 @@ class FakeVideo extends WebRtcVideo {
   void breakDown() => failed(attempt, 'connection Failed');
 }
 
+/// The real client with a robot in memory, over protocol v1: the robot hears every hello and
+/// stream selection, and answers a hello with the welcome the test gives.
+class MemoryRobot {
+  MemoryRobot(WidgetTester tester) : client = TeleopClient(now: tester.binding.clock.now) {
+    client.debugTransmit = _hear;
+  }
+
+  final TeleopClient client;
+
+  /// Each hello and stream selection the robot heard, in order: which of the two it was, then
+  /// what it asked for: JPEG frames, WebRTC, the camera ('' for the robot's default).
+  final asked = <(String, bool, bool, String)>[];
+
+  /// Connects to the robot: the hello goes on the client's first tick.
+  Future<void> connect(WidgetTester tester) async {
+    await client.connect(host: '127.0.0.1', port: 9870, token: '');
+    await tester.pump(Due.tick);
+  }
+
+  /// The robot opens the session with [fields] in its welcome.
+  void welcome(Map<String, Object?> fields) =>
+      client.debugReceive(utf8.encode(jsonEncode({'t': 'welcome', ...fields})));
+
+  void _hear(Uint8List datagram) {
+    final message = jsonDecode(utf8.decode(datagram)) as Map<String, dynamic>;
+    final kind = message['t'];
+    if (kind != 'hello' && kind != 'streams') return;
+    final streams = kind == 'hello' ? message['streams'] as Map<String, dynamic> : message;
+    asked.add((
+      kind as String,
+      streams['camera'] as bool,
+      streams['video'] as bool,
+      streams['camera_name'] as String? ?? '',
+    ));
+  }
+}
+
+/// Finds no robot: the start screen without a network.
+class NoDiscovery extends Discovery {
+  @override
+  Future<void> start({
+    required int port,
+    List<String> directHosts = const [],
+    List<String> sweep = const [],
+  }) async {}
+}
+
 /// A robot with three cameras, two of them over WebRTC (its MediaMTX needs no credentials).
 const robot = {
   'cameras': ['front', 'rear', 'thermal'],
@@ -71,6 +125,11 @@ const robot = {
     'paths': {'front': 'video4', 'rear': 'video0'},
     'auth': 'none',
   },
+};
+
+/// The same robot without WebRTC: every camera comes as JPEG frames.
+const jpegRobot = {
+  'cameras': ['front', 'rear', 'thermal'],
 };
 
 /// The lines printed during the test (the video's timing lines).
@@ -291,5 +350,74 @@ void main() {
       printed.last,
       '[timing] video cam=front path=video4 ice_ms=- first_frame_ms=2500 jpeg=1',
     );
+  });
+
+  group('no JPEG frames before the welcome', () {
+    testWidgets('a hello asks for none; the selection after the welcome for those needed', (
+      tester,
+    ) async {
+      final memory = MemoryRobot(tester);
+      final client = memory.client;
+      final video = FakeVideo(tester);
+      final controller = await drive(tester, client, video);
+
+      // a robot that offers WebRTC for the camera: no JPEG frames at all
+      await memory.connect(tester);
+      memory.welcome(robot);
+      expect(memory.asked, [('hello', false, false, ''), ('streams', false, true, 'front')]);
+
+      // the app goes to the background and comes back: the resume's hello asks for none either
+      memory.asked.clear();
+      controller.suspend();
+      controller.resume();
+      await tester.pump(Due.tick);
+      memory.welcome(robot);
+      expect(memory.asked, [('hello', false, false, 'front'), ('streams', false, true, 'front')]);
+
+      // a robot without WebRTC: its JPEG frames right at its welcome
+      memory.asked.clear();
+      await memory.connect(tester);
+      memory.welcome(jpegRobot);
+      expect(memory.asked, [('hello', false, false, 'front'), ('streams', true, false, 'front')]);
+
+      // its telemetry stops: the hellos while the link is lost keep what the session asked for
+      memory.asked.clear();
+      await tester.pump(const Duration(seconds: 2));
+      expect(client.status, LinkStatus.lost);
+      expect(memory.asked, [('hello', true, false, 'front')]);
+    });
+
+    for (final (robotIs, welcome, selection) in [
+      ('without WebRTC: its JPEG frames', jpegRobot, ('streams', true, false, 'front')),
+      ('with WebRTC: none of them', robot, ('streams', false, true, 'front')),
+    ]) {
+      testWidgets('from the start screen, at the welcome, before the drive screen is built; '
+          'a robot $robotIs', (tester) async {
+        SharedPreferencesAsyncPlatform.instance = InMemorySharedPreferencesAsync.empty();
+        final settings = (await tester.runAsync(AppSettings.load))!;
+        final memory = MemoryRobot(tester);
+        final video = FakeVideo(tester);
+        final services = Services(
+          settings: settings,
+          client: memory.client,
+          discovery: NoDiscovery(),
+          gamepad: GamepadInput(),
+          video: video,
+        );
+        addTearDown(video.dispose);
+        addTearDown(memory.client.dispose);
+        await tester.pumpWidget(
+          MaterialApp(home: ConnectScreen(services: services, autoConnect: false)),
+        );
+
+        tester.widget<RobotDetails>(find.byType(RobotDetails)).onConnect();
+        await tester.pump(Due.tick);
+        expect(memory.asked, [('hello', false, false, '')]);
+
+        memory.welcome(welcome);
+        expect(find.byType(DriveScreen), findsNothing);
+        expect(memory.asked, [('hello', false, false, ''), selection]);
+      });
+    }
   });
 }

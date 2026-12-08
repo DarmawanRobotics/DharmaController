@@ -208,10 +208,16 @@ class DriveController extends ChangeNotifier {
   /// nothing: a camera it cannot play, and its gaps ([WebRtcVideo.needsJpeg]: after a failure
   /// until a frame plays again, and once an attempt has gone 2 s without one). The JPEG frames
   /// cost the robot an encoder and the bridge the sealing of every frame.
-  void syncStreams() {
+  void syncStreams() => syncStreamsOf(s);
+
+  /// [syncStreams] for the session of [s], with or without a drive screen: the start screen asks
+  /// for the streams at the robot's welcome, so a robot without WebRTC gets the JPEG frames at
+  /// once, not after the drive screen's first frame.
+  static void syncStreamsOf(Services s) {
     final settings = s.settings;
+    final client = s.client;
     // the first camera before any choice, so the robot streams the default one
-    final cameras = offer.cameras;
+    final cameras = RobotOffer(s).cameras;
     if (client.cameraName.isEmpty && cameras.isNotEmpty && client.isLive) {
       client.cameraName = cameras.first.id;
     }
@@ -235,7 +241,10 @@ class DriveController extends ChangeNotifier {
     } else {
       s.video.want(target.endpoint, target.token, user: target.user, camera: client.cameraName);
     }
-    final jpeg = settings.video && (target == null || s.video.needsJpeg);
+    // none before the robot's welcome says whether WebRTC carries the camera: the hello of a
+    // session (a retry and a resume too) asks for none, the selection after the welcome for those
+    // needed; the hellos while the link is lost keep what the session asked for
+    final jpeg = settings.video && client.isLive && (target == null || s.video.needsJpeg);
     final webrtc = target != null;
     if (client.cameraEnabled != jpeg ||
         client.videoEnabled != webrtc ||
