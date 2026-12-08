@@ -272,6 +272,11 @@ All notable changes to this app are written down here. The format follows
 
 ### Fixed
 
+- The link card's Disconnect and Retry (busy, refused, unreachable) stand one above the other
+  when the glove-sized buttons do not fit side by side, instead of running off the card.
+- The bottom bar beside the touch sticks low on the G12's screen ran off its end: with the
+  glove-sized tools the AUTO / REMOTE switch and the settings did not fit. The switch now shrinks
+  as far as needed; where they fit, nothing changes.
 - The link's timing runs on a steady clock (the wall time once, then a stopwatch): setting the
   handheld's clock, by network time or by hand, stalled the STOP resends, the joystick's
   keepalive, the ping, the command timeouts and the lost check until the clock caught up. The

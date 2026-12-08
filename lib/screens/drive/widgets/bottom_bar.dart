@@ -227,6 +227,7 @@ class BottomBar extends StatelessWidget {
         tool(inspection.icon, s.t('act_inspection'), onOpenPatrol, tint: inspection.color),
     ];
 
+    const dividerWidth = 1 + 2 * 6.0;
     Widget divider() => Container(
       width: 1,
       height: 32,
@@ -238,22 +239,37 @@ class BottomBar extends StatelessWidget {
         height: height,
         padding: const EdgeInsets.symmetric(horizontal: 6),
         decoration: glassBox(s.settings.panelOpacity),
-        // AUTO / REMOTE and the settings stay put; only the tools between them scroll
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ModeSwitch(c: c),
-            divider(),
-            Flexible(
-              child: SingleChildScrollView(
-                key: const ValueKey('bar-tools'),
-                scrollDirection: Axis.horizontal,
-                child: Row(mainAxisSize: MainAxisSize.min, children: tools),
-              ),
-            ),
-            if (tools.isNotEmpty) divider(),
-            tool(Icons.settings_rounded, s.t('act_settings'), onOpenSettings),
-          ],
+        // AUTO / REMOTE and the settings stay put; only the tools between them scroll. A bar
+        // too short for the switch and the settings (beside the touch sticks, large text) shrinks
+        // the switch to fit rather than run off its end.
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final room =
+                constraints.maxWidth - Hit.glove - dividerWidth * (tools.isNotEmpty ? 2 : 1);
+            return Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: room < 0 ? 0 : room),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: ModeSwitch(c: c),
+                  ),
+                ),
+                divider(),
+                Flexible(
+                  child: SingleChildScrollView(
+                    key: const ValueKey('bar-tools'),
+                    scrollDirection: Axis.horizontal,
+                    child: Row(mainAxisSize: MainAxisSize.min, children: tools),
+                  ),
+                ),
+                if (tools.isNotEmpty) divider(),
+                tool(Icons.settings_rounded, s.t('act_settings'), onOpenSettings),
+              ],
+            );
+          },
         ),
       ),
     );
