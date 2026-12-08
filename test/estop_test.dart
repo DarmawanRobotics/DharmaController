@@ -283,6 +283,27 @@ void main() {
     }
   });
 
+  testWidgets('a newer press stops the copies of the press before', (tester) async {
+    final link = MemoryLink(tester);
+    await link.up();
+    await link.at(const Duration(milliseconds: 61));
+    unawaited(link.client.estop());
+    final first = link.stops.last.message['id'];
+    await link.at(const Duration(milliseconds: 64));
+    unawaited(link.client.estop());
+    final second = link.stops.last.message['id'];
+    expect(second, isNot(first));
+    // up to the tick at 80, which sends both again
+    await link.at(const Duration(milliseconds: 80));
+    List<int> sendsOf(Object? id) => [
+      for (final stop in link.stops)
+        if (stop.message['id'] == id && stop.at < const Duration(milliseconds: 80))
+          stop.at.inMilliseconds,
+    ];
+    expect(sendsOf(first), [61], reason: 'no copy at 66 or 71');
+    expect(sendsOf(second), [64, 69, 74]);
+  });
+
   testWidgets('with the first k sends of a STOP lost, the (k+1)-th arrives first', (tester) async {
     for (var k = 0; k <= 4; k++) {
       final link = MemoryLink(tester);
