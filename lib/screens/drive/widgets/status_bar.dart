@@ -4,6 +4,7 @@ import '../../../app/services.dart';
 import '../../../net/teleop_client.dart';
 import '../../../protocol/messages.dart';
 import '../../../theme/theme.dart';
+import '../../../widgets/build_probe.dart';
 import '../../../widgets/signal_bars.dart';
 import '../../../widgets/status_cell.dart';
 import '../../../widgets/toast.dart';
@@ -21,8 +22,35 @@ class StatusBar extends StatelessWidget {
   Services get s => c.s;
   TeleopClient get client => c.client;
 
+  /// Everything the bar shows of the link and the robot, as plain values: the drive screen builds
+  /// the bar again only when this changes, not for a state that only moved the robot. The battery
+  /// estimate takes in every reading through it, as the bar did when it was built per state.
+  static Object? pick(DriveController c) {
+    final client = c.client;
+    final state = client.state;
+    final net = state.net;
+    final battery = state.battery;
+    return (
+      client.rttMs?.round(),
+      client.signal,
+      (client.loss * 100).round(),
+      state.localization,
+      state.localizationKind,
+      state.site,
+      state.field,
+      state.speedScale,
+      c.avoidanceOff,
+      state.healthOk,
+      state.healthIssues.join('\n'),
+      (net?.online, net?.poor, net?.ms?.round()),
+      (battery?.percent?.round(), battery?.temperature?.round()),
+      c.battery.minutesLeft(battery)?.round(),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    BuildProbe.hit('drive.top');
     final state = client.state;
     final rtt = client.rttMs;
     final signal = client.signal;

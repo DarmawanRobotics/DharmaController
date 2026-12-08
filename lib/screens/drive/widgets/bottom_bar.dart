@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../app/services.dart';
 import '../../../net/teleop_client.dart';
 import '../../../theme/theme.dart';
+import '../../../widgets/build_probe.dart';
 import '../../../widgets/tile.dart';
 import '../../patrol/inspection_look.dart';
 import '../drive_controller.dart';
@@ -33,8 +34,29 @@ class BottomBar extends StatelessWidget {
   Services get s => c.s;
   TeleopClient get client => c.client;
 
+  /// Everything the bar shows of the robot, as plain values: the drive screen builds the bar
+  /// again only when this changes, not for a state that only moved the robot.
+  static Object? pick(DriveController c) {
+    final client = c.client;
+    final state = client.state;
+    final look = inspectionLook(state.inspection);
+    return (
+      client.welcome,
+      client.status == LinkStatus.connected && state.seq != 0,
+      state.mode,
+      state.field,
+      state.recording,
+      state.nav,
+      state.dockLocked,
+      state.mapping?.site,
+      look.color,
+      look.icon,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    BuildProbe.hit('drive.bottom');
     final state = client.state;
     final welcome = client.welcome;
     bool has(String command) => welcome?.has(command) ?? false;

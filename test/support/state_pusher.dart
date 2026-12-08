@@ -13,9 +13,10 @@ class PushClient extends CommandClient {
 }
 
 /// Sends [n] states to [client] as the robot's 10 Hz telemetry would: the fields of [json] each
-/// time, with only the pose and the sequence number moving.
-void push(PushClient client, Map<String, Object?> json, int n) {
-  for (var i = 0; i < n; i++) {
+/// time, with only the pose and the sequence number moving; the robot is [from] steps of 5 cm
+/// along before the first.
+void push(PushClient client, Map<String, Object?> json, int n, {int from = 0}) {
+  for (var i = from; i < from + n; i++) {
     client.pushState(
       RobotState.fromJson({
         ...json,

@@ -6,9 +6,11 @@ import '../../app/app_settings.dart';
 import '../../app/services.dart';
 import '../../net/teleop_client.dart';
 import '../../theme/theme.dart';
+import '../../widgets/build_probe.dart';
 import '../../widgets/camera/camera_view.dart';
 import '../../widgets/map/map_view.dart';
 import '../../widgets/ptz_pad.dart';
+import '../../widgets/select.dart';
 import '../../widgets/touch_stick.dart';
 import '../patrol/patrol_screen.dart';
 import '../routes/routes_screen.dart';
@@ -57,10 +59,27 @@ class _DriveScreenState extends State<DriveScreen> {
   /// Forgets the old site's trail, scans and route when the active site changes.
   late final SiteWatch _siteWatch;
 
+  /// The screen is built again for these, not for every state of the robot (ten a second): the
+  /// parts that show the robot listen to it themselves, the bars only to what they show.
+  late final Selected<Object?> _shape;
+  late final Selected<Object?> _top;
+  late final Selected<Object?> _bottom;
+
+  /// The rail (STOP and the robot's actions) follows the screen and the robot as it always did.
+  late final Listenable _rail;
+
+  /// The buttons under the small view turn the compass with the robot.
+  late final Listenable _viewButtons;
+
   @override
   void initState() {
     super.initState();
     _siteWatch = SiteWatch(client);
+    _shape = Selected(Listenable.merge([client, s.gamepad, s.skydroid]), _layoutPick);
+    _top = Selected(client, () => StatusBar.pick(c));
+    _bottom = Selected(client, () => BottomBar.pick(c));
+    _rail = Listenable.merge([c, client]);
+    _viewButtons = Listenable.merge([c.viewport, client]);
     _input.start();
     _lifecycle = AppLifecycleListener(onInactive: c.rest, onPause: c.suspend, onResume: c.resume);
     // after the first frame: setting the streams notifies the screens below while this one builds
@@ -72,6 +91,9 @@ class _DriveScreenState extends State<DriveScreen> {
   @override
   void dispose() {
     _siteWatch.dispose();
+    _shape.dispose();
+    _top.dispose();
+    _bottom.dispose();
     _input.stop();
     _lifecycle.dispose();
     c.dispose();
@@ -130,7 +152,8 @@ class _DriveScreenState extends State<DriveScreen> {
       child: Scaffold(
         backgroundColor: Palette.night,
         body: ListenableBuilder(
-          listenable: Listenable.merge([c, client, s.settings, s.video]),
+          // not the robot's every state: [_shape] is what of it places the parts
+          listenable: Listenable.merge([c, s.settings, s.video, _shape]),
           builder: (context, _) =>
               LayoutBuilder(builder: (context, constraints) => _layout(constraints.biggest)),
         ),
@@ -138,16 +161,27 @@ class _DriveScreenState extends State<DriveScreen> {
     );
   }
 
+  /// What of the robot and the controllers decides the layout: the link (the overlay over
+  /// everything), the session and its camera (the views), the charging lock (the touch sticks)
+  /// and the sticks that drive (the touch sticks, the notice of a missing controller).
+  Object? _layoutPick() => (
+    client.status == LinkStatus.connected,
+    client.welcome,
+    client.cameraName,
+    c.dockLocked,
+    c.touchSticks,
+    s.sticks.any(s.settings),
+  );
+
   /// The big view fills the screen; over it float the status bar (middle top), the bottom bar
   /// (mode left, the tools that apply now in the middle, speed right), the rail (STOP and the
   /// robot's actions), the small view, the figures and the notices, all see-through.
   Widget _layout(Size size) {
-    final state = client.state;
+    BuildProbe.hit('drive.layout');
     final mapMain = s.settings.mainView == 'map';
     final side = (size.width * 0.27).clamp(168.0, 250.0);
     final insetHeight = side * 0.6;
     const viewTop = DriveLayout.topHeight;
-    final camera = c.offer.camera;
 
     // The touch sticks mirror each other, as far from the left edge as from the right one (where
     // the rail is). With room under the small view they sit in the two lower corners, beside the
@@ -162,47 +196,12 @@ class _DriveScreenState extends State<DriveScreen> {
     final stickLeft = sticksLow ? stickEdge : side + 18;
     final besideSticks = sticksLow ? stickEdge + stick + 8 : 8.0;
 
-    final cameraView = CameraView(
-      frames: client.cameraFrame,
-      enabled: s.settings.video,
-      offText: s.t('camera_off'),
-      waitText: s.t('camera_wait'),
-      tags: state.tags,
-      people: state.people?.on == true && state.people?.state == 'running'
-          ? state.people!.boxes
-          : const [],
-      webrtc: s.video.renderer,
-      fit: camera?.panorama == true ? BoxFit.contain : BoxFit.cover,
-      split: camera?.dual == true ? (s.t('ptz_visible'), s.t('ptz_thermal')) : null,
-      // pinch zoom on the big picture of any camera but the PTZ (that one zooms itself)
-      zoomable: !mapMain && camera?.ptz != true,
-      zoomKey: camera?.id ?? '',
-      onZoom: c.setCameraZoom,
-      label: mapMain ? camera?.label(s.settings.language) : null,
-      badges: mapMain ? cameraBadges(c, compact: true) : [?videoBadge(c)],
-      // the big picture: over the bottom bar and the line of figures above it
-      badgeInset: mapMain ? 8 : DriveLayout.bottomHeight + 28,
+    // the two views show the robot's every state: each listens to it itself
+    final cameraView = ListenableBuilder(
+      listenable: client,
+      builder: (context, _) => _camera(mapMain),
     );
-    final map = MapView(
-      viewport: c.viewport,
-      points: client.lidarPoints,
-      route: client.routePoints,
-      trail: client.trail,
-      marks: state.recording ? c.marks : const [],
-      pose: state.pose,
-      modeColor: Palette.forMode(state.mode),
-      lidar: client.lidarEnabled,
-      notLocalizedText: s.t('not_localized'),
-      compact: !mapMain,
-      colorMode: s.settings.lidarColor,
-      afterglow: s.settings.lidarTrail,
-      insets: EdgeInsets.only(
-        left: side + 16,
-        top: viewTop + 40,
-        bottom: DriveLayout.bottomHeight + 36,
-        right: DriveLayout.railWidth + 8,
-      ),
-    );
+    final map = ListenableBuilder(listenable: client, builder: (context, _) => _map(mapMain, side));
 
     return Stack(
       children: [
@@ -229,7 +228,7 @@ class _DriveScreenState extends State<DriveScreen> {
           width: side,
           // the map listens to the viewport itself: a pinch does not rebuild the whole screen
           child: ListenableBuilder(
-            listenable: c.viewport,
+            listenable: _viewButtons,
             builder: (context, _) => ViewButtons(c: c),
           ),
         ),
@@ -247,14 +246,20 @@ class _DriveScreenState extends State<DriveScreen> {
           bottom: DriveLayout.bottomHeight + 2,
           child: Align(
             alignment: Alignment.centerLeft,
-            child: InfoStrip(c: c, mapMain: mapMain, onOpenPatrol: _openPatrol),
+            child: ListenableBuilder(
+              listenable: client,
+              builder: (context, _) => InfoStrip(c: c, mapMain: mapMain, onOpenPatrol: _openPatrol),
+            ),
           ),
         ),
         Positioned(
           key: const ValueKey('zoom'),
           right: sticksLow ? besideSticks + 8 : DriveLayout.railWidth + 10,
           bottom: DriveLayout.bottomHeight + 2,
-          child: ZoomFigures(c: c, mapMain: mapMain),
+          child: ListenableBuilder(
+            listenable: client,
+            builder: (context, _) => ZoomFigures(c: c, mapMain: mapMain),
+          ),
         ),
 
         if (c.ptzShown) ...[
@@ -308,7 +313,10 @@ class _DriveScreenState extends State<DriveScreen> {
           left: side + 18,
           right: DriveLayout.railWidth + 4,
           top: viewTop,
-          child: Notices(c: c, mapMain: mapMain),
+          child: ListenableBuilder(
+            listenable: client,
+            builder: (context, _) => Notices(c: c, mapMain: mapMain),
+          ),
         ),
 
         // the robot's gaits behind "Gait", sliding out of the rail like the actions
@@ -325,7 +333,10 @@ class _DriveScreenState extends State<DriveScreen> {
             child: AnimatedOpacity(
               duration: const Duration(milliseconds: 160),
               opacity: c.gaitsOpen ? 1 : 0,
-              child: GaitMenu(c: c),
+              child: ListenableBuilder(
+                listenable: client,
+                builder: (context, _) => GaitMenu(c: c),
+              ),
             ),
           ),
         ),
@@ -344,7 +355,10 @@ class _DriveScreenState extends State<DriveScreen> {
             child: AnimatedOpacity(
               duration: const Duration(milliseconds: 160),
               opacity: c.actionsOpen ? 1 : 0,
-              child: ActionDrawer(c: c),
+              child: ListenableBuilder(
+                listenable: client,
+                builder: (context, _) => ActionDrawer(c: c),
+              ),
             ),
           ),
         ),
@@ -355,7 +369,10 @@ class _DriveScreenState extends State<DriveScreen> {
           right: 8,
           top: 6,
           height: 40,
-          child: StatusBar(c: c),
+          child: ListenableBuilder(
+            listenable: _top,
+            builder: (context, _) => StatusBar(c: c),
+          ),
         ),
         Positioned(
           key: const ValueKey('rail'),
@@ -363,7 +380,11 @@ class _DriveScreenState extends State<DriveScreen> {
           bottom: DriveLayout.bottomHeight,
           right: 8,
           width: 64,
-          child: ActionRail(c: c),
+          // STOP is here: built on every change of the screen or the robot, as always
+          child: ListenableBuilder(
+            listenable: _rail,
+            builder: (context, _) => ActionRail(c: c),
+          ),
         ),
         Positioned(
           key: const ValueKey('bottom'),
@@ -371,20 +392,80 @@ class _DriveScreenState extends State<DriveScreen> {
           right: besideSticks,
           bottom: 6,
           height: 52,
-          child: BottomBar(
-            c: c,
-            onOpenRoutes: _openRoutes,
-            onOpenPatrol: _openPatrol,
-            onOpenSettings: _openSettings,
+          child: ListenableBuilder(
+            listenable: _bottom,
+            builder: (context, _) => BottomBar(
+              c: c,
+              onOpenRoutes: _openRoutes,
+              onOpenPatrol: _openPatrol,
+              onOpenSettings: _openSettings,
+            ),
           ),
         ),
 
         if (client.status != LinkStatus.connected)
           Positioned.fill(
             key: const ValueKey('overlay'),
-            child: LinkOverlay(c: c, onExit: _exit),
+            child: ListenableBuilder(
+              listenable: client,
+              builder: (context, _) => LinkOverlay(c: c, onExit: _exit),
+            ),
           ),
       ],
+    );
+  }
+
+  /// The camera picture with the tags and the people the robot sees, its badges.
+  Widget _camera(bool mapMain) {
+    BuildProbe.hit('drive.camera');
+    final state = client.state;
+    final camera = c.offer.camera;
+    return CameraView(
+      frames: client.cameraFrame,
+      enabled: s.settings.video,
+      offText: s.t('camera_off'),
+      waitText: s.t('camera_wait'),
+      tags: state.tags,
+      people: state.people?.on == true && state.people?.state == 'running'
+          ? state.people!.boxes
+          : const [],
+      webrtc: s.video.renderer,
+      fit: camera?.panorama == true ? BoxFit.contain : BoxFit.cover,
+      split: camera?.dual == true ? (s.t('ptz_visible'), s.t('ptz_thermal')) : null,
+      // pinch zoom on the big picture of any camera but the PTZ (that one zooms itself)
+      zoomable: !mapMain && camera?.ptz != true,
+      zoomKey: camera?.id ?? '',
+      onZoom: c.setCameraZoom,
+      label: mapMain ? camera?.label(s.settings.language) : null,
+      badges: mapMain ? cameraBadges(c, compact: true) : [?videoBadge(c)],
+      // the big picture: over the bottom bar and the line of figures above it
+      badgeInset: mapMain ? 8 : DriveLayout.bottomHeight + 28,
+    );
+  }
+
+  /// The map with the robot, its route, trail and scans; [side] is the width of the left column.
+  Widget _map(bool mapMain, double side) {
+    BuildProbe.hit('drive.map');
+    final state = client.state;
+    return MapView(
+      viewport: c.viewport,
+      points: client.lidarPoints,
+      route: client.routePoints,
+      trail: client.trail,
+      marks: state.recording ? c.marks : const [],
+      pose: state.pose,
+      modeColor: Palette.forMode(state.mode),
+      lidar: client.lidarEnabled,
+      notLocalizedText: s.t('not_localized'),
+      compact: !mapMain,
+      colorMode: s.settings.lidarColor,
+      afterglow: s.settings.lidarTrail,
+      insets: EdgeInsets.only(
+        left: side + 16,
+        top: DriveLayout.topHeight + 40,
+        bottom: DriveLayout.bottomHeight + 36,
+        right: DriveLayout.railWidth + 8,
+      ),
     );
   }
 }
