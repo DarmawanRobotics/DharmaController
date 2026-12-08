@@ -1,0 +1,57 @@
+# Brief: DharmaController for the S10 (app side, short)
+
+Work on branch `feat/webrtc-sealed-video-credentials` (PR #6; GitHub Actions do not run, so run
+`flutter analyze` and `flutter test` yourself). Commits as `agus-darmawan <darmawandeveloper@gmail.com>`,
+**no Claude attribution** (no Co-Authored-By, no "Generated with Claude Code"). English code and
+docs; update `CHANGELOG.md` and `docs/protocol-v2.md` for any protocol change; bump the build number.
+The robot side (Dharma bridge, mux, s10 driver) is done separately; only use what the welcome offers.
+
+## Robot facts
+
+- Bridge on `10.21.33.106` UDP 9870, protocol v2. Cameras: MediaMTX `10.21.33.103`, WHEP
+  `:8889/<path>/whep`, no credentials (`video.auth: "none"`); front `video4`, rear `video0`,
+  left `video2`, right `video6`.
+- `robot_commands`: `stand_up, sit_down, emergency_stop, control_right, flat_gait, stairs_gait, dock, undock`.
+
+## Tasks
+
+1. **Video = WebRTC** for every camera with a path (PR #6 has most of it). While WebRTC plays,
+   do not ask the bridge for JPEG frames (no `camera` want in `C_SS_NA_1`): JPEG only as fallback.
+   Show WebRTC/JPEG on the camera badge.
+2. **Fast remote.** Keep protocol v2 on the wire: one UDP datagram per message, no ack, no
+   retransmission is already the fastest there is on a LAN (ChaCha20-Poly1305 costs microseconds;
+   do not move driving to TCP, WebSocket, QUIC or a WebRTC data channel). Cut the app's own delays:
+   - joystick every 20 ms (50 Hz) while driving, and at once on change (at most every 10 ms);
+     today `_tick` and the resend are 50 ms and the change limit 25 ms (`teleop_client.dart`);
+   - write the datagram synchronously from the stick event (no `await`, no timer in between);
+   - after `set_mode remote` is answered, send the joystick at once (do not wait for the next state);
+   - mark the UDP socket DSCP EF: `RawSocketOption.fromInt(RawSocketOption.levelIPv4, 1 /*IP_TOS*/, 0xB8)`
+     (Wi-Fi WMM voice queue);
+   - while connected, hold an Android Wi-Fi lock `WIFI_MODE_FULL_LOW_LATENCY` (fallback
+     `WIFI_MODE_FULL_HIGH_PERF`) and keep the screen on: Wi-Fi power save can add 100+ ms spikes;
+   - e-stop (G12 B button and on screen): send at once, repeat every 20 ms until the robot
+     answers, never behind another pending command.
+3. **REMOTE/AUTO switch on screen**: a big toggle on the drive screen from `state.mode`, sending
+   `set_mode {mode: remote|auto}`; keep START and the stick takeover. Show why the robot does not
+   move: `state.field` `stop`/`limited` = "Terhalang", `stale`/`blind` = "Sensor".
+4. **Robot commands**: send `{"name": "robot_command", "args": {"name": "<name>"}}` when
+   `welcome.commands` has `robot_command` (the bare name otherwise; the bridge takes both).
+   Confirm `dock`/`undock` (they leave navigation mode) and move them off the main rail.
+5. **Obstacle avoidance toggle in REMOTE** (Dharma PR #52), only when `welcome.commands` has
+   `remote_avoidance`: `{"name": "remote_avoidance", "args": {"on": false}}` answers
+   `remote obstacle avoidance off` with `data: {"on": false}`. Confirm before off ("Robot tidak
+   berhenti untuk rintangan di mode Remote; e-stop dan batas kecepatan tetap aktif"). Off shows as
+   `state.mode == "remote" && state.field == "off"`: red banner. The bridge restores it when the
+   session ends.
+
+## Build and check
+
+```bash
+flutter pub get && tool/skydroid_sdk.sh fetch && flutter analyze && flutter test
+flutter build apk --release
+adb install -r build/app/outputs/flutter-apk/app-release.apk   # debug-key APK: uninstall the old one first
+```
+
+On the robot: every camera smooth over WebRTC; REMOTE toggle + sticks drive (after "Ambil
+kendali" if the driver says control not held); Berdiri/Duduk/Gait datar answer; avoidance off/on
+shows and clears the banner; e-stop stops at once.
