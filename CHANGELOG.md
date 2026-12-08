@@ -6,6 +6,16 @@ All notable changes to this app are written down here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- WebRTC video in a sealed (protocol v2) session, when the robot names video credentials of its
+  own in `welcome.video` (`user`, `token`): the WHEP request authenticates with them, never with
+  the teleop password. Without them a sealed session keeps the camera as JPEG frames.
+- `welcome.video` may name the MediaMTX `host` and a path per camera (`paths`): every camera with
+  a path plays over WebRTC, and switching the camera switches the WHEP endpoint. A camera without
+  a path comes as JPEG frames. An invalid host or path is ignored; the offer stays. Robots that
+  send neither work as before.
+
 ### Changed
 
 - The app is now called Dharma Controller: the Android launcher label, the window title, the

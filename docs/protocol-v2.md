@@ -29,8 +29,8 @@ a negotiation: a handheld with a key speaks v2 only, a handheld without one spea
 - **Password**: the v1 token. It travels inside the sealed session open, so the robot can refuse
   a handheld that has the key but not the password, and say so.
 
-Not covered: discovery beacons (section 8), the WebRTC video (its own HTTP connection), and
-denial of service by someone who can drop or flood packets.
+Not covered: discovery beacons (section 8), the WebRTC video (its own HTTP connection, see
+"Video" in section 5), and denial of service by someone who can drop or flood packets.
 
 ## 2. Datagram
 
@@ -181,6 +181,30 @@ handheld), 45..127 for the control direction and its confirmations.
 `{"reason": "denied"}` (wrong password) or `{"reason": "busy", "msg": "<who drives>"}`; the
 channel is gone after it.
 
+**Video.** The confirmation's `video` field offers the robot's camera over WebRTC (MediaMTX,
+WHEP: `POST http://<host>:<port>/<path>/whep`). Every field but `port` and `path` is optional:
+
+```json
+"video": {"host": "10.21.33.103", "port": 8889, "path": "video4",
+          "paths": {"front": "video4", "rear": "video0", "left": "video2", "right": "video6"},
+          "user": "<video user>", "token": "<video password>"}
+```
+
+| Field | Meaning |
+|---|---|
+| `port` | MediaMTX's WebRTC port, 1..65535. Without a valid one there is no WebRTC video. |
+| `path` | The default camera's path: segments of `A-Z a-z 0-9 _ . ~ -` joined by `/`, no `.` or `..`. Without a valid one there is no WebRTC video. |
+| `host` | The address of MediaMTX: an IPv4 address or a host name (`A-Z a-z 0-9 . -`), no scheme, port or path. Absent or invalid: the address the teleop link uses. |
+| `paths` | The path of each camera, by the camera ids of `cameras`, with the rules of `path`. An invalid entry is dropped. A camera with a path plays over WebRTC; the others come as JPEG frames. Without `paths` only the default camera plays over WebRTC, on `path`. |
+| `user`, `token` | Video credentials of their own for MediaMTX, apart from the password. |
+
+The WHEP request goes over HTTP with Basic auth: `user` and `token` when the robot names both,
+else `teleop` and the password. A sealed session sends the password only inside it, so the
+handheld asks for WebRTC in a sealed session only when the robot names video credentials of its
+own; otherwise the camera comes as JPEG frames inside the session. The video credentials travel
+in the clear on the robot's network and the video itself is not sealed: they open the cameras
+only, never the driving.
+
 **Named command (47).** Activation: `{"id": <int>, "name": "<command>", "args": {...}}`,
 repeated until answered. Confirmation (7): `{"id": ...}`, the robot is running it. Termination
 (10): `{"id": ..., "msg": "...", "data": ...}`, positive when it worked. A quick command is
@@ -237,5 +261,6 @@ fails.
   keeps no state for the others. Cookies as in WireGuard would shed that load too.
 - JSON elements are sent whole. A command answer larger than a network packet relies on IP
   fragmentation, as in v1.
-- The video over WebRTC is outside the session. Its HTTP request still carries the password in
-  the clear on robots that offer it.
+- The video over WebRTC is outside the session. In a sealed session it is used only with video
+  credentials of its own (section 5, "Video"), which travel in the clear as HTTP Basic auth on
+  the robot's network.
