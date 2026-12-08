@@ -96,6 +96,14 @@ The robot side (Dharma bridge, mux, s10 driver) is done separately; only use wha
       stick) to 0, so a turn in place stays a pure rotation (the robot's turning check is much
       tighter for a pure rotation).
 
+11. **Fast remote, build 37.** Follow `docs/briefs/s10-fast-remote.md`: tasks A1-A8 in its
+    section 7, in that order (STOP sent before any haptic or toast, then a burst; a red "STOP
+    tidak terkonfirmasi" banner after 0.3 s without confirmation; the joystick at most every
+    10 ms through one sender; JPEG only as a video fallback with zero playout delay; a timing
+    log; how fast the Skydroid SDK answers; docs, tests, build 37). Its tasks B6-B10 are the
+    work already on this branch: verify, do not redo. Phase 3 (the E2 STOP lane) only when the
+    owner says the robot runs `dharma_estop`. No wire change before phase 3.
+
 ## Build and check
 
 ```bash
