@@ -51,7 +51,11 @@ class _DriveScreenState extends State<DriveScreen> {
   TeleopClient get client => widget.services.client;
 
   /// What the screen does and remembers: commands, messages, the recording, the views.
-  late final DriveController c = DriveController(widget.services, confirm: _confirm);
+  late final DriveController c = DriveController(
+    widget.services,
+    confirm: _confirm,
+    confirmLoss: _confirmLoss,
+  );
 
   /// The sticks, buttons and keys.
   late final _input = DriveInput(c);
@@ -125,6 +129,21 @@ class _DriveScreenState extends State<DriveScreen> {
       body: body,
       action: action,
       cancel: s.t('cancel'),
+      actionKey: const ValueKey('drive-confirm'),
+    ),
+  );
+
+  /// The same before a step that loses something for good (the map since the last save): drawn
+  /// as the app's deletions are, in the stop colour.
+  Future<bool> _confirmLoss(String title, String body, String action) => c.cover(
+    () => confirmAction(
+      context,
+      title: title,
+      body: body,
+      action: action,
+      cancel: s.t('cancel'),
+      destructive: true,
+      icon: Icons.delete_outline_rounded,
       actionKey: const ValueKey('drive-confirm'),
     ),
   );

@@ -52,8 +52,9 @@ class StatusPill extends StatelessWidget {
     return StatusPill(text: text, color: color, icon: icon);
   }
 
-  /// The site being mapped and how far (the area, the scans taken in), once the mapper said;
-  /// scans it refused and a robot not in REMOTE turn it to a warning.
+  /// The site being mapped and how far (the area, the scans taken in, those refused), once the
+  /// mapper said. A robot not in REMOTE turns it to a warning, and so do refused scans for a few
+  /// seconds after their count rose (the mapper refuses some whenever a correction runs).
   static StatusPill _mapping(DriveController c, MappingState mapping) {
     final s = c.s;
     final area = mapping.area;
@@ -70,7 +71,7 @@ class StatusPill extends StatelessWidget {
       if (rejected > 0) s.t('mapping_rejected', {'n': rejected}),
       if (!remote) s.t('mapping_remote_hint'),
     ].join('  ·  ');
-    final warn = rejected > 0 || !remote;
+    final warn = !remote || c.rejectedScans.recent(DateTime.now());
     return StatusPill(
       text: text,
       color: warn ? Palette.caution : Palette.remote,

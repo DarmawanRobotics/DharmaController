@@ -5,8 +5,9 @@ import '../../widgets/toast.dart';
 import 'drive_controller.dart';
 
 /// The tools of a mapping under way (the bottom bar shows them while `state.mapping` is there):
-/// save the map so far, finish (save and stop), stop without saving after a confirmation. Each
-/// says how it ended with the site named; a refusal shows as every command's does.
+/// save the map so far, finish (save and stop), discard (stop without saving) after a
+/// confirmation drawn as a deletion. Each says how it ended with the site named; a refusal shows
+/// as every command's does.
 extension MappingTools on DriveController {
   /// The names the three are busy under: finishing and cancelling are both `mapping_stop`.
   static const saving = 'mapping_save';
@@ -46,10 +47,11 @@ extension MappingTools on DriveController {
   }
 
   /// Stops mapping [site] without saving (`mapping_stop {save: false}`), after the driver
-  /// confirmed that the map since the last save is lost. The site stays the active one.
+  /// confirmed that the map since the last save is lost (in the stop colour, as a deletion). The
+  /// site stays the active one.
   Future<void> cancelMap(String site) async {
     if (mappingBusy) return;
-    final ok = await confirm(
+    final ok = await confirmLoss(
       s.t('mapping_cancel_title'),
       s.t('mapping_cancel_body'),
       s.t('mapping_cancel_go'),

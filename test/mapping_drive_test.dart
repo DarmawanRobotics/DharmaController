@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter_teleop/protocol/messages.dart';
 import 'package:flutter_teleop/robots/robots.dart';
 import 'package:flutter_teleop/screens/drive/drive_controller.dart';
+import 'package:flutter_teleop/screens/drive/drive_screen.dart';
 import 'package:flutter_teleop/screens/drive/site_watch.dart';
 import 'package:flutter_teleop/screens/drive/widgets/bottom_bar.dart';
 import 'package:flutter_teleop/screens/drive/widgets/status_bar.dart';
@@ -14,23 +15,26 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/loop_robot.dart';
+import 'support/screens.dart';
 import 'support/site_robot.dart';
 import 'support/state_pusher.dart';
 
 /// A robot mapping `mall_b` in REMOTE (unless [mode] says), offering [commands]; the driver
-/// answers each confirmation with [confirm] (yes when not given).
+/// answers each confirmation with [confirm] (yes when not given), one that loses something with
+/// [confirmLoss] ([confirm] when not given).
 Future<(SiteRobot, DriveController)> _mapping(
   WidgetTester tester, {
   List<String> commands = siteCommands,
   String mode = 'remote',
   Future<bool> Function(String title, String body, String action)? confirm,
+  Future<bool> Function(String title, String body, String action)? confirmLoss,
 }) async {
   final robot = SiteRobot()
     ..active = 'mall_b'
     ..mapping = 'mall_b';
   robot.offer(commands);
   robot.push({'mode': mode});
-  final c = await controllerFor(tester, robot, confirm: confirm);
+  final c = await controllerFor(tester, robot, confirm: confirm, confirmLoss: confirmLoss);
   return (robot, c);
 }
 
@@ -89,7 +93,7 @@ void main() {
     expect(pill.text, 'PETA mall_b · 1234 m² · 412 scan');
     expect(pill.color, Palette.remote);
 
-    // scans refused: a warning, the count said
+    // scans refused just now: a warning, the count said
     robot
       ..figures = {'scans': 415, 'rejected': 3, 'area': 1240.0}
       ..push();
@@ -117,15 +121,73 @@ void main() {
     expect(StatusPill.of(c), isNull);
   });
 
-  testWidgets('the bar while mapping: Save, Finish and Cancel, each said with the site', (
+  testWidgets('refused scans warn while their count rises, not for a count already there', (
+    tester,
+  ) async {
+    // the S10's mapper refuses a scan whenever a map correction runs: a count above zero alone
+    // is no warning, or the pill would stay one and hide the REMOTE hint
+    final (robot, c) = await _mapping(tester);
+    robot
+      ..figures = {'scans': 100, 'rejected': 3, 'area': 500.0}
+      ..push();
+    var pill = StatusPill.of(c)!;
+    expect(pill.text, 'PETA mall_b · 500 m² · 100 scan  ·  3 scan ditolak');
+    expect(pill.color, Palette.remote);
+    expect(pill.icon, Icons.map_rounded);
+    robot
+      ..figures = {'scans': 140, 'rejected': 3, 'area': 520.0}
+      ..push();
+    expect(StatusPill.of(c)!.color, Palette.remote);
+    robot
+      ..figures = {'scans': 150, 'rejected': 5, 'area': 530.0}
+      ..push();
+    pill = StatusPill.of(c)!;
+    expect(pill.color, Palette.caution);
+    expect(pill.icon, Icons.warning_amber_rounded);
+    expect(c.rejectedScans.recent(DateTime.now().add(const Duration(seconds: 6))), isFalse);
+  });
+
+  testWidgets('discarding the map asks in the stop colour, on the drive screen', (tester) async {
+    screenAt(tester, screenSizes['960x600']!);
+    final robot = SiteRobot()
+      ..active = 'mall_b'
+      ..mapping = 'mall_b';
+    addTearDown(robot.dispose);
+    connect(robot, s10Welcome());
+    robot.push({'mode': 'remote'});
+    // a pad in hand: no touch sticks beside the bar, every tool of it shown
+    final services = await servicesFor(tester, robot, prefs: {'controller': 'retroid'});
+    await showScreen(tester, DriveScreen(services: services));
+    await tester.tap(find.byKey(const ValueKey('mapping-cancel')));
+    await tester.pumpAndSettle();
+    expect(find.text('Buang peta yang belum disimpan?'), findsOneWidget);
+    final go = tester.widget<FilledButton>(find.byKey(const ValueKey('drive-confirm')));
+    expect(go.style!.backgroundColor!.resolve(const <WidgetState>{}), Palette.stopStrong);
+    expect(find.descendant(of: find.byType(AlertDialog), matching: find.text('Buang')), findsOne);
+    await tester.tap(find.byKey(const ValueKey('confirm-cancel')));
+    await tester.pumpAndSettle();
+    expect(robot.names, isNot(contains('mapping_stop')));
+    await tester.tap(find.byKey(const ValueKey('mapping-cancel')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('drive-confirm')));
+    await tester.pumpAndSettle();
+    expect(robot.last('mapping_stop'), {'save': false});
+  });
+
+  testWidgets('the bar while mapping: Save, Finish and Discard, each said with the site', (
     tester,
   ) async {
     var answer = false;
     final asked = <String>[];
+    final lost = <(String, String)>[];
     final (robot, c) = await _mapping(
       tester,
       confirm: (title, body, action) async {
         asked.add(title);
+        return true;
+      },
+      confirmLoss: (title, body, action) async {
+        lost.add((title, action));
         return answer;
       },
     );
@@ -135,7 +197,9 @@ void main() {
     expect(find.byKey(const ValueKey('mapping-cancel')), findsOneWidget);
     expect(_tile('Simpan'), findsOneWidget);
     expect(_tile('Selesai'), findsOneWidget);
-    expect(_tile('Batal'), findsOneWidget);
+    // not Batal: that is the dialog's answer that keeps mapping
+    expect(_tile('Buang'), findsOneWidget);
+    expect(_tile('Batal'), findsNothing);
     // mapping is all the bar offers now
     for (final idle in ['Rekam', 'Situs', 'Mulai']) {
       expect(_tile(idle), findsNothing, reason: idle);
@@ -146,13 +210,14 @@ void main() {
     expect(robot.last('mapping_save'), isEmpty);
     expect(c.toast?.text, 'Peta mall_b disimpan');
 
-    // cancel asks first; no means nothing goes out
-    await tester.tap(_tile('Batal'));
+    // discarding asks first, as a loss; no means nothing goes out
+    await tester.tap(_tile('Buang'));
     await tester.pump();
-    expect(asked, ['Hentikan tanpa menyimpan?']);
+    expect(lost, [('Buang peta yang belum disimpan?', 'Buang')]);
+    expect(asked, isEmpty);
     expect(robot.names, isNot(contains('mapping_stop')));
     answer = true;
-    await tester.tap(_tile('Batal'));
+    await tester.tap(_tile('Buang'));
     await tester.pump();
     expect(robot.last('mapping_stop'), {'save': false});
     expect(c.toast?.text, 'Pemetaan dihentikan; mall_b tetap aktif');
@@ -181,9 +246,9 @@ void main() {
     await _bar(tester, c);
     await tester.tap(_tile('Selesai'));
     await tester.pump();
-    // finishing: Save and Cancel wait for it
+    // finishing: Save and Discard wait for it
     expect(tester.widget<Tile>(_tile('Simpan')).onPressed, isNull);
-    expect(tester.widget<Tile>(_tile('Batal')).onPressed, isNull);
+    expect(tester.widget<Tile>(_tile('Buang')).onPressed, isNull);
     expect(tester.widget<Tile>(_tile('Selesai')).busy, isTrue);
     held.complete(SiteRobot.refused('mapping/stop is not available'));
     await tester.pump();
