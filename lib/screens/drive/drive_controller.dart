@@ -183,7 +183,7 @@ class DriveController extends ChangeNotifier {
           )
         : null;
     if (target == null) {
-      s.video.want(null, client.token);
+      s.video.want(null, '');
     } else {
       s.video.want(target.endpoint, target.token, user: target.user);
     }
