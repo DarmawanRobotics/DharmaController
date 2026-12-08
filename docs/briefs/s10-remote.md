@@ -57,6 +57,13 @@ The robot side (Dharma bridge, mux, s10 driver) is done separately; only use wha
    Answer ok `deleted <file>`; refused while that route is recording or being driven, or for an
    unknown file (show the message). Then send `list_routes` again. The bridge moves the file to
    the site's `routes/.deleted/`, so it can still be restored by hand.
+8. **Rename a route**, only when `welcome.commands` has `rename_route`:
+   `{"name": "rename_route", "args": {"file": "<file from list_routes>", "to": "<new name>"}}`.
+   A name is 1-48 of `a-z`, `0-9`, `_`, `-` (the bridge adds `.csv`; a trailing `.csv` in `to`
+   is accepted). In the dialog, lowercase the input and turn spaces into `_`; show the rule.
+   Answer ok `renamed <file> to <new file>` with `data: {"file": "<new file>"}`; refused for a
+   bad name, a name already taken, an unknown file, or a route recording or being driven. Then
+   send `list_routes` again.
 
 ## Build and check
 
@@ -68,4 +75,4 @@ adb install -r build/app/outputs/flutter-apk/app-release.apk   # debug-key APK: 
 
 On the robot: every camera smooth over WebRTC; REMOTE toggle + sticks drive (after "Ambil
 kendali" if the driver says control not held); Berdiri/Duduk/Gait datar answer; avoidance off/on
-shows and clears the banner; RAM shows; a deleted route leaves the list; e-stop stops at once.
+shows and clears the banner; RAM shows; a deleted route leaves the list, a renamed one shows its new name; e-stop stops at once.
