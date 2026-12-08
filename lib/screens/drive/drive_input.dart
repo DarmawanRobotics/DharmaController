@@ -12,9 +12,9 @@ import '../../theme/theme.dart';
 import '../../widgets/toast.dart';
 import 'drive_controller.dart';
 
-/// What the sticks, buttons and keys do while driving: 33 times a second the sticks drive the
-/// robot (or its PTZ camera), and the gamepad's buttons, the keyboard and the G12's keys run
-/// the screen's commands.
+/// What the sticks, buttons and keys do while driving: each stick event drives the robot (or its
+/// PTZ camera) at once, and 50 times a second anyway; the gamepad's buttons, the keyboard and
+/// the G12's keys run the screen's commands.
 class DriveInput {
   DriveInput(this.c);
 
@@ -33,7 +33,11 @@ class DriveInput {
 
   /// Starts reading; [stop] ends it.
   void start() {
-    _loop = Timer.periodic(const Duration(milliseconds: 30), (_) => _drive());
+    _loop = Timer.periodic(const Duration(milliseconds: 20), (_) => _drive());
+    // a new reading goes out from its own event, synchronously: no timer between stick and robot
+    s.skydroid.addListener(_drive);
+    s.gamepad.addListener(_drive);
+    s.sticks.addListener(_drive);
     _buttons = s.gamepad.presses.listen(_onButton);
     _keys = s.skydroid.presses.listen(_onSkydroidKey);
     _levels = s.skydroid.levels.listen(c.setGear);
@@ -45,6 +49,9 @@ class DriveInput {
   /// Ends reading and zeroes the client's velocity, which its tick would otherwise keep sending.
   void stop() {
     _loop?.cancel();
+    s.skydroid.removeListener(_drive);
+    s.gamepad.removeListener(_drive);
+    s.sticks.removeListener(_drive);
     _buttons?.cancel();
     _keys?.cancel();
     _levels?.cancel();
@@ -59,7 +66,8 @@ class DriveInput {
     c.refresh();
   }
 
-  /// 33 Hz from the live sticks (H12, gamepad or touch); the client only sends in REMOTE mode.
+  /// From the live sticks (H12, gamepad or touch), on each of their events and every 20 ms; the
+  /// client only sends in REMOTE mode.
   void _drive() {
     final live = s.skydroid.live;
     if (live != _skydroidLive) _update(() => _skydroidLive = live);

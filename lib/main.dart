@@ -8,6 +8,7 @@ import 'app/app_settings.dart';
 import 'app/services.dart';
 import 'input/gamepad_input.dart';
 import 'net/discovery.dart';
+import 'net/link_lock.dart';
 import 'net/teleop_client.dart';
 import 'net/webrtc_video.dart';
 import 'robots/robots.dart';
@@ -27,6 +28,8 @@ Future<void> main() async {
     gamepad: GamepadInput()..start(),
     video: WebRtcVideo(),
   );
+  // the Wi-Fi out of power save while a robot is connected
+  LinkLock(services.client);
   // which handheld this is: the G12, a Retroid Pocket or any phone
   await services.skydroid.probe();
   services.settings.detected = detectController(
