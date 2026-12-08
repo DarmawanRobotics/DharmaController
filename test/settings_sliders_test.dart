@@ -67,7 +67,9 @@ void main() {
 
   testWidgets('the panel opacity slider saves and notifies once a drag', (tester) async {
     final (s, notified) = await _settings(tester, 'section_display');
-    final slider = find.byWidgetPredicate((w) => w is Slider && w.min == 0.3);
+    final slider = find.byWidgetPredicate(
+      (w) => w is Slider && w.min == AppSettings.minPanelOpacity,
+    );
     await _drag(tester, slider);
     debugPrint('perf: panel opacity drag notified the settings ${notified[0]} times');
     expect(notified[0], 1);
@@ -94,7 +96,9 @@ void main() {
     tester,
   ) async {
     final (s, notified) = await _settings(tester, 'section_display');
-    final slider = find.byWidgetPredicate((w) => w is Slider && w.min == 0.3);
+    final slider = find.byWidgetPredicate(
+      (w) => w is Slider && w.min == AppSettings.minPanelOpacity,
+    );
     await tester.ensureVisible(slider);
     await tester.pumpAndSettle();
     final gesture = await tester.startGesture(tester.getCenter(slider));

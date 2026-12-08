@@ -7,6 +7,7 @@ import 'package:flutter_teleop/screens/drive/drive_screen.dart';
 import 'package:flutter_teleop/screens/drive/widgets/action_rail.dart';
 import 'package:flutter_teleop/screens/drive/widgets/view_buttons.dart';
 import 'package:flutter_teleop/screens/routes/routes_screen.dart';
+import 'package:flutter_teleop/screens/settings/settings_screen.dart';
 import 'package:flutter_teleop/theme/theme.dart';
 import 'package:flutter_teleop/widgets/tile.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -123,6 +124,34 @@ void main() {
         // than a finger
         final button = tester.getRect(find.byType(ConnectButton));
         expect(button.height, greaterThanOrEqualTo(size.width / 2 < 700 ? Hit.min : Hit.glove));
+        await _meets(tester);
+        semantics.dispose();
+      });
+
+      testWidgets('the settings, every section, opened while driving', (tester) async {
+        final semantics = tester.ensureSemantics();
+        screenAt(tester, size);
+        final robot = SiteRobot();
+        addTearDown(robot.dispose);
+        connect(robot, s10Welcome());
+        robot.push(_state);
+        final services = await servicesFor(tester, robot, prefs: {'controller': 'g12'});
+        await showScreen(tester, SettingsScreen(services: services, onLeave: () {}));
+        for (final tab in ['control', 'display', 'patrol', 'system', 'about']) {
+          await tester.tap(find.byKey(ValueKey('tab-$tab')));
+          await tester.pumpAndSettle();
+          await _meets(tester);
+        }
+        semantics.dispose();
+      });
+
+      testWidgets('the admin settings: the connection', (tester) async {
+        final semantics = tester.ensureSemantics();
+        screenAt(tester, size);
+        final robot = SiteRobot();
+        addTearDown(robot.dispose);
+        final services = await servicesFor(tester, robot);
+        await showScreen(tester, SettingsScreen(services: services, admin: true));
         await _meets(tester);
         semantics.dispose();
       });

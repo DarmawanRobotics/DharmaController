@@ -75,11 +75,12 @@ class _DisplaySectionState extends State<DisplaySection> {
           onChangeEnd: (value) => _settings.update(cameraFps: value),
         ),
         Text(t('panel_opacity', {'p': (_opacity * 100).round()}), style: Txt.body),
+        // 60 % and more: a panel less solid loses its words on a bright picture
         Slider(
           value: _opacity,
-          min: 0.3,
+          min: AppSettings.minPanelOpacity,
           max: 1,
-          divisions: 7,
+          divisions: 4,
           onChanged: (value) => setState(() => _opacity = value),
           onChangeEnd: (value) => _settings.update(panelOpacity: value),
         ),

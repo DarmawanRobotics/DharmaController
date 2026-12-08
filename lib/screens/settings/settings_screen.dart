@@ -58,43 +58,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               children: [
                 SizedBox(
                   width: 188,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        children: [
-                          IconButton(
-                            onPressed: () => Navigator.of(context).pop(),
-                            icon: const Icon(Icons.arrow_back_rounded),
-                          ),
-                          Expanded(child: Text(t('settings'), style: Txt.title)),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      for (final (id, icon, label) in tabs)
-                        TabTile(
-                          icon: icon,
-                          label: label,
-                          selected: _tab == id,
-                          onTap: () => setState(() => _tab = id),
-                        ),
-                      const Spacer(),
-                      if (widget.onLeave != null)
-                        OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: Palette.stop,
-                            side: BorderSide(color: Palette.stop.withValues(alpha: 0.5)),
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                          ),
-                          onPressed: () {
-                            Navigator.of(context).pop();
-                            widget.onLeave!();
-                          },
-                          icon: const Icon(Icons.logout_rounded, size: 18),
-                          label: Text(t('leave_robot')),
-                        ),
-                    ],
-                  ),
+                  child: LayoutBuilder(builder: (context, box) => _tabs(tabs, box.maxHeight)),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -105,6 +69,72 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// The way back, the sections and leaving the robot, in a column [height] high. On a short
+  /// screen (a Retroid's 375) the tabs are a finger high and closer, so that leaving stays in
+  /// view; where even that does not fit the column scrolls.
+  Widget _tabs(List<(String, IconData, String)> tabs, double height) {
+    final short = height < 380;
+    return SingleChildScrollView(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: height),
+        // leaving sits at the foot of a tall column
+        child: IntrinsicHeight(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  IconButton(
+                    key: const ValueKey('settings-back'),
+                    tooltip: t('back'),
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(Icons.arrow_back_rounded),
+                  ),
+                  Expanded(
+                    child: Text(
+                      t('settings'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Txt.title.copyWith(fontSize: 20),
+                    ),
+                  ),
+                ],
+              ),
+              SizedBox(height: short ? Gap.xs : 10),
+              for (final (id, icon, label) in tabs)
+                TabTile(
+                  key: ValueKey('tab-$id'),
+                  icon: icon,
+                  label: label,
+                  selected: _tab == id,
+                  compact: short,
+                  onTap: () => setState(() => _tab = id),
+                ),
+              const Spacer(),
+              if (widget.onLeave != null) ...[
+                const SizedBox(height: Gap.xs),
+                OutlinedButton.icon(
+                  key: const ValueKey('settings-leave'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Palette.stop,
+                    side: BorderSide(color: Palette.stop.withValues(alpha: 0.5)),
+                    minimumSize: const Size.fromHeight(Hit.min),
+                  ),
+                  onPressed: () {
+                    Navigator.of(context).pop();
+                    widget.onLeave!();
+                  },
+                  icon: const Icon(Icons.logout_rounded, size: 20),
+                  label: Text(t('leave_robot')),
+                ),
+              ],
+            ],
           ),
         ),
       ),

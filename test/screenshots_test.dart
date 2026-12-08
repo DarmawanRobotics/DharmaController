@@ -26,6 +26,7 @@ import 'package:flutter_teleop/screens/drive/widgets/action_drawer.dart';
 import 'package:flutter_teleop/screens/patrol/patrol_screen.dart';
 import 'package:flutter_teleop/screens/routes/routes_screen.dart';
 import 'package:flutter_teleop/screens/settings/settings_screen.dart';
+import 'package:flutter_teleop/screens/settings/widgets/settings_page.dart';
 import 'package:flutter_teleop/theme/theme.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -349,7 +350,9 @@ void main() {
     final services = await _services(tester);
     await _show(tester, SettingsScreen(services: services, admin: true));
     final address = find.text('Port');
-    await tester.scrollUntilVisible(address, 120, scrollable: find.byType(Scrollable).first);
+    // the section's list, not the column of tabs beside it
+    final list = find.descendant(of: find.byType(SettingsPage), matching: find.byType(Scrollable));
+    await tester.scrollUntilVisible(address, 120, scrollable: list.first);
     await tester.pump(const Duration(milliseconds: 300));
     await _save(tester, '02_connection');
   });
@@ -459,7 +462,7 @@ void main() {
 
   testWidgets('settings', skip: !_enabled, (tester) async {
     final services = await _services(tester);
-    await _show(tester, SettingsScreen(services: services));
+    await _show(tester, SettingsScreen(services: services, onLeave: () {}));
     await _save(tester, '10_settings');
   });
 
