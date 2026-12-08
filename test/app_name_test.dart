@@ -18,7 +18,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
-// The application is called Dharma Controller everywhere a person sees its name.
+// Out of the box the application is called Dharma Controller everywhere a person sees its name:
+// the brand's default. A vendor may put its own name on it in the System settings
+// (test/branding_test.dart), never on the Android launcher.
 void main() {
   setUpAll(() => setRobots(File('assets/robots.json').readAsStringSync()));
 
@@ -46,9 +48,12 @@ void main() {
     );
   }
 
-  test('the Android launcher shows Dharma Controller', () {
+  test('the default brand is Dharma Controller, as the Android launcher shows it', () {
+    expect(const Brand().appName, 'Dharma Controller');
+    expect(const Brand().headerWord, 'DHARMA');
     final manifest = File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
     expect(manifest, contains('android:label="Dharma Controller"'));
+    expect(manifest, contains('android:label="${const Brand().appName}"'));
   });
 
   testWidgets('the About page names Dharma Controller and its version', (tester) async {

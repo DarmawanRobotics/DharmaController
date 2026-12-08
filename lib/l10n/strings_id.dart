@@ -453,4 +453,51 @@ const stringsId = <String, String>{
   'mark_dock_done_at': 'Titik cas disimpan di ({x}, {y})',
   'show_warnings': 'Peringatan di layar',
   'show_warnings_hint': 'Mati: tanpa banner rintangan mati dan tanpa peringatan stik. Tombol dan bar status tetap menandainya; e-stop selalu tampil.',
+  // system: the vendor's brand, this handheld, a reset
+  'vendor': 'Merek vendor',
+  'vendor_locked': 'PIN admin',
+  'vendor_unlocked': 'Terbuka',
+  'vendor_hint':
+      'Tampil di layar mulai, halaman Tentang dan judul aplikasi. Label launcher Android tetap '
+      '“Dharma Controller”. Logo persegi paling pas.',
+  'vendor_name': 'Ganti nama',
+  'vendor_logo': 'Unggah logo',
+  'vendor_logo_own': 'Logo vendor',
+  'vendor_logo_builtin': 'Logo bawaan',
+  'vendor_default': 'Kembali ke {name}',
+  'vendor_name_title': 'Nama vendor',
+  'vendor_name_hint': 'Kosong: {name}',
+  'vendor_name_saved': 'Nama vendor disimpan',
+  'vendor_default_title': 'Kembali ke {name}?',
+  'vendor_default_body':
+      'Nama dan logo vendor dihapus dari handheld ini. Layar mulai, halaman Tentang dan judul '
+      'aplikasi kembali memakai {name}.',
+  'vendor_default_done': 'Merek kembali ke {name}',
+  'logo_saved': 'Logo vendor terpasang',
+  'logo_cancelled': 'Tidak ada gambar yang dipilih',
+  'logo_unreadable': 'Gambar ini tidak bisa dibaca',
+  'logo_too_large': 'Gambar terlalu besar (maks. 2 MB dan 4096 px)',
+  'logo_failed': 'Logo tidak bisa disimpan',
+  'this_handheld': 'Handheld ini',
+  'controller_chosen': 'dipilih di setelan admin',
+  'device_model': 'Model perangkat',
+  'skydroid_sdk': 'SDK Skydroid',
+  'sdk_none': 'Tidak ada di build ini',
+  'sdk_not_here': 'Ada di build; bukan handheld Skydroid',
+  'sdk_unknown_model': 'Model tak dikenal',
+  'sdk_idle': 'belum jalan',
+  'wifi_address': 'Alamat Wi-Fi',
+  'app_version': 'Versi aplikasi',
+  'reset': 'Atur ulang',
+  'reset_display': 'Tampilan dan kontrol',
+  'reset_display_hint':
+      'Kembali ke bawaan: tema, panel, kamera, lidar, tampilan utama, tombol R1, angka dan '
+      'peringatan di layar, level kecepatan, stik G12. Koneksi, PIN admin, nama handheld, merek '
+      'vendor dan bahasa tetap.',
+  'reset_display_title': 'Atur ulang tampilan dan kontrol?',
+  'reset_display_body':
+      'Tema, panel, kamera, lidar, tampilan utama, tombol R1, angka dan peringatan di layar serta '
+      'level kecepatan kembali ke bawaan, dan stik G12 ke channel 3, 4 dan 1. Koneksi, PIN admin, '
+      'nama handheld, merek vendor dan bahasa tetap.',
+  'reset_display_done': 'Tampilan dan kontrol kembali ke bawaan',
 };

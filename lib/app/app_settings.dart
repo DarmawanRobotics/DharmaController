@@ -1,10 +1,14 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../robots/robots.dart';
+import 'branding.dart';
 import 'build_config.dart';
 
 export '../robots/robots.dart' show Controller, ControllerInfo, RobotProfile;
+export 'branding.dart' show Brand;
 
 /// Handheld settings, kept on the device. The connection part is hidden behind three taps on
 /// the version; the rest is under the gear while driving.
@@ -15,6 +19,28 @@ class AppSettings extends ChangeNotifier {
 
   /// Share of the robot's speed limits per speed level.
   static const speedScale = [0.3, 0.6, 1.0];
+
+  /// The keys of the display and control settings, which [resetDisplayAndControl] clears: the
+  /// look, the panels, the camera and its rate, the lidar and its colours and trail, the main
+  /// view, the dead-man key, the figures and warnings on screen, the speed level and the G12's
+  /// stick channels and their reversal.
+  static const displayAndControlKeys = [
+    'look',
+    'panel_opacity',
+    'camera',
+    'camera_fps',
+    'map',
+    'lidar_color',
+    'lidar_trail',
+    'main_view',
+    'deadman',
+    'show_load',
+    'show_trip',
+    'show_warnings',
+    'gear',
+    'h12_channels',
+    'h12_invert',
+  ];
 
   final SharedPreferencesWithCache _prefs;
 
@@ -150,7 +176,37 @@ class AppSettings extends ChangeNotifier {
         : const [false, false, false];
   }
 
+  /// The vendor's name the app wears (the System settings, behind the admin PIN): trimmed, at
+  /// most [Brand.maxName] characters; [Brand.defaultVendor] unless the vendor set one.
+  String get vendorName {
+    final own = Brand.cleanName(_prefs.getString('vendor_name') ?? '');
+    return own.isEmpty ? Brand.defaultVendor : own;
+  }
+
+  /// The vendor's logo: the absolute path of its file in the app's support folder, or empty for
+  /// the built-in logo (none was set, or its file is gone).
+  String get vendorLogo {
+    final path = _prefs.getString('vendor_logo') ?? '';
+    return path.isNotEmpty && File(path).existsSync() ? path : '';
+  }
+
+  /// The brand the app wears now: the vendor's name and logo.
+  Brand get brand => Brand(vendor: vendorName, logo: vendorLogo);
+
   static int _gear(int value) => value < 1 ? 1 : (value > 3 ? 3 : value);
+
+  /// Back to Dharma's name and built-in logo. The vendor's logo file is the caller's to delete.
+  Future<void> resetVendor() => update(vendorName: '', vendorLogo: '');
+
+  /// The display and control settings back to their defaults ([displayAndControlKeys]). The
+  /// connection (robot, addresses, port, token, key), the controller, the admin PIN, the
+  /// handheld's name, the vendor, the language and the patrol settings stay as they are.
+  Future<void> resetDisplayAndControl() async {
+    final removals = [for (final key in displayAndControlKeys) _prefs.remove(key)];
+    // the cache has forgotten them already: apply the defaults now, the disk catches up
+    notifyListeners();
+    await Future.wait(removals);
+  }
 
   Future<void> update({
     String? robot,
@@ -180,7 +236,11 @@ class AppSettings extends ChangeNotifier {
     int? gear,
     List<int>? skydroidChannels,
     List<bool>? skydroidInvert,
+    String? vendorName,
+    String? vendorLogo,
   }) async {
+    // an empty vendor name or the default one is no name of the vendor's own
+    final vendor = vendorName == null ? null : Brand.cleanName(vendorName);
     final writes = <Future<void>>[
       if (robot != null) _prefs.setString('robot', robot),
       if (robotChoice != null) _prefs.setString('robot_choice', robotChoice),
@@ -214,6 +274,14 @@ class AppSettings extends ChangeNotifier {
         _prefs.setString('h12_channels', skydroidChannels.join(',')),
       if (skydroidInvert != null && skydroidInvert.length == 3)
         _prefs.setString('h12_invert', skydroidInvert.map((b) => b ? '1' : '0').join()),
+      if (vendor != null)
+        vendor.isEmpty || vendor == Brand.defaultVendor
+            ? _prefs.remove('vendor_name')
+            : _prefs.setString('vendor_name', vendor),
+      if (vendorLogo != null)
+        vendorLogo.isEmpty
+            ? _prefs.remove('vendor_logo')
+            : _prefs.setString('vendor_logo', vendorLogo),
     ];
     // the cache holds the new values already: apply them now, the disk catches up
     notifyListeners();

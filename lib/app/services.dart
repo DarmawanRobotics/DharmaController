@@ -7,6 +7,7 @@ import '../net/teleop_client.dart';
 import '../net/webrtc_video.dart';
 import '../net/wire.dart' show Refused;
 import 'app_settings.dart';
+import 'logo_store.dart';
 
 /// Everything the screens share, created once in main().
 class Services {
@@ -17,7 +18,9 @@ class Services {
     required this.gamepad,
     required this.video,
     SkydroidInput? skydroid,
-  }) : skydroid = skydroid ?? SkydroidInput() {
+    LogoStore? logos,
+  }) : skydroid = skydroid ?? SkydroidInput(),
+       logos = logos ?? LogoStore() {
     sticks = Sticks(skydroid: this.skydroid, gamepad: gamepad);
   }
 
@@ -34,6 +37,9 @@ class Services {
 
   /// The robot camera over WebRTC, when the robot offers it.
   final WebRtcVideo video;
+
+  /// The vendor's logo file (the System settings).
+  final LogoStore logos;
 
   String t(String key, [Map<String, Object> args = const {}]) => tr(settings.language, key, args);
 

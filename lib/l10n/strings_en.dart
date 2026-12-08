@@ -461,4 +461,52 @@ const stringsEn = <String, String>{
   'mark_dock_done_at': 'Charging point saved at ({x}, {y})',
   'show_warnings': 'Warnings on screen',
   'show_warnings_hint': 'Off: no banner for obstacle avoidance off and no stick warning. The buttons and the status bar still mark them; the e-stop always shows.',
+  // system: the vendor's brand, this handheld, a reset
+  'vendor': 'Vendor brand',
+  'vendor_locked': 'Admin PIN',
+  'vendor_unlocked': 'Unlocked',
+  'vendor_hint':
+      'Shown on the start screen, in About and as the app title. The Android launcher label '
+      'stays “Dharma Controller”. A square logo fits best.',
+  'vendor_name': 'Change name',
+  'vendor_logo': 'Upload logo',
+  'vendor_logo_own': "Vendor's logo",
+  'vendor_logo_builtin': 'Built-in logo',
+  'vendor_default': 'Back to {name}',
+  'vendor_name_title': 'Vendor name',
+  'vendor_name_hint': 'Empty: {name}',
+  'vendor_name_saved': 'Vendor name saved',
+  'vendor_default_title': 'Back to {name}?',
+  'vendor_default_body':
+      "The vendor's name and logo are removed from this handheld. The start screen, About and "
+      'the app title show {name} again.',
+  'vendor_default_done': 'The brand is {name} again',
+  'logo_saved': 'Vendor logo in place',
+  'logo_cancelled': 'No picture picked',
+  'logo_unreadable': 'This picture cannot be read',
+  'logo_too_large': 'The picture is too large (2 MB and 4096 px at most)',
+  'logo_failed': 'The logo could not be kept',
+  'this_handheld': 'This handheld',
+  'controller_chosen': 'set in the admin settings',
+  'device_model': 'Device model',
+  'skydroid_sdk': 'Skydroid SDK',
+  'sdk_none': 'Not in this build',
+  'sdk_not_here': 'In the build; not a Skydroid handheld',
+  'sdk_unknown_model': 'Unknown model',
+  'sdk_idle': 'not started',
+  'wifi_address': 'Wi-Fi address',
+  'app_version': 'App version',
+  'reset': 'Reset',
+  'reset_display': 'Display and controls',
+  'reset_display_hint':
+      'Back to the defaults: theme, panels, camera, lidar, main view, R1 key, figures and '
+      'warnings on screen, speed level, G12 sticks. The connection, admin PIN, handheld name, '
+      'vendor brand and language stay.',
+  'reset_display_title': 'Reset display and controls?',
+  'reset_display_body':
+      'Theme, panels, camera, lidar, main view, the R1 key, the figures and warnings on screen '
+      'and the speed level go back to their defaults, and the G12 sticks to channels 3, 4 '
+      'and 1. The connection, the admin PIN, the handheld name, the vendor brand and the '
+      'language stay.',
+  'reset_display_done': 'Display and controls are back to their defaults',
 };
