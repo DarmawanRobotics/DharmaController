@@ -82,6 +82,19 @@ The robot side (Dharma bridge, mux, s10 driver) is done separately; only use wha
      message while not `idle`; during `program` and `undocking` send no drive commands (sticks
      and mode switch off, the e-stop stays).
    - Move the raw `robot_command` `dock`/`undock` to an advanced menu.
+   - The vendor's own charging also runs after a raw `dock`: whenever `state.docking.state` is
+     `program` or `undocking` (the bridge derives it from the robot's charge state too), grey out
+     the sticks, REMOTE/AUTO, Berdiri, Duduk, the gaits and Ambil kendali; keep the e-stop and
+     warn that an e-stop aborts the robot's charging program. After undock ends, show "Dorong
+     stik atau tekan Berdiri untuk jalan".
+10. **Driving feel.**
+    - Field words: `limited` shows "Diperlambat" (with the scale when the state carries one),
+      only `stop` shows "Terhalang"; `stale`/`blind` "Sensor".
+    - Default speed gear 2 (60%) instead of 30%.
+    - An expo curve on the sticks (fine control near the centre, full speed at the end).
+    - While the yaw stick dominates, snap a small forward/side value (below about 15% of full
+      stick) to 0, so a turn in place stays a pure rotation (the robot's turning check is much
+      tighter for a pure rotation).
 
 ## Build and check
 
