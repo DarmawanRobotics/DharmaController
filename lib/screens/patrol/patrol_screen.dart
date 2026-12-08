@@ -6,7 +6,10 @@ import '../../l10n/l10n.dart';
 import '../../net/teleop_client.dart';
 import '../../protocol/messages.dart';
 import '../../theme/theme.dart';
+import '../../widgets/build_probe.dart';
 import '../../widgets/form_rows.dart';
+import '../../widgets/page_scaffold.dart';
+import '../../widgets/select.dart';
 import 'widgets/inspection_card.dart';
 import 'widgets/interval_slider.dart';
 import 'widgets/model_list.dart';
@@ -41,7 +44,57 @@ class _PatrolScreenState extends State<PatrolScreen> {
   final Set<String> _busy = {};
   String? _switchingTo;
 
+  /// What the page shows of the robot: built again when that changes, not for every state.
+  late final Selected<Object?> _shown = Selected(client, () => _pick(client));
+
   TeleopClient get client => widget.client;
+
+  /// What the page shows of the robot, as plain values: the session (what it offers), the
+  /// inspection and what it saw last, the person detection. A state that only moved the robot
+  /// leaves it as it was.
+  static Object? _pick(TeleopClient client) {
+    final inspection = client.state.inspection;
+    final last = inspection?.last;
+    final people = client.state.people;
+    return (
+      client.welcome,
+      inspection == null
+          ? null
+          : (
+              inspection.on,
+              inspection.state,
+              inspection.model,
+              inspection.interval,
+              inspection.error,
+              inspection.count,
+              inspection.reports,
+              inspection.queue,
+              inspection.queueMax,
+            ),
+      last == null
+          ? null
+          : (
+              last.category,
+              last.reported,
+              last.latencyMs,
+              last.age,
+              last.description,
+              last.source,
+              last.waited,
+            ),
+      people == null
+          ? null
+          : (
+              people.on,
+              people.state,
+              people.count,
+              people.latencyMs,
+              people.age,
+              people.backend,
+              people.error,
+            ),
+    );
+  }
 
   String t(String key, [Map<String, Object> args = const {}]) => tr(widget.language, key, args);
 
@@ -61,6 +114,7 @@ class _PatrolScreenState extends State<PatrolScreen> {
   @override
   void dispose() {
     _typesRefresh?.cancel();
+    _shown.dispose();
     super.dispose();
   }
 
@@ -188,52 +242,37 @@ class _PatrolScreenState extends State<PatrolScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Palette.night,
-      body: SafeArea(
-        child: ListenableBuilder(
-          listenable: client,
-          builder: (context, _) => Padding(
-            padding: const EdgeInsets.fromLTRB(8, 4, 16, 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    IconButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      icon: const Icon(Icons.arrow_back_rounded),
-                    ),
-                    Expanded(child: Text(t('patrol_page'), style: Txt.title)),
-                    IconButton(
-                      onPressed: _models == null ? null : _fetchModels,
-                      tooltip: t('refresh'),
-                      icon: const Icon(Icons.refresh_rounded),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Expanded(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(flex: 6, child: _inspection(client.state.inspection)),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        flex: 5,
-                        child: ListView(
-                          padding: const EdgeInsets.only(bottom: 16),
-                          children: [_people(client.state.people)],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+    return PageScaffold(
+      title: t('patrol_page'),
+      back: t('back'),
+      actions: [
+        IconButton(
+          key: const ValueKey('patrol-refresh'),
+          onPressed: _models == null ? null : _fetchModels,
+          tooltip: t('refresh'),
+          icon: const Icon(Icons.refresh_rounded),
+        ),
+      ],
+      body: ListenableBuilder(listenable: _shown, builder: (context, _) => _page()),
+    );
+  }
+
+  /// The inspection on the left, the person detection on the right.
+  Widget _page() {
+    BuildProbe.hit('patrol.page');
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(flex: 6, child: _inspection(client.state.inspection)),
+        const SizedBox(width: Gap.l),
+        Expanded(
+          flex: 5,
+          child: ListView(
+            padding: const EdgeInsets.only(bottom: Gap.s),
+            children: [_people(client.state.people)],
           ),
         ),
-      ),
+      ],
     );
   }
 
@@ -242,14 +281,16 @@ class _PatrolScreenState extends State<PatrolScreen> {
     final pace = status?.pace ?? 'continuous';
     final current = status?.interval ?? 0.0;
     return ListView(
-      padding: const EdgeInsets.only(left: 8, right: 4, bottom: 16),
+      padding: const EdgeInsets.only(right: Gap.xs, bottom: Gap.s),
       children: [
         SectionTitle(t('section_inspection')),
         InspectionCard(status: status, language: widget.language),
-        const SizedBox(height: 6),
+        const SizedBox(height: Gap.s),
         SwitchListTile(
           key: const ValueKey('inspection-switch'),
           dense: true,
+          // with its hint a glove high (a tile with a subtitle does not keep minTileHeight)
+          minVerticalPadding: Gap.m,
           contentPadding: EdgeInsets.zero,
           title: Text(t('inspection_switch'), style: Txt.body),
           subtitle: Text(t('inspection_switch_hint'), style: Txt.small),

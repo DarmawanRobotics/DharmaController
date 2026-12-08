@@ -8,7 +8,9 @@ import '../../net/teleop_client.dart';
 import '../../protocol/messages.dart';
 import '../../robots/robots.dart';
 import '../../theme/theme.dart';
+import '../../widgets/build_probe.dart';
 import '../../widgets/pin_pad.dart';
+import '../../widgets/select.dart';
 import '../drive/drive_controller.dart';
 import '../drive/drive_screen.dart';
 import '../settings/settings_screen.dart';
@@ -57,9 +59,14 @@ class _ConnectScreenState extends State<ConnectScreen> with SingleTickerProvider
   /// The drive screen is open over this one.
   bool _driving = false;
 
+  /// What the page shows of the link: its status and the robot's words with it. Not the robot's
+  /// every state: under the drive screen this page is still built, ten times a second it was.
+  late final Selected<(LinkStatus, String)> _link;
+
   @override
   void initState() {
     super.initState();
+    _link = Selected(s.client, () => (s.client.status, s.client.statusDetail));
     s.client.addListener(_onClient);
     s.discovery.addListener(_onDiscovery);
     _startScan();
@@ -71,6 +78,7 @@ class _ConnectScreenState extends State<ConnectScreen> with SingleTickerProvider
   void dispose() {
     _life.dispose();
     _timer?.cancel();
+    _link.dispose();
     s.client.removeListener(_onClient);
     s.discovery.removeListener(_onDiscovery);
     s.discovery.stop();
@@ -264,58 +272,70 @@ class _ConnectScreenState extends State<ConnectScreen> with SingleTickerProvider
     return Scaffold(
       backgroundColor: Palette.night,
       body: ListenableBuilder(
-        listenable: Listenable.merge([s.discovery, s.client, s.settings]),
-        builder: (context, _) => Stack(
-          children: [
-            // a soft light on the robot, and a faint grid fading out around it
-            const Positioned.fill(child: CustomPaint(painter: ConnectBackdrop())),
-            SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(28, 14, 28, 8),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    ConnectHeader(services: s, local: _local),
-                    Expanded(
-                      child: Row(
-                        children: [
-                          Expanded(
-                            flex: 12,
-                            child: RobotPicture(
-                              life: _life,
-                              robot: _robot,
-                              searching:
-                                  s.client.status == LinkStatus.connecting || _target != null,
-                            ),
-                          ),
-                          const SizedBox(width: 20),
-                          Expanded(
-                            flex: 10,
-                            child: LayoutBuilder(
-                              builder: (context, box) => FittedBox(
-                                fit: BoxFit.scaleDown,
-                                alignment: Alignment.centerLeft,
-                                child: SizedBox(width: box.maxWidth, child: _details()),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    ConnectFooter(services: s, onVersionTap: _onVersionTap),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
+        listenable: Listenable.merge([s.discovery, _link, s.settings]),
+        builder: (context, _) => _page(),
       ),
     );
   }
 
-  Widget _details() {
+  /// The page: the robot, its details and how far the link is.
+  Widget _page() {
+    BuildProbe.hit('connect.page');
+    return Stack(
+      children: [
+        // a soft light on the robot, and a faint grid fading out around it
+        const Positioned.fill(child: CustomPaint(painter: ConnectBackdrop())),
+        SafeArea(
+          child: Padding(
+            // the footer's version is a finger high itself
+            padding: const EdgeInsets.fromLTRB(28, 14, 28, 0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ConnectHeader(services: s, local: _local),
+                Expanded(
+                  child: Row(
+                    children: [
+                      Expanded(
+                        flex: 11,
+                        child: RobotPicture(
+                          life: _life,
+                          robot: _robot,
+                          searching: s.client.status == LinkStatus.connecting || _target != null,
+                        ),
+                      ),
+                      const SizedBox(width: 20),
+                      Expanded(
+                        flex: 11,
+                        // a short screen takes the compact details; smaller still only where
+                        // even they do not fit
+                        child: LayoutBuilder(
+                          builder: (context, box) => FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: SizedBox(
+                              width: box.maxWidth,
+                              child: _details(short: box.maxHeight < 360),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                ConnectFooter(services: s, onVersionTap: _onVersionTap),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _details({required bool short}) {
     final (host, beacon) = _whereIs(_robot);
     return RobotDetails(
+      short: short,
       services: s,
       robot: _robot,
       host: host,

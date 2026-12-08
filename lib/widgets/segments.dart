@@ -58,10 +58,18 @@ class Segments<T> extends StatelessWidget {
     );
   }
 
+  /// The words on a selected segment filled with [fill]: near-black or white, whichever has the
+  /// more contrast with it (REMOTE's orange in the light look takes the dark one).
+  static Color inkOn(Color fill) {
+    const dark = Color(0xFF080D10);
+    final l = fill.computeLuminance();
+    final onWhite = 1.05 / (l + 0.05);
+    final onDark = (l + 0.05) / (dark.computeLuminance() + 0.05);
+    return onDark >= onWhite ? dark : Colors.white;
+  }
+
   Widget _segment(Segment<T> segment, bool on) {
-    final dark = segment.color.computeLuminance() > 0.4;
-    // on the fill, whichever of the two reads on it
-    final ink = on ? (dark ? const Color(0xFF080D10) : Colors.white) : Palette.muted;
+    final ink = on ? inkOn(segment.color) : Palette.muted;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: on || onSelect == null

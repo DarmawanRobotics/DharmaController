@@ -126,8 +126,13 @@ class AppSettings extends ChangeNotifier {
   bool get video => _prefs.getBool('camera') ?? true;
   double get cameraFps => _prefs.getDouble('camera_fps') ?? 12;
 
-  /// How solid the panels over the picture are: 0.3 (see through) .. 1 (solid).
-  double get panelOpacity => (_prefs.getDouble('panel_opacity') ?? 0.9).clamp(0.3, 1.0);
+  /// How solid the panels over the picture are: [minPanelOpacity] (see through, still read in
+  /// the sun) .. 1 (solid). A value saved below it before reads as it.
+  double get panelOpacity => (_prefs.getDouble('panel_opacity') ?? 0.9).clamp(minPanelOpacity, 1.0);
+
+  /// The least solid the panels over the picture are: below it their words are lost on a bright
+  /// picture.
+  static const minPanelOpacity = 0.6;
 
   /// Lidar returns drawn on the map.
   bool get lidar => _prefs.getBool('map') ?? true;
@@ -252,7 +257,8 @@ class AppSettings extends ChangeNotifier {
       if (controller != null) _prefs.setString('controller', controller.name),
       if (autoController) _prefs.remove('controller'),
       if (lidarColor != null) _prefs.setString('lidar_color', lidarColor),
-      if (panelOpacity != null) _prefs.setDouble('panel_opacity', panelOpacity.clamp(0.3, 1.0)),
+      if (panelOpacity != null)
+        _prefs.setDouble('panel_opacity', panelOpacity.clamp(minPanelOpacity, 1.0)),
       if (lidarTrail != null) _prefs.setBool('lidar_trail', lidarTrail),
       if (port != null) _prefs.setInt('port', port),
       if (token != null) _prefs.setString('token', token),

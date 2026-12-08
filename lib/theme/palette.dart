@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'typography.dart';
+
 /// One set of the handheld's colours.
 class PaletteData {
   const PaletteData({
@@ -25,6 +27,8 @@ class PaletteData {
     required this.shade,
     required this.ink,
     required this.faint,
+    required this.onCaution,
+    required this.remoteText,
   });
 
   final Brightness brightness;
@@ -67,11 +71,18 @@ class PaletteData {
   /// Goes under text that sits on the picture itself: a shadow, a chip.
   final Color shade;
 
-  /// Text on a fill of [auto], [remote] or [caution].
+  /// Text on a fill of [auto], [ok] or [caution]; on [remote] it is [Palette.onRemote].
   final Color ink;
 
   /// A mark that is there but not lit: a step still to come.
   final Color faint;
+
+  /// Text and icons on a solid fill of [caution] or [stop]: white on the light set's deep
+  /// colours, ink on the dark set's bright ones (white on its yellow is 1.53:1).
+  final Color onCaution;
+
+  /// [remote] as text on a panel: the light set's own is too pale on white (3.68:1).
+  final Color remoteText;
 }
 
 /// Dark glass over the video: indoors and at night.
@@ -98,6 +109,8 @@ const darkPalette = PaletteData(
   shade: Color(0xFF000000),
   ink: Color(0xFF080D10),
   faint: Color(0xFF3A4A52),
+  onCaution: Color(0xFF080D10),
+  remoteText: Color(0xFFFF9F43),
 );
 
 /// Paper white with dark text: outdoors, where a dark screen mirrors the sky. The driver
@@ -125,6 +138,8 @@ const lightPalette = PaletteData(
   shade: Color(0xFFFFFFFF),
   ink: Color(0xFFFFFFFF),
   faint: Color(0xFFB4C0C6),
+  onCaution: Color(0xFFFFFFFF),
+  remoteText: Color(0xFFB85000),
 );
 
 /// The set of a look by its name in the settings: 'dark', else the light one.
@@ -138,8 +153,12 @@ abstract final class Palette {
   /// The set in use.
   static PaletteData get now => _now;
 
-  /// Picks the set every colour comes from. The app is built again after it.
-  static void use(PaletteData data) => _now = data;
+  /// Picks the set every colour comes from, and forgets the text styles made of the old one. The
+  /// app is built again after it.
+  static void use(PaletteData data) {
+    _now = data;
+    Txt.forget();
+  }
 
   /// The set in use is a light one.
   static bool get light => _now.brightness == Brightness.light;
@@ -182,11 +201,25 @@ abstract final class Palette {
   /// Goes under text that sits on the picture itself: a shadow, a chip.
   static Color get shade => _now.shade;
 
-  /// Text on a fill of [auto], [remote] or [caution].
+  /// Text on a fill of [auto], [ok] or [caution]; on [remote] it is [onRemote].
   static Color get ink => _now.ink;
 
   /// A mark that is there but not lit: a step still to come.
   static Color get faint => _now.faint;
+
+  /// Text and icons on a solid fill of [remote], in both looks (4.90:1 on the light set's,
+  /// 8.85:1 on the dark set's; white on the light one is 3.68:1).
+  static const onRemote = Color(0xFF221303);
+
+  /// Text and icons on a solid fill of [caution] or [stop].
+  static Color get onCaution => _now.onCaution;
+
+  /// A deep red for solid fills under white text (6.54:1): a danger banner, a destructive
+  /// answer. [stop] stays the red of marks and of the STOP itself.
+  static const stopStrong = Color(0xFFB3261E);
+
+  /// [remote] as text on a panel.
+  static Color get remoteText => _now.remoteText;
 
   static Color forMode(String mode) => mode == 'remote' ? remote : auto;
 }

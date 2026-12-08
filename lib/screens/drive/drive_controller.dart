@@ -13,13 +13,18 @@ import '../../widgets/map/map_viewport.dart';
 import '../../widgets/toast.dart';
 import 'battery_estimate.dart';
 import 'ptz_control.dart';
+import 'rejected_scans.dart';
 import 'robot_offer.dart';
+
+/// Asks the driver: [title], [body] and the [action] that goes ahead; true when it may.
+typedef Confirm = Future<bool> Function(String title, String body, String action);
 
 /// What the driving screen does and remembers: the robot's commands and which are under way,
 /// the message shown, the route being recorded, the streams asked for, and what the views show.
 /// The screen and its widgets listen to it.
 class DriveController extends ChangeNotifier {
-  DriveController(this.s, {required this.confirm}) {
+  DriveController(this.s, {required this.confirm, Confirm? confirmLoss})
+    : confirmLoss = confirmLoss ?? confirm {
     client.addListener(followClient);
     s.settings.addListener(syncStreams);
     s.video.addListener(syncStreams);
@@ -31,7 +36,11 @@ class DriveController extends ChangeNotifier {
   final Services s;
 
   /// Asks before an action that needs it (a dialog over the screen).
-  final Future<bool> Function(String title, String body, String action) confirm;
+  final Confirm confirm;
+
+  /// Asks before an action that loses something for good (drawn as the app's other deletions,
+  /// in the stop colour); [confirm] when not given.
+  final Confirm confirmLoss;
 
   TeleopClient get client => s.client;
 
@@ -79,6 +88,9 @@ class DriveController extends ChangeNotifier {
   /// The route being recorded: since when, and the stop points marked in it.
   DateTime? recordingSince;
   final List<Offset> marks = [];
+
+  /// The scans the mapper refused: the mapping pill warns for a while after their count rose.
+  final rejectedScans = RejectedScans();
 
   /// Inspection findings already seen, so only a new one raises a toast.
   int? _seenReports;
@@ -166,6 +178,7 @@ class DriveController extends ChangeNotifier {
     final state = client.state;
     if (client.status != LinkStatus.connected || state.seq == 0) {
       _seenReports = null;
+      rejectedScans.reset();
       return;
     }
     if (state.recording) {
@@ -173,6 +186,7 @@ class DriveController extends ChangeNotifier {
     } else {
       recordingSince = null;
     }
+    rejectedScans.see(state.mapping, DateTime.now());
     _noticeFinding();
     _noticeUndocked();
   }
@@ -290,7 +304,7 @@ class DriveController extends ChangeNotifier {
         result.ok
             ? Toast(text, color: Palette.ok, icon: Icons.check_circle_rounded)
             : Toast(
-                '$text: ${result.message.isEmpty ? s.t('failed') : result.message}',
+                '$text: ${result.message.isEmpty ? s.t('failed') : s.refusal(result.message)}',
                 color: Palette.stop,
                 icon: Icons.error_rounded,
               ),

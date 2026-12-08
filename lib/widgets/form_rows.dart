@@ -60,7 +60,7 @@ class ChoiceRow extends StatelessWidget {
   }
 }
 
-/// One setting that is on or off.
+/// One setting that is on or off: the whole row, a glove high, turns it.
 class SwitchRow extends StatelessWidget {
   const SwitchRow(this.title, this.value, this.onChanged, {super.key, this.hint});
 
@@ -75,6 +75,7 @@ class SwitchRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return SwitchListTile(
       dense: true,
+      minTileHeight: Hit.glove,
       contentPadding: EdgeInsets.zero,
       title: Text(title, style: Txt.body),
       subtitle: hint == null ? null : Text(hint!, style: Txt.small),
@@ -85,8 +86,8 @@ class SwitchRow extends StatelessWidget {
 }
 
 /// A setting that opens something (a dialog, the gallery): its icon and name, its value on the
-/// right and a chevron. Without [onTap] it is dimmed; while [busy] a spinner takes the chevron's
-/// place.
+/// right and a chevron, a glove high. Without [onTap] it is dimmed; while [busy] a spinner takes
+/// the chevron's place.
 class ActionRow extends StatelessWidget {
   const ActionRow({
     super.key,
@@ -110,10 +111,10 @@ class ActionRow extends StatelessWidget {
       onTap: busy ? null : onTap,
       borderRadius: BorderRadius.circular(Shape.control),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 44),
+        constraints: const BoxConstraints(minHeight: Hit.glove),
         child: Row(
           children: [
-            Icon(icon, size: 19, color: enabled ? Palette.auto : Palette.faint),
+            Icon(icon, size: 22, color: enabled ? Palette.auto : Palette.faint),
             const SizedBox(width: 14),
             Expanded(
               child: Text(

@@ -22,6 +22,10 @@ class _DisplaySectionState extends State<DisplaySection> {
   /// The camera rate while its slider moves.
   late double _fps = _settings.cameraFps;
 
+  /// The panels' opacity while its slider moves: saved (and applied) once the finger lets go, not
+  /// at every step of the slider.
+  late double _opacity = _settings.panelOpacity;
+
   AppSettings get _settings => widget.services.settings;
   String t(String key, [Map<String, Object> args = const {}]) => widget.services.t(key, args);
 
@@ -70,13 +74,15 @@ class _DisplaySectionState extends State<DisplaySection> {
           onChanged: _settings.video ? (value) => setState(() => _fps = value) : null,
           onChangeEnd: (value) => _settings.update(cameraFps: value),
         ),
-        Text(t('panel_opacity', {'p': (_settings.panelOpacity * 100).round()}), style: Txt.body),
+        Text(t('panel_opacity', {'p': (_opacity * 100).round()}), style: Txt.body),
+        // 60 % and more: a panel less solid loses its words on a bright picture
         Slider(
-          value: _settings.panelOpacity,
-          min: 0.3,
+          value: _opacity,
+          min: AppSettings.minPanelOpacity,
           max: 1,
-          divisions: 7,
-          onChanged: (value) => _settings.update(panelOpacity: value),
+          divisions: 4,
+          onChanged: (value) => setState(() => _opacity = value),
+          onChangeEnd: (value) => _settings.update(panelOpacity: value),
         ),
         SwitchRow(t('lidar_on_map'), _settings.lidar, (value) => _settings.update(lidar: value)),
         if (_settings.lidar) ...[

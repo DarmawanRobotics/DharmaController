@@ -16,7 +16,9 @@ class TypeEdit {
   final bool delete;
 }
 
-/// Adds a finding type (name, description, reported) or changes or deletes one.
+/// Adds a finding type (name, description, reported) or changes or deletes one. Batal on the
+/// left and Simpan on the right, apart, a glove high; deleting is a red button of its own beside
+/// the title, away from both and in view however little room the fields have.
 class TypeDialog extends StatefulWidget {
   const TypeDialog({
     super.key,
@@ -81,7 +83,27 @@ class _TypeDialogState extends State<TypeDialog> {
     final type = widget.type;
     return AlertDialog(
       backgroundColor: Palette.panel,
-      title: Text(type == null ? t('type_add') : t('type_edit'), style: Txt.title),
+      title: Row(
+        children: [
+          Expanded(
+            child: Text(
+              type == null ? t('type_add') : t('type_edit'),
+              style: Txt.title.copyWith(fontSize: 20),
+            ),
+          ),
+          if (widget.canDelete)
+            OutlinedButton.icon(
+              key: const ValueKey('type-delete'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Palette.stop,
+                side: BorderSide(color: Palette.stop.withValues(alpha: 0.6)),
+              ),
+              onPressed: () => Navigator.pop(context, const TypeEdit(delete: true)),
+              icon: const Icon(Icons.delete_outline_rounded, size: 20),
+              label: Text(t('type_delete')),
+            ),
+        ],
+      ),
       content: SizedBox(
         width: 460,
         child: SingleChildScrollView(
@@ -121,6 +143,7 @@ class _TypeDialogState extends State<TypeDialog> {
                 child: SwitchListTile(
                   key: const ValueKey('type-report'),
                   dense: true,
+                  minTileHeight: Hit.glove,
                   contentPadding: EdgeInsets.zero,
                   title: Text(t('type_report'), style: Txt.body),
                   value: _report,
@@ -131,15 +154,25 @@ class _TypeDialogState extends State<TypeDialog> {
           ),
         ),
       ),
+      actionsPadding: const EdgeInsets.fromLTRB(Gap.l, 0, Gap.l, Gap.l),
       actions: [
-        if (widget.canDelete)
-          TextButton(
-            key: const ValueKey('type-delete'),
-            onPressed: () => Navigator.pop(context, const TypeEdit(delete: true)),
-            child: Text(t('type_delete'), style: TextStyle(color: Palette.stop)),
-          ),
-        TextButton(onPressed: () => Navigator.pop(context), child: Text(t('cancel'))),
-        FilledButton(key: const ValueKey('type-save'), onPressed: _save, child: Text(t('save'))),
+        Row(
+          children: [
+            OutlinedButton(
+              key: const ValueKey('type-cancel'),
+              style: OutlinedButton.styleFrom(minimumSize: const Size(112, Hit.glove)),
+              onPressed: () => Navigator.pop(context),
+              child: Text(t('cancel')),
+            ),
+            const Spacer(),
+            FilledButton(
+              key: const ValueKey('type-save'),
+              style: FilledButton.styleFrom(minimumSize: const Size(140, Hit.glove)),
+              onPressed: _save,
+              child: Text(t('save')),
+            ),
+          ],
+        ),
       ],
     );
   }

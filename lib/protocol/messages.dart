@@ -10,5 +10,6 @@ export 'inspection.dart';
 export 'navigation.dart';
 export 'perception.dart';
 export 'robot_state.dart';
+export 'sites.dart';
 export 'telemetry.dart';
 export 'welcome.dart';

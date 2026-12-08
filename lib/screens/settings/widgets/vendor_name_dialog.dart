@@ -63,7 +63,7 @@ class _VendorNameDialogState extends State<VendorNameDialog> {
         // a landscape keyboard leaves the dialog little height: the title and the field scroll
         // above the buttons
         scrollable: true,
-        title: Text(t('vendor_name_title'), style: Txt.title),
+        title: Text(t('vendor_name_title'), style: Txt.title.copyWith(fontSize: 20)),
         content: SizedBox(
           width: 360,
           child: Column(
@@ -105,12 +105,23 @@ class _VendorNameDialogState extends State<VendorNameDialog> {
             ],
           ),
         ),
+        // Batal on the left, Simpan on the right, apart, both a glove high
         actions: [
-          TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(t('cancel'))),
-          FilledButton(
-            key: const ValueKey('vendor-name-save'),
-            onPressed: _valid ? _save : null,
-            child: Text(t('save')),
+          Row(
+            children: [
+              OutlinedButton(
+                style: OutlinedButton.styleFrom(minimumSize: const Size(112, Hit.glove)),
+                onPressed: () => Navigator.of(context).pop(),
+                child: Text(t('cancel')),
+              ),
+              const Spacer(),
+              FilledButton(
+                key: const ValueKey('vendor-name-save'),
+                style: FilledButton.styleFrom(minimumSize: const Size(140, Hit.glove)),
+                onPressed: _valid ? _save : null,
+                child: Text(t('save')),
+              ),
+            ],
           ),
         ],
       ),

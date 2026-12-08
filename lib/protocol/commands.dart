@@ -28,6 +28,14 @@ const stackCommands = {
   'rename_route',
   'robot_command',
   'remote_avoidance',
+  // sites (one per place the robot works): list, switch, map, rename and delete them
+  'list_sites',
+  'load_site',
+  'mapping_start',
+  'mapping_save',
+  'mapping_stop',
+  'rename_site',
+  'delete_site',
   // charging from the site's charging point
   'mark_dock',
   'dock_start',

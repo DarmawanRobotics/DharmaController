@@ -5,7 +5,7 @@ import '../../../protocol/messages.dart';
 import '../../../theme/theme.dart';
 
 /// The finding types the inspection knows: report each or only watch it, tap one to change it,
-/// add one.
+/// add one. Each row, and adding, a glove high.
 class TypeList extends StatelessWidget {
   const TypeList({
     super.key,
@@ -63,6 +63,9 @@ class TypeList extends StatelessWidget {
                 ListTile(
                   key: ValueKey('type-${type.name}'),
                   dense: true,
+                  // with its description a glove high (a tile with a subtitle does not keep
+                  // minTileHeight)
+                  minVerticalPadding: Gap.m,
                   contentPadding: EdgeInsets.zero,
                   leading: Icon(
                     type.report ? Icons.campaign_rounded : Icons.visibility_rounded,
@@ -93,6 +96,7 @@ class TypeList extends StatelessWidget {
           alignment: Alignment.centerLeft,
           child: TextButton.icon(
             key: const ValueKey('type-add'),
+            style: TextButton.styleFrom(minimumSize: const Size(64, Hit.glove)),
             onPressed: editable && types.length < maxTypes ? () => onEdit(null) : null,
             icon: const Icon(Icons.add_rounded),
             label: Text(t('type_add')),

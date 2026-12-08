@@ -4,15 +4,19 @@ import '../../../app/services.dart';
 import '../../../net/teleop_client.dart';
 import '../../../protocol/messages.dart';
 import '../../../theme/theme.dart';
+import '../../../widgets/build_probe.dart';
+import '../../../widgets/priority_row.dart';
 import '../../../widgets/signal_bars.dart';
 import '../../../widgets/status_cell.dart';
 import '../../../widgets/toast.dart';
 import '../drive_controller.dart';
 import '../drive_layout.dart';
 
-/// Disconnect on the left, settings on the right, and between them, in the middle, link,
-/// signal and ping, localization, protective field, health, the robot's internet and its
-/// battery (what is left of it, its temperature).
+/// In the middle of the top: link signal and ping, localization, the active site (a robot with
+/// sites), protective field, health, the robot's internet and its battery (what is left of it,
+/// its temperature). On a narrow screen whole cells go, the least needed first (health, field,
+/// site, localization, internet, signal; the battery stays), so the rest keep their size. As
+/// tall as a finger: its plate is [plateInset] shorter at the top and the bottom.
 class StatusBar extends StatelessWidget {
   const StatusBar({super.key, required this.c});
 
@@ -21,8 +25,39 @@ class StatusBar extends StatelessWidget {
   Services get s => c.s;
   TeleopClient get client => c.client;
 
+  /// How much of the bar's height its plate leaves free above and below: the cells take the
+  /// taps there too.
+  static const plateInset = 2.0;
+
+  /// Everything the bar shows of the link and the robot, as plain values: the drive screen builds
+  /// the bar again only when this changes, not for a state that only moved the robot. The battery
+  /// estimate takes in every reading through it, as the bar did when it was built per state.
+  static Object? pick(DriveController c) {
+    final client = c.client;
+    final state = client.state;
+    final net = state.net;
+    final battery = state.battery;
+    return (
+      client.rttMs?.round(),
+      client.signal,
+      (client.loss * 100).round(),
+      state.localization,
+      state.localizationKind,
+      state.site,
+      state.field,
+      state.speedScale,
+      c.avoidanceOff,
+      state.healthOk,
+      state.healthIssues.join('\n'),
+      (net?.online, net?.poor, net?.ms?.round()),
+      (battery?.percent?.round(), battery?.temperature?.round()),
+      c.battery.minutesLeft(battery)?.round(),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    BuildProbe.hit('drive.top');
     final state = client.state;
     final rtt = client.rttMs;
     final signal = client.signal;
@@ -36,77 +71,91 @@ class StatusBar extends StatelessWidget {
         : (pct < 20 ? Palette.stop : (pct < 35 ? Palette.caution : Palette.text));
     final left = _batteryLeft(battery);
 
-    final cells = <Widget>[
-      StatusCell(
-        label: s.t('bar_signal'),
-        value: CellValue(
-          lead: SignalBars(level: signal, color: signal >= 2 ? Palette.ok : Palette.caution),
-          text: [
-            rtt == null ? '-- ms' : '${rtt.round()} ms',
-            if (lossPct >= 2) '$lossPct%',
-          ].join('  '),
+    // each cell with how much it matters on a narrow screen: the lowest goes first
+    final cells = <(int, Widget)>[
+      (
+        5,
+        StatusCell(
+          label: s.t('bar_signal'),
+          value: CellValue(
+            lead: SignalBars(level: signal, color: signal >= 2 ? Palette.ok : Palette.caution),
+            text: [
+              rtt == null ? '-- ms' : '${rtt.round()} ms',
+              if (lossPct >= 2) '$lossPct%',
+            ].join('  '),
+          ),
         ),
       ),
-      _localizationCell(state),
-      if (field != null) _fieldCell(field, avoidanceOff: c.avoidanceOff),
+      (3, _localizationCell(state)),
+      if (state.site case final site?) (2, _siteCell(site)),
+      if (field != null) (1, _fieldCell(field, avoidanceOff: c.avoidanceOff)),
       if (state.healthOk == false)
-        StatusCell(
-          label: s.t('bar_health'),
-          onTap: () => c.show(
-            Toast(
-              state.healthIssues.isEmpty ? s.t('health_issues') : state.healthIssues.join(', '),
-              color: Palette.caution,
-              icon: Icons.health_and_safety_rounded,
+        (
+          0,
+          StatusCell(
+            label: s.t('bar_health'),
+            onTap: () => c.show(
+              Toast(
+                state.healthIssues.isEmpty ? s.t('health_issues') : state.healthIssues.join(', '),
+                color: Palette.caution,
+                icon: Icons.health_and_safety_rounded,
+              ),
             ),
-          ),
-          value: CellValue(
-            lead: StatusLight(color: Palette.caution, size: 7),
-            text: s.t('health_issues'),
+            value: CellValue(
+              lead: StatusLight(color: Palette.caution, size: 8),
+              text: s.t('health_issues'),
+            ),
           ),
         ),
       if (net != null)
-        StatusCell(
-          label: s.t('bar_net'),
-          value: CellValue(
-            lead: StatusLight(
-              color: !net.online ? Palette.stop : (net.poor ? Palette.caution : Palette.ok),
-              size: 7,
+        (
+          4,
+          StatusCell(
+            label: s.t('bar_net'),
+            value: CellValue(
+              lead: StatusLight(
+                color: !net.online ? Palette.stop : (net.poor ? Palette.caution : Palette.ok),
+                size: 8,
+              ),
+              text: net.online ? '${(net.ms ?? 0).round()} ms' : 'OFFLINE',
             ),
-            text: net.online ? '${(net.ms ?? 0).round()} ms' : 'OFFLINE',
           ),
         ),
-      StatusCell(
-        label: s.t('bar_battery'),
-        value: CellValue(
-          lead: StatusLight(
-            color: batteryColor == Palette.text ? Palette.ok : batteryColor,
-            size: 7,
+      (
+        6,
+        StatusCell(
+          label: s.t('bar_battery'),
+          value: CellValue(
+            lead: StatusLight(
+              color: batteryColor == Palette.text ? Palette.ok : batteryColor,
+              size: 8,
+            ),
+            text: [
+              pct == null ? '--%' : '${pct.round()}%',
+              left ?? '--',
+              if (battery?.temperature != null) '${battery!.temperature!.round()}°C',
+            ].join(' · '),
           ),
-          text: [
-            pct == null ? '--%' : '${pct.round()}%',
-            left ?? '--',
-            if (battery?.temperature != null) '${battery!.temperature!.round()}°C',
-          ].join(' · '),
         ),
       ),
     ];
 
     return Center(
-      child: Container(
-        height: 40,
-        decoration: glassBox(s.settings.panelOpacity),
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (final (i, cell) in cells.indexed) ...[
-                if (i > 0) Container(width: 1, height: 20, color: Palette.line),
-                cell,
-              ],
-            ],
+      child: Stack(
+        children: [
+          // the plate, a little shorter than the cells, which take a whole finger's height
+          Positioned.fill(
+            top: plateInset,
+            bottom: plateInset,
+            child: DecoratedBox(decoration: glassBox(s.settings.panelOpacity)),
           ),
-        ),
+          PriorityRow(
+            key: const ValueKey('status-cells'),
+            priorities: [for (final (priority, _) in cells) priority],
+            divider: Palette.line,
+            children: [for (final (_, cell) in cells) cell],
+          ),
+        ],
       ),
     );
   }
@@ -138,8 +187,29 @@ class StatusBar extends StatelessWidget {
         Toast(kind == 'none' ? s.t('not_localized') : state.localization, color: color, icon: icon),
       ),
       value: CellValue(
-        lead: StatusLight(color: color, size: 7),
+        lead: StatusLight(color: color, size: 8),
         text: label,
+      ),
+    );
+  }
+
+  /// The active site (none: a caution, nothing can be patrolled); tap for its whole name.
+  Widget _siteCell(String site) {
+    final none = site.isEmpty;
+    // a long name is cut short: the bar keeps room for the other cells
+    final shown = site.length > 16 ? '${site.substring(0, 15)}…' : site;
+    return StatusCell(
+      label: s.t('cell_site'),
+      onTap: () => c.show(
+        Toast(
+          none ? s.t('site_cell_none') : s.t('site_cell_toast', {'site': site}),
+          color: none ? Palette.caution : Palette.ok,
+          icon: Icons.location_city_rounded,
+        ),
+      ),
+      value: CellValue(
+        lead: StatusLight(color: none ? Palette.caution : Palette.ok, size: 8),
+        text: none ? s.t('site_none') : shown,
       ),
     );
   }
@@ -164,7 +234,7 @@ class StatusBar extends StatelessWidget {
       label: s.t('bar_field'),
       onTap: () => c.show(Toast(text, color: color, icon: Icons.shield_rounded)),
       value: CellValue(
-        lead: StatusLight(color: color, size: 7),
+        lead: StatusLight(color: color, size: 8),
         text: text,
       ),
     );

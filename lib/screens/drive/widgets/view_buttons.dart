@@ -18,8 +18,15 @@ class ViewButtons extends StatelessWidget {
   Services get s => c.s;
   TeleopClient get client => c.client;
 
+  /// How tall the buttons are under a small view [width] wide: a finger's height, a little less
+  /// where four share a narrow view (a Retroid's).
+  static double heightFor(double width) => width < 200 ? 40 : Hit.min;
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      LayoutBuilder(builder: (context, box) => _buttons(heightFor(box.maxWidth)));
+
+  Widget _buttons(double height) {
     final follow = c.viewport.mode == MapMode.follow;
     final fit = c.viewport.mode == MapMode.fit;
     final headingUp = c.viewport.headingUp;
@@ -49,10 +56,10 @@ class ViewButtons extends StatelessWidget {
               onTap();
             },
             child: SizedBox(
-              height: 34,
+              height: height,
               child: Transform.rotate(
                 angle: angle,
-                child: Icon(icon, size: 18, color: on ? Palette.auto : Palette.text),
+                child: Icon(icon, size: 22, color: on ? Palette.auto : Palette.text),
               ),
             ),
           ),

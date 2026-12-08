@@ -84,11 +84,15 @@ class LinkOverlay extends StatelessWidget {
                 Text(hint, style: Txt.body.copyWith(color: Palette.muted)),
               ],
               const SizedBox(height: 16),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
+              // side by side where they fit, else one above the other: the buttons are sized for
+              // a gloved thumb, and the card is at most 400 wide
+              OverflowBar(
+                alignment: MainAxisAlignment.end,
+                spacing: 8,
+                overflowSpacing: 8,
+                overflowAlignment: OverflowBarAlignment.end,
                 children: [
                   TextButton(onPressed: onExit, child: Text(s.t('disconnect'))),
-                  const SizedBox(width: 8),
                   FilledButton(onPressed: client.retry, child: Text(s.t('retry'))),
                 ],
               ),

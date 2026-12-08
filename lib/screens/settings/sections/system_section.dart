@@ -8,6 +8,7 @@ import '../../../app/services.dart';
 import '../../../app/version.dart';
 import '../../../net/robot_finder.dart';
 import '../../../theme/theme.dart';
+import '../../../widgets/confirm_dialog.dart';
 import '../../../widgets/form_rows.dart';
 import '../../../widgets/pin_pad.dart';
 import '../widgets/brand_preview.dart';
@@ -118,25 +119,16 @@ class _SystemSectionState extends State<SystemSection> {
     if (mounted) _say(t('reset_display_done'));
   }
 
-  Future<bool> _confirm(String title, String body, String action) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: Palette.panel,
-        title: Text(title, style: Txt.title),
-        content: SizedBox(width: 380, child: Text(body, style: Txt.body)),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(context).pop(false), child: Text(t('cancel'))),
-          FilledButton(
-            key: const ValueKey('system-confirm'),
-            onPressed: () => Navigator.of(context).pop(true),
-            child: Text(action),
-          ),
-        ],
-      ),
-    );
-    return ok ?? false;
-  }
+  /// Asks first: Batal on the left, the action on the right, both a glove high.
+  Future<bool> _confirm(String title, String body, String action) => confirmAction(
+    context,
+    title: title,
+    body: body,
+    action: action,
+    cancel: t('cancel'),
+    icon: Icons.restart_alt_rounded,
+    actionKey: const ValueKey('system-confirm'),
+  );
 
   /// A short message at the foot of the screen: done, or why not.
   void _say(String text, {bool ok = true}) {

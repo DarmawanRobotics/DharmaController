@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../theme/theme.dart';
 
-/// One route in the list: when, and how long.
+/// One route in the list: when, and how long. A glove high at least, its lines in the middle.
 class RouteRow extends StatelessWidget {
   const RouteRow({
     super.key,
@@ -28,12 +28,19 @@ class RouteRow extends StatelessWidget {
       child: InkWell(
         borderRadius: BorderRadius.circular(Shape.control),
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 10, 12, 10),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: Hit.glove),
+          padding: const EdgeInsets.fromLTRB(14, Gap.s, Gap.m, Gap.s),
           child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(title, style: Txt.label.copyWith(fontSize: 15), maxLines: 1),
+              Text(
+                title,
+                style: Txt.label.copyWith(fontSize: 15),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
               const SizedBox(height: 3),
               Text(subtitle, style: Txt.small, maxLines: 1, overflow: TextOverflow.ellipsis),
             ],

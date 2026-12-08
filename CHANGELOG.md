@@ -8,6 +8,44 @@ All notable changes to this app are written down here. The format follows
 
 ### Added
 
+- Sites (one per mall: its map, its tags, its charging point and its routes), when the robot
+  offers `list_sites` (the Dharma bridge from DarmawanRobotics/Dharma#63 on). The routes page
+  becomes "Situs & rute" (Sites & routes):
+  - The routes grouped by site, the active site first and open. Another site's routes are listed
+    when it is opened (`list_routes {"site": ...}`, once per visit) and only shown: its route
+    says to use its site first, with a button for that. The active site's routes are loaded,
+    renamed and deleted with their site named (`site`), so the robot refuses them once another
+    site is active, and they wait while a site is being used or mapped. A route picked under a
+    site that is closed, or whose routes could not be listed, gives way to the site's detail.
+  - Using a site (`load_site`) asks whether the robot was switched on at the site's start point
+    (`origin`), unless the robot localizes from tags; loading takes up to a minute and the button
+    says so. The route drawn on the map goes with the old site. A site loaded but not localized
+    at its start point says the robot's reason (`not localized: ...`), on the page and in the
+    site's detail, and points to "Set di titik awal" to try again.
+  - A new site is named (the route name rule, a name taken is refused), confirmed and mapped from
+    where the robot stands (`mapping_start`); the page closes to the drive screen, which says to
+    drive slowly in REMOTE.
+  - The active site's detail holds its tools: the charging point (`mark_dock`, no longer in the
+    page's header), localizing from a tag, recording tags, setting the robot at the start point,
+    continuing the map, and mapping it again (after a warning: its routes go to the robot's
+    archive).
+  - A site that is not the active one is renamed (`rename_site`) or deleted (`delete_site`, after
+    a warning: the robot moves it to its archive). The active one is neither, and says why.
+  - While a route runs, a route is recorded, the robot docks or charges, or a site is mapped, the
+    site changes are off with the reason above them. The robot's refusals of the site commands
+    show in the handheld's words, one line, without paths.
+  - A robot without `list_sites` keeps the routes page as it was.
+  - The pretend robot (`tool/dummy_robot`) has three sites to try it with, and answers and
+    refuses the site commands as the Dharma bridge does.
+- Mapping on the drive screen, when the robot offers `mapping_stop`: while the state carries
+  `mapping`, the pill shows the site and the mapper's figures (`PETA mall_b · 1234 m² · 412
+  scan`; a robot not in REMOTE turns it to a warning, and so do refused scans for a few seconds
+  after their count rose: the mapper refuses some whenever a map correction runs), and the bar
+  has Save (`mapping_save`), Finish (`mapping_stop {"save": true}`) and Discard (Buang,
+  `mapping_stop {"save": false}`, after a confirmation drawn red like the app's deletions, its
+  Batal apart from the tool's name) instead of its usual tools. A patrol or a recording under way
+  keeps its own tools. The status bar shows the active site (SITUS), the bar's Routes is Sites,
+  and when the active site changes the map forgets the trail, the scans and the route it drew.
 - A red *STOP not confirmed* banner ("STOP NOT CONFIRMED - use the robot's hardware stop", in
   Indonesian "STOP BELUM TERKONFIRMASI - pakai stop darurat di robot") when the robot has not
   confirmed a STOP 300 ms after the press, or at once when nothing could be sent. A STOP counts as
@@ -126,6 +164,10 @@ All notable changes to this app are written down here. The format follows
 
 ### Changed
 
+- A command the robot refuses for a reason the app knows (a route running, a recording, docking,
+  a mapping, an unknown or the active site, a missing service) says so in the handheld's words, on
+  the drive screen and on the routes page; any other refusal stays as the robot said it. The
+  question before deleting a route names the route, not the robot's file path.
 - The joystick goes out at most once per 10 ms. A change within 10 ms of the last joystick goes
   when the 10 ms end, with the sticks as they are then, so it is late by less than 10 ms and never
   lost; a zero goes at once. A gamepad no longer pushes hundreds of joysticks a second to the
@@ -187,9 +229,54 @@ All notable changes to this app are written down here. The format follows
   The Android launcher label stays "Dharma Controller", fixed in the manifest when the app is
   built. New dependencies: `image_picker` (with `image_picker_android`, for the photo picker) and
   `path_provider`.
+- Less work per state of the robot (ten a second), nothing new to see:
+  - The drive screen builds only what a state changes: the map and the camera follow every state,
+    the status bar and the bottom bar only what they show, the layout only the link, the session,
+    the charging lock and the sticks. The rail with STOP follows every state as before.
+  - The connect page under the drive screen, and the inspection and patrol page, are built only
+    when what they show changes.
+  - The gait menu and the actions drawer are built only while open or sliding shut.
+  - The map keeps its trail as one path in metres and its labels between paints, and no longer
+    copies its scans per build.
+  - The panel opacity and stop time sliders save once a drag, as the camera rate did.
+  - Route lists sort by when each route was recorded read once, and keep each route's line;
+    text styles are built once a look.
+- Larger touch targets, readable banners and status bar for bright sites and gloves:
+  - Theme: spacing (`Gap`) and target (`Hit`: 48 for a finger, 56 for a glove) tokens; small
+    text 13 and micro 11.5; buttons at least 48 high in 15 w700 words; padded tap targets; words
+    on orange in `onRemote` (4.90:1 light, 8.85:1 dark, was white at 3.68:1 in light), on yellow
+    in `onCaution`, the deep red `stopStrong` under white (6.54:1). A test checks every pair in
+    both looks (text 4.5:1, disabled 3:1). One `StatusBanner` (info, caution, danger, ok) and one
+    `confirmAction` (Batal on the left, the action on the right, both 56) for the whole app.
+  - Drive screen: the status bar drops whole cells, least needed first (health, field, site,
+    localization, internet, signal; the battery stays), instead of shrinking all its words; it
+    is 48 high, labels 11, values 14. The bottom bar is 56 high, its tools 56x48. With sites
+    the idle bar shows Lokasi only while the robot is not localized, and Tag is in the active
+    site's detail (both stay in the Situs page). The rail's tiles grow to 56 where there is
+    room; STOP keeps its size and place. The view buttons are 48 high. Obstacle avoidance off
+    and charging are solid banners with 44 high buttons; the figures over the picture sit on a
+    see-through plate. Dock, undock, avoidance off and leaving ask through `confirmAction`;
+    STOP never asks.
+  - Situs & rute page, inspection & patrol page: a 56 header with a 48 back button
+    (`PageScaffold`). A route's "Ganti nama" and red "Hapus" are apart, 48 high; "Muat rute" is
+    56 high. Route rows 56, site rows 64.
+  - Start screen: the message under the steps has three lines, so the longest refusal is whole;
+    the connect button is 56 high; the version (three taps for the admin settings) is a finger
+    high.
+  - Settings: tabs 52 high (48 on a Retroid, so that leaving the robot stays in view), rows 56,
+    the panels over the picture at least 60 % solid (an older, thinner setting reads as 60 %).
+  - Patrol: switches, finding types, models and adding a type are 56 high; a type's dialog
+    answers Batal left and Simpan right, deleting beside its title.
+  - Tests measure every touch target of every screen at 667x375 (Retroid Pocket) and 960x600
+    (Skydroid G12) with the app's own letters, and check that nothing overflows.
 
 ### Fixed
 
+- The link card's Disconnect and Retry (busy, refused, unreachable) stand one above the other
+  when the glove-sized buttons do not fit side by side, instead of running off the card.
+- The bottom bar beside the touch sticks low on the G12's screen ran off its end: with the
+  glove-sized tools the AUTO / REMOTE switch and the settings did not fit. The switch now shrinks
+  as far as needed; where they fit, nothing changes.
 - The link's timing runs on a steady clock (the wall time once, then a stopwatch): setting the
   handheld's clock, by network time or by hand, stalled the STOP resends, the joystick's
   keepalive, the ping, the command timeouts and the lost check until the clock caught up. The

@@ -76,21 +76,26 @@ class RouteInfo {
   /// (`2026-10-15/093012_path.csv`, Dharma's `2026-10-15_09-30-12.csv`; a name given in that form
   /// then reads as its title says), else as the robot says (the time its file was made).
   DateTime? get recorded {
-    final m = RegExp(r'(\d{4})-(\d{2})-(\d{2})[/_](\d{2})-?(\d{2})-?(\d{2})').firstMatch(file);
+    final m = _recordedAt.firstMatch(file);
     if (m == null) return created;
     final v = [for (var i = 1; i <= 6; i++) int.parse(m.group(i)!)];
     return DateTime(v[0], v[1], v[2], v[3], v[4], v[5]);
   }
 
   /// The file's own name, without its folder and `.csv`: the name the robot keeps it under.
-  String get stem => file.split('/').last.replaceAll(RegExp(r'\.csv$'), '');
+  String get stem => file.split('/').last.replaceAll(_csv, '');
 
   /// A name for it from its file: the [stem], without the `_path` of a recorded route's own
   /// (`093012_path.csv`); a name given to it stays whole.
   String get baseName {
     final stem = this.stem;
-    return RegExp(r'^\d+_path$').hasMatch(stem) ? stem.substring(0, stem.length - 5) : stem;
+    return _pathStem.hasMatch(stem) ? stem.substring(0, stem.length - 5) : stem;
   }
+
+  // compiled once: a list of routes asks every route these, each time it is sorted or built
+  static final _recordedAt = RegExp(r'(\d{4})-(\d{2})-(\d{2})[/_](\d{2})-?(\d{2})-?(\d{2})');
+  static final _csv = RegExp(r'\.csv$');
+  static final _pathStem = RegExp(r'^\d+_path$');
 
   /// It still has the name it was recorded under, none given to it: the dummy's time and `_path`
   /// (`093012_path`), or Dharma's date and time (`2026-10-15_09-30-12`, `-1` after it when two

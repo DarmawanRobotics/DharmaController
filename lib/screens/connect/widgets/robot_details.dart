@@ -11,7 +11,9 @@ import 'link_stepper.dart';
 import 'robot_fact.dart';
 
 /// The robot this handheld drives, in words: its name and facts, how far the connection got
-/// (Wi-Fi, robot, link), what to do about it, and the connect button.
+/// (Wi-Fi, robot, link), what to do about it (three lines, whole), and the connect button (a
+/// glove high). On a [short] screen (a Retroid's 375) the name is smaller and the gaps tighter,
+/// so that all of it keeps its size.
 class RobotDetails extends StatelessWidget {
   const RobotDetails({
     super.key,
@@ -24,6 +26,7 @@ class RobotDetails extends StatelessWidget {
     required this.auto,
     required this.onConnect,
     required this.onCancel,
+    this.short = false,
   });
 
   final Services services;
@@ -43,6 +46,12 @@ class RobotDetails extends StatelessWidget {
   final bool auto;
   final VoidCallback onConnect;
   final VoidCallback onCancel;
+
+  /// Little height for it: a smaller name, tighter gaps.
+  final bool short;
+
+  /// The message's letters and lines.
+  static const _messageSize = 14.0, _messageLine = 1.35;
 
   @override
   Widget build(BuildContext context) {
@@ -91,16 +100,16 @@ class RobotDetails extends StatelessWidget {
             style: Txt.micro.copyWith(color: Palette.auto, letterSpacing: 2),
           ),
         ),
-        const SizedBox(height: 8),
+        SizedBox(height: short ? Gap.xs : Gap.s),
         FittedBox(
           fit: BoxFit.scaleDown,
           alignment: Alignment.centerLeft,
           child: Text(
             robot.name,
-            style: Txt.display.copyWith(fontSize: 48, letterSpacing: 0.2, height: 1),
+            style: Txt.display.copyWith(fontSize: short ? 38 : 48, letterSpacing: 0.2, height: 1),
           ),
         ),
-        const SizedBox(height: 12),
+        SizedBox(height: short ? Gap.s : Gap.m),
         Wrap(
           spacing: 8,
           runSpacing: 8,
@@ -128,21 +137,27 @@ class RobotDetails extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 22),
+        SizedBox(height: short ? Gap.m : 22),
         LinkStepper(
           steps: [(wifi, s.t('step_wifi')), (found, s.t('step_robot')), (link, s.t('step_link'))],
         ),
-        const SizedBox(height: 12),
+        SizedBox(height: short ? Gap.s : Gap.m),
+        // three lines: a refusal or a hint is whole, and the button below stays put
         SizedBox(
-          height: 34,
+          height: 3 * _messageSize * _messageLine,
           child: Text(
             message,
-            maxLines: 2,
+            key: const ValueKey('connect-message'),
+            maxLines: 3,
             overflow: TextOverflow.ellipsis,
-            style: Txt.body.copyWith(color: messageColor, fontSize: 14),
+            style: Txt.body.copyWith(
+              color: messageColor,
+              fontSize: _messageSize,
+              height: _messageLine,
+            ),
           ),
         ),
-        const SizedBox(height: 10),
+        SizedBox(height: short ? Gap.xs : 10),
         ConnectButton(
           connecting: connecting,
           label: connecting ? s.t('cancel') : (failed ? s.t('retry') : s.t('connect')),

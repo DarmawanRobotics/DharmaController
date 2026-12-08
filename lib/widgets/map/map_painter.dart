@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../protocol/messages.dart';
 import '../../theme/theme.dart';
 import 'lidar_scan.dart';
+import 'map_paint_cache.dart';
 
 class MapPainter extends CustomPainter {
   MapPainter({
@@ -25,15 +26,19 @@ class MapPainter extends CustomPainter {
     required this.modeColor,
     required this.compact,
     required this.area,
+    required this.cache,
   });
+
+  /// Kept by the map's State from paint to paint: the trail's path, the laid-out labels.
+  final MapPaintCache cache;
 
   /// The part of the canvas that shows; [center] is drawn in its middle.
   final Rect area;
 
-  /// Lidar scans, oldest first; the newest is drawn brightest.
+  /// Lidar scans, oldest first; the newest is drawn brightest. The map's own list, not a copy.
   final List<LidarScan> scans;
 
-  /// Bumped per scan: tells shouldRepaint that [scans] changed.
+  /// Bumped whenever [scans] changes: tells shouldRepaint that it did.
   final int scanCount;
   final String colorMode;
   final List<RoutePoint> route;
@@ -122,22 +127,7 @@ class MapPainter extends CustomPainter {
       );
     }
 
-    if (trail.length > 1) {
-      final first = toScreen(trail.first.dx, trail.first.dy);
-      final path = Path()..moveTo(first.dx, first.dy);
-      for (final p in trail.skip(1)) {
-        final o = toScreen(p.dx, p.dy);
-        path.lineTo(o.dx, o.dy);
-      }
-      canvas.drawPath(
-        path,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = compact ? 1.2 : 1.8
-          ..strokeJoin = StrokeJoin.round
-          ..color = Palette.remote.withValues(alpha: 0.6),
-      );
-    }
+    if (trail.length > 1) _trail(canvas);
 
     if (route.length > 1) _route(canvas, toScreen);
     for (final m in marks) {
@@ -145,6 +135,47 @@ class MapPainter extends CustomPainter {
     }
     _robot(canvas, at, pose.yaw + rotation);
     if (!compact) _scaleBar(canvas, size);
+  }
+
+  /// The view's map from map metres to the canvas, as a 4x4 matrix (column-major): what toScreen
+  /// in [paint] does, [center] in [origin], [scale] pixels a metre, the map turned [rotation]
+  /// counter-clockwise, north up the screen.
+  static Float64List mapToCanvas({
+    required Offset center,
+    required double scale,
+    required double rotation,
+    required Offset origin,
+  }) {
+    // x' = c x - s y + tx, y' = -s x - c y + ty
+    final c = math.cos(rotation) * scale, s = math.sin(rotation) * scale;
+    return Float64List.fromList([
+      c, -s, 0, 0, //
+      -s, -c, 0, 0, //
+      0, 0, 1, 0, //
+      origin.dx - c * center.dx + s * center.dy,
+      origin.dy + s * center.dx + c * center.dy,
+      0,
+      1,
+    ]);
+  }
+
+  /// Where the robot has been: the path in map metres [cache] keeps, drawn through the view's
+  /// transform, its line as wide on screen as ever.
+  void _trail(Canvas canvas) {
+    canvas
+      ..save()
+      ..transform(
+        mapToCanvas(center: center, scale: scale, rotation: rotation, origin: area.center),
+      )
+      ..drawPath(
+        cache.trail(trail),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = (compact ? 1.2 : 1.8) / scale
+          ..strokeJoin = StrokeJoin.round
+          ..color = Palette.remote.withValues(alpha: 0.6),
+      )
+      ..restore();
   }
 
   /// One scan as coloured points: transformed, culled and sorted into colour buckets in flat
@@ -378,17 +409,9 @@ class MapPainter extends CustomPainter {
     _label(canvas, '${metres.round()} m', left.translate(length + 6, -8));
   }
 
-  void _label(Canvas canvas, String text, Offset at, {Color? color}) {
-    final painter = TextPainter(
-      text: TextSpan(
-        text: text,
-        style: Txt.small.copyWith(color: color ?? Palette.text),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    painter.paint(canvas, at);
-    painter.dispose();
-  }
+  /// [text] at [at], laid out once while [cache] keeps it.
+  void _label(Canvas canvas, String text, Offset at, {Color? color}) =>
+      cache.label(text, Txt.small.copyWith(color: color ?? Palette.text)).paint(canvas, at);
 
   /// Not localized: lidar around the robot, robot low in the middle looking up.
   void _robotCentric(Canvas canvas, Size size) {
@@ -416,6 +439,8 @@ class MapPainter extends CustomPainter {
   @override
   bool shouldRepaint(MapPainter old) =>
       old.scanCount != scanCount ||
+      !identical(old.scans, scans) || // the lidar turned on or off
+      !identical(old.trail, trail) ||
       old.colorMode != colorMode ||
       old.route != route ||
       old.trailLength != trailLength ||

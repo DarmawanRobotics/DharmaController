@@ -44,11 +44,12 @@ class ModeSwitch extends StatelessWidget {
         Opacity(
           // the robot's own charging program has the robot: greyed, a tap does nothing
           opacity: state.dockLocked ? 0.4 : 1,
+          // as tall as the bar inside its edge: each side a whole finger high
           child: Segments<String>(
             key: const ValueKey('mode-switch'),
-            height: 40,
+            height: 54,
             minWidth: 76,
-            fontSize: 13,
+            fontSize: 14,
             busy: c.busy.contains('set_mode'),
             segments: [
               Segment('auto', s.t('mode_auto'), color: Palette.auto, icon: Icons.route_rounded),
@@ -69,9 +70,13 @@ class ModeSwitch extends StatelessWidget {
 }
 
 /// Why the robot does not move as asked while it is driven in REMOTE: an obstacle stops it
-/// ("Terhalang"), slows it ("Diperlambat 40%"), or its scan cannot be trusted ("Sensor").
+/// ("Terhalang"), slows it ("Diperlambat 40%"), or its scan cannot be trusted ("Sensor"). A
+/// solid chip, so its words read on any picture.
 class HoldBackChip extends StatelessWidget {
   const HoldBackChip({super.key, required this.s, required this.why, this.scale});
+
+  /// The chip's fill for [why]; its words are [Palette.onCaution] on either.
+  static Color fill(String why) => why == 'blocked' ? Palette.stop : Palette.caution;
 
   final Services s;
 
@@ -83,12 +88,14 @@ class HoldBackChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ink = Palette.onCaution;
     return Container(
       key: ValueKey('hold-back-$why'),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: (why == 'blocked' ? Palette.stop : Palette.caution).withValues(alpha: 0.92),
+        color: fill(why),
         borderRadius: BorderRadius.circular(Shape.control),
+        boxShadow: const [BoxShadow(color: Color(0x40000000), blurRadius: 8, offset: Offset(0, 2))],
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -99,13 +106,13 @@ class HoldBackChip extends StatelessWidget {
               'slowed' => Icons.speed_rounded,
               _ => Icons.sensors_off_rounded,
             },
-            size: 15,
-            color: Colors.white,
+            size: 18,
+            color: ink,
           ),
-          const SizedBox(width: 5),
+          const SizedBox(width: 6),
           Text(
             ModeSwitch.holdBackText(s, why, scale),
-            style: Txt.label.copyWith(color: Colors.white, fontWeight: FontWeight.w700),
+            style: Txt.label.copyWith(fontSize: 14, color: ink, fontWeight: FontWeight.w700),
           ),
         ],
       ),

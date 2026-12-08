@@ -50,6 +50,52 @@ void main() {
     expect(lightPalette.brightness, Brightness.light);
   });
 
+  test('a text style is built once a palette; another palette builds it again', () {
+    Palette.use(darkPalette);
+    final styles = [
+      Txt.display,
+      Txt.title,
+      Txt.body,
+      Txt.label,
+      Txt.small,
+      Txt.micro,
+      Txt.figure,
+      Txt.button,
+    ];
+    // read in nearly every build: time 100000 reads of each, kept so none is optimized away
+    final kept = List<TextStyle?>.filled(8, null);
+    final watch = Stopwatch()..start();
+    for (var i = 0; i < 100000; i++) {
+      kept[0] = Txt.display;
+      kept[1] = Txt.title;
+      kept[2] = Txt.body;
+      kept[3] = Txt.label;
+      kept[4] = Txt.small;
+      kept[5] = Txt.micro;
+      kept[6] = Txt.figure;
+      kept[7] = Txt.button;
+    }
+    watch.stop();
+    debugPrint(
+      'perf: 800000 text style reads in ${watch.elapsedMilliseconds} ms '
+      '(${kept.whereType<TextStyle>().length} styles)',
+    );
+    expect(identical(Txt.body, Txt.body), isTrue);
+    expect(identical(Txt.display, styles[0]), isTrue);
+    expect(identical(Txt.figure, styles[6]), isTrue);
+    expect(identical(Txt.button, styles[7]), isTrue);
+
+    Palette.use(lightPalette);
+    expect(identical(Txt.body, styles[2]), isFalse);
+    expect(Txt.body.color, lightPalette.text);
+    expect(Txt.small.color, lightPalette.muted);
+    expect(Txt.micro.color, lightPalette.muted);
+    expect(Txt.figure.fontFeatures, styles[6].fontFeatures);
+    expect(identical(Txt.button, styles[7]), isFalse);
+    expect((Txt.button.fontSize, Txt.button.color), (15, lightPalette.text));
+    expect(identical(Txt.body, Txt.body), isTrue);
+  });
+
   testWidgets('another palette reaches constant widgets and quiet painters', (tester) async {
     Palette.use(darkPalette);
     await tester.pumpWidget(

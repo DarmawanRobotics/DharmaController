@@ -38,11 +38,12 @@ class ActionRail extends StatelessWidget {
       decoration: glassBox(s.settings.panelOpacity),
       child: LayoutBuilder(
         builder: (context, box) {
-          // the tiles share what STOP leaves, 30 to 46 px each
+          // the tiles share what STOP leaves, up to a glove's 56 each; on a short screen they
+          // stay all in view (five on a Retroid get about 33 each) rather than scroll
           const stop = 50.0, pad = 7.0, gap = 4.0;
           final count = basic.length + (gaits.isEmpty ? 0 : 1) + (drawer ? 1 : 0);
           final room = box.maxHeight - 2 * pad - 2 - stop - 8 - gap * math.max(0, count - 1);
-          final tile = count == 0 ? 40.0 : (room / count).clamp(30.0, 46.0);
+          final tile = count == 0 ? 40.0 : (room / count).clamp(30.0, Hit.glove);
           // STOP stays outside the scrolling tiles: a finger that slides on it must not scroll
           return Column(
             children: [

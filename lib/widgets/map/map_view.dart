@@ -7,6 +7,7 @@ import '../../protocol/messages.dart';
 import '../../theme/theme.dart';
 import 'lidar_scan.dart';
 import 'lidar_stats.dart';
+import 'map_paint_cache.dart';
 import 'map_painter.dart';
 import 'map_viewport.dart';
 
@@ -73,9 +74,14 @@ class _MapViewState extends State<MapView> {
   late Listenable _changes = _merge();
   Size _size = Size.zero;
 
-  /// The newest scans, oldest first; [_tick] repaints when one arrives.
+  /// The newest scans, oldest first. The painter gets this list, not a copy: [_scansVersion] tells
+  /// it that the list changed, and [_tick] repaints when a scan arrives.
   final _scans = <LidarScan>[];
+  int _scansVersion = 0;
   final _tick = ValueNotifier<int>(0);
+
+  /// The trail's path and the labels, from one paint to the next.
+  final _paintCache = MapPaintCache();
   DateTime? _lastScan;
   double _hz = 0;
 
@@ -91,6 +97,7 @@ class _MapViewState extends State<MapView> {
   void dispose() {
     widget.points.removeListener(_onScan);
     _tick.dispose();
+    _paintCache.dispose();
     super.dispose();
   }
 
@@ -99,7 +106,7 @@ class _MapViewState extends State<MapView> {
     if (points == null) {
       _scans.clear();
       _hz = 0;
-      _tick.value++;
+      _tick.value = ++_scansVersion;
       return;
     }
     final now = DateTime.now();
@@ -112,7 +119,7 @@ class _MapViewState extends State<MapView> {
     _scans.add(LidarScan(points, widget.pose));
     final keep = widget.afterglow ? _keep : 1;
     if (_scans.length > keep) _scans.removeRange(0, _scans.length - keep);
-    _tick.value++;
+    _tick.value = ++_scansVersion;
   }
 
   /// Twist of the fingers before the map starts turning, and the turn that snaps north.
@@ -140,6 +147,7 @@ class _MapViewState extends State<MapView> {
       oldWidget.points.removeListener(_onScan);
       widget.points.addListener(_onScan);
       _scans.clear();
+      _scansVersion++; // built next: no notice needed
     }
     if (oldWidget.viewport != widget.viewport || oldWidget.route != widget.route) {
       _changes = _merge();
@@ -288,8 +296,8 @@ class _MapViewState extends State<MapView> {
                 children: [
                   CustomPaint(
                     painter: MapPainter(
-                      scans: widget.lidar ? List.of(_scans) : const [],
-                      scanCount: _tick.value,
+                      scans: widget.lidar ? _scans : const [],
+                      scanCount: _scansVersion,
                       colorMode: widget.colorMode,
                       route: widget.route.value,
                       trail: widget.trail,
@@ -303,6 +311,7 @@ class _MapViewState extends State<MapView> {
                       modeColor: widget.modeColor,
                       compact: widget.compact,
                       area: _area,
+                      cache: _paintCache,
                     ),
                   ),
                   if (!widget.compact &&

@@ -3,15 +3,19 @@ import 'package:material_ui/material_ui.dart';
 import '../../../app/services.dart';
 import '../../../net/teleop_client.dart';
 import '../../../theme/theme.dart';
+import '../../../widgets/build_probe.dart';
 import '../../../widgets/tile.dart';
 import '../../patrol/inspection_look.dart';
 import '../drive_controller.dart';
 import '../drive_layout.dart';
+import '../mapping_tools.dart';
 import 'mode_switch.dart';
 
-/// AUTO / REMOTE on the left, the speed on the right, and in the middle only the tools that
+/// AUTO / REMOTE on the left, the settings on the right, and in the middle only the tools that
 /// apply now: recording a route (finish, stop point, PTZ pose, tags), a patrol under way (pause
-/// or resume, end), else record, tags, localize, routes, start; and the inspection page.
+/// or resume, end), mapping a site (save, finish, cancel), else record, tags, localize, routes
+/// (or sites), start; and the inspection page. With sites the tags and, once the robot is
+/// localized, localizing are in the active site's detail on the sites page, not here.
 class BottomBar extends StatelessWidget {
   const BottomBar({
     super.key,
@@ -31,15 +35,44 @@ class BottomBar extends StatelessWidget {
   Services get s => c.s;
   TeleopClient get client => c.client;
 
+  /// The bar's height: a glove's.
+  static const height = Hit.glove;
+
+  /// Everything the bar shows of the robot, as plain values: the drive screen builds the bar
+  /// again only when this changes, not for a state that only moved the robot.
+  static Object? pick(DriveController c) {
+    final client = c.client;
+    final state = client.state;
+    final look = inspectionLook(state.inspection);
+    return (
+      client.welcome,
+      client.status == LinkStatus.connected && state.seq != 0,
+      state.mode,
+      state.field,
+      state.localized,
+      state.recording,
+      state.nav,
+      state.dockLocked,
+      state.mapping?.site,
+      look.color,
+      look.icon,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    BuildProbe.hit('drive.bottom');
     final state = client.state;
     final welcome = client.welcome;
     bool has(String command) => welcome?.has(command) ?? false;
     bool busy(String command) => c.busy.contains(command);
+    // with sites, the active site's detail has the tags and localizing
+    final sites = has('list_sites');
     final recording = state.recording;
     final paused = state.navPaused;
     final patrolling = !DriveController.idleNav.contains(state.nav) || paused;
+    // a recording or a patrol keeps its own tools (the way to end it) while a site is mapped
+    final mapping = has('mapping_stop') ? state.mapping : null;
     final inspection = inspectionLook(state.inspection);
     // the robot's own charging program has the robot: no start or resume of a patrol
     final locked = c.dockLocked;
@@ -50,15 +83,17 @@ class BottomBar extends StatelessWidget {
       Color? tint,
       bool active = false,
       bool isBusy = false,
+      Key? key,
     }) => Tile(
+      key: key,
       icon: icon,
       label: label,
       onPressed: onPressed,
       tint: tint,
       active: active,
       busy: isBusy,
-      width: 50,
-      height: 42,
+      width: Hit.glove,
+      height: Hit.min,
       framed: false,
     );
 
@@ -123,6 +158,32 @@ class BottomBar extends StatelessWidget {
             () => c.run('nav_stop', label: s.t('nav_ended')),
             isBusy: busy('nav_stop'),
           ),
+      ] else if (mapping != null) ...[
+        if (has('mapping_save'))
+          tool(
+            Icons.save_rounded,
+            s.t('act_map_save'),
+            c.mappingBusy ? null : () => c.saveMap(mapping.site),
+            tint: Palette.auto,
+            isBusy: busy(MappingTools.saving),
+            key: const ValueKey('mapping-save'),
+          ),
+        tool(
+          Icons.check_circle_rounded,
+          s.t('act_map_finish'),
+          c.mappingBusy ? null : () => c.finishMap(mapping.site),
+          tint: Palette.ok,
+          isBusy: busy(MappingTools.finishing),
+          key: const ValueKey('mapping-finish'),
+        ),
+        tool(
+          Icons.close_rounded,
+          s.t('act_map_cancel'),
+          c.mappingBusy ? null : () => c.cancelMap(mapping.site),
+          tint: Palette.stop,
+          isBusy: busy(MappingTools.cancelling),
+          key: const ValueKey('mapping-cancel'),
+        ),
       ] else ...[
         if (has('record_start'))
           tool(
@@ -132,21 +193,26 @@ class BottomBar extends StatelessWidget {
             tint: Palette.stop,
             isBusy: busy('record_start'),
           ),
-        if (has('record_tags'))
+        if (has('record_tags') && !sites)
           tool(
             Icons.qr_code_2_rounded,
             s.t('act_tags'),
             () => c.run('record_tags', label: s.t('tags_recorded')),
             isBusy: busy('record_tags'),
           ),
-        if (has('localize'))
+        // not localized: here as well, at hand
+        if (has('localize') && (!sites || !state.localized))
           tool(
             Icons.my_location_rounded,
             s.t('act_localize'),
             () => c.run('localize', label: s.t('localized')),
             isBusy: busy('localize'),
+            key: const ValueKey('bar-localize'),
           ),
-        if (has('list_routes') && has('load_route'))
+        // with sites the page is "Sites & routes"
+        if (sites)
+          tool(Icons.location_city_rounded, s.t('act_sites'), onOpenRoutes)
+        else if (has('list_routes') && has('load_route'))
           tool(Icons.route_rounded, s.t('act_routes'), onOpenRoutes),
         if (has('nav_start'))
           tool(
@@ -161,33 +227,49 @@ class BottomBar extends StatelessWidget {
         tool(inspection.icon, s.t('act_inspection'), onOpenPatrol, tint: inspection.color),
     ];
 
+    const dividerWidth = 1 + 2 * 6.0;
     Widget divider() => Container(
       width: 1,
-      height: 26,
+      height: 32,
       margin: const EdgeInsets.symmetric(horizontal: 6),
       color: Palette.line,
     );
     return Center(
       child: Container(
-        height: 52,
+        height: height,
         padding: const EdgeInsets.symmetric(horizontal: 6),
         decoration: glassBox(s.settings.panelOpacity),
-        // AUTO / REMOTE and the settings stay put; only the tools between them scroll
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ModeSwitch(c: c),
-            divider(),
-            Flexible(
-              child: SingleChildScrollView(
-                key: const ValueKey('bar-tools'),
-                scrollDirection: Axis.horizontal,
-                child: Row(mainAxisSize: MainAxisSize.min, children: tools),
-              ),
-            ),
-            if (tools.isNotEmpty) divider(),
-            tool(Icons.settings_rounded, s.t('act_settings'), onOpenSettings),
-          ],
+        // AUTO / REMOTE and the settings stay put; only the tools between them scroll. A bar
+        // too short for the switch and the settings (beside the touch sticks, large text) shrinks
+        // the switch to fit rather than run off its end.
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final room =
+                constraints.maxWidth - Hit.glove - dividerWidth * (tools.isNotEmpty ? 2 : 1);
+            return Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: room < 0 ? 0 : room),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: ModeSwitch(c: c),
+                  ),
+                ),
+                divider(),
+                Flexible(
+                  child: SingleChildScrollView(
+                    key: const ValueKey('bar-tools'),
+                    scrollDirection: Axis.horizontal,
+                    child: Row(mainAxisSize: MainAxisSize.min, children: tools),
+                  ),
+                ),
+                if (tools.isNotEmpty) divider(),
+                tool(Icons.settings_rounded, s.t('act_settings'), onOpenSettings),
+              ],
+            );
+          },
         ),
       ),
     );

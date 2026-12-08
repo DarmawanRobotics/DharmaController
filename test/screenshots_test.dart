@@ -26,6 +26,7 @@ import 'package:flutter_teleop/screens/drive/widgets/action_drawer.dart';
 import 'package:flutter_teleop/screens/patrol/patrol_screen.dart';
 import 'package:flutter_teleop/screens/routes/routes_screen.dart';
 import 'package:flutter_teleop/screens/settings/settings_screen.dart';
+import 'package:flutter_teleop/screens/settings/widgets/settings_page.dart';
 import 'package:flutter_teleop/theme/theme.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -198,11 +199,29 @@ Future<CommandResult> _robot(
       {'name': 'spill', 'desc': 'liquid, a wet patch or a puddle', 'report': true, 'builtin': true},
       {'name': 'stain', 'desc': 'a dry dirty mark or smear', 'report': false, 'builtin': true},
     ]),
+    'list_sites' => const CommandResult(true, '3 sites', [
+      {
+        'site': 'grand_mall',
+        'active': true,
+        'map': true,
+        'mapped': 1792396800.0,
+        'routes': 3,
+        'dock': true,
+      },
+      {'site': 'office_tower', 'active': false, 'map': true, 'mapped': 1791100000.0, 'routes': 1},
+      {'site': 'plaza_timur', 'active': false, 'map': false, 'routes': 0},
+    ]),
     'list_routes' => const CommandResult(true, '', [
       '/home/robot/sites/2026-10-15/093012_path.csv',
       '/home/robot/sites/2026-10-15/141508_path.csv',
       '/home/robot/sites/2026-10-16/061744_path.csv',
     ]),
+    // the active site's routes are the mall loop
+    'route_info' when args['site'] == null => CommandResult(true, '', {
+      'points': [
+        for (final p in _route()) [p.x, p.y, p.dwell],
+      ],
+    }),
     _ => const CommandResult(true, ''),
   };
 }
@@ -331,7 +350,9 @@ void main() {
     final services = await _services(tester);
     await _show(tester, SettingsScreen(services: services, admin: true));
     final address = find.text('Port');
-    await tester.scrollUntilVisible(address, 120, scrollable: find.byType(Scrollable).first);
+    // the section's list, not the column of tabs beside it
+    final list = find.descendant(of: find.byType(SettingsPage), matching: find.byType(Scrollable));
+    await tester.scrollUntilVisible(address, 120, scrollable: list.first);
     await tester.pump(const Duration(milliseconds: 300));
     await _save(tester, '02_connection');
   });
@@ -365,6 +386,61 @@ void main() {
     await _save(tester, '06_routes');
   });
 
+  testWidgets('sites: using another site asks about its start point', skip: !_enabled, (
+    tester,
+  ) async {
+    final services = await _services(tester);
+    services.client.state = RobotState.fromJson({
+      ..._state(mode: 'remote', nav: 'NAV_INACTIVE'),
+      'localization': 'start (identity)',
+      'site': 'grand_mall',
+    });
+    await _show(tester, RoutesScreen(services: services, onRun: _robot));
+    // under the active site's routes: scrolled into view first
+    final other = find.byKey(const ValueKey('site-office_tower'), skipOffstage: false);
+    await tester.ensureVisible(other);
+    await tester.pump();
+    await tester.tap(other);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.byKey(const ValueKey('site-use')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await _save(tester, '06b_site_use');
+  });
+
+  testWidgets('sites: a route of another site', skip: !_enabled, (tester) async {
+    final services = await _services(tester);
+    await _show(tester, RoutesScreen(services: services, onRun: _robot));
+    final toggle = find.byKey(const ValueKey('site-toggle-office_tower'), skipOffstage: false);
+    await tester.ensureVisible(toggle);
+    await tester.pump();
+    await tester.tap(toggle);
+    await tester.pump(const Duration(milliseconds: 400));
+    final route = find.byKey(
+      const ValueKey('route-office_tower-/home/robot/sites/2026-10-15/093012_path.csv'),
+      skipOffstage: false,
+    );
+    await tester.ensureVisible(route);
+    await tester.pump();
+    await tester.tap(route);
+    await tester.pump(const Duration(milliseconds: 400));
+    await _save(tester, '06c_site_route');
+  });
+
+  testWidgets('sites: a route of the active site', skip: !_enabled, (tester) async {
+    final services = await _services(tester, welcome: _s10Welcome);
+    services.client.state = RobotState.fromJson({
+      ..._state(nav: 'NAV_INACTIVE'),
+      'site': 'grand_mall',
+    });
+    await _show(tester, RoutesScreen(services: services, onRun: _robot));
+    await tester.tap(
+      find.byKey(const ValueKey('route-grand_mall-/home/robot/sites/2026-10-16/061744_path.csv')),
+    );
+    await tester.pump(const Duration(milliseconds: 400));
+    await _save(tester, '06d_site_route_own');
+  });
+
   testWidgets('inspection page and a new finding type', skip: !_enabled, (tester) async {
     final services = await _services(tester);
     services.client.state = RobotState.fromJson(_state());
@@ -382,11 +458,17 @@ void main() {
       'a bag, backpack or suitcase standing alone on the floor',
     );
     await _save(tester, '09_add_type');
+    // a type of its own being changed: deleting it beside the title, away from the answers
+    await tester.tap(find.byKey(const ValueKey('type-cancel')));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text('a dry dirty mark or smear'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await _save(tester, '09b_edit_type');
   });
 
   testWidgets('settings', skip: !_enabled, (tester) async {
     final services = await _services(tester);
-    await _show(tester, SettingsScreen(services: services));
+    await _show(tester, SettingsScreen(services: services, onLeave: () {}));
     await _save(tester, '10_settings');
   });
 
@@ -457,6 +539,18 @@ void main() {
       await _save(tester, '15_s10_docking');
     },
   );
+
+  testWidgets('main screen: the S10 mapping a new site', skip: !_enabled, (tester) async {
+    final services = await _services(tester, welcome: _s10Welcome);
+    services.client.routePoints.value = const [];
+    services.client.state = RobotState.fromJson({
+      ..._state(mode: 'remote', nav: 'NAV_INACTIVE'),
+      'site': 'plaza_timur',
+      'mapping': {'site': 'plaza_timur', 'scans': 412, 'rejected': 0, 'area': 1234.5},
+    });
+    await _show(tester, DriveScreen(services: services));
+    await _save(tester, '16_s10_mapping');
+  });
 
   testWidgets('main screen: the L1W with every action open', skip: !_enabled, (tester) async {
     final services = await _services(tester, welcome: {..._l1wWelcome, 'robot': 'l1w'});
