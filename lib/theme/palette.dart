@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'typography.dart';
+
 /// One set of the handheld's colours.
 class PaletteData {
   const PaletteData({
@@ -138,8 +140,12 @@ abstract final class Palette {
   /// The set in use.
   static PaletteData get now => _now;
 
-  /// Picks the set every colour comes from. The app is built again after it.
-  static void use(PaletteData data) => _now = data;
+  /// Picks the set every colour comes from, and forgets the text styles made of the old one. The
+  /// app is built again after it.
+  static void use(PaletteData data) {
+    _now = data;
+    Txt.forget();
+  }
 
   /// The set in use is a light one.
   static bool get light => _now.brightness == Brightness.light;
