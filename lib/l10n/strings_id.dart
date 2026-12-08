@@ -418,7 +418,8 @@ const stringsId = <String, String>{
   'route_rename_title': 'Ganti nama rute',
   'route_name_hint': 'mis. lobi_pagi',
   'route_renamed': 'Nama rute diganti',
-  'route_name_rule': '1-48 karakter: huruf kecil a-z, angka 0-9, _ atau -',
+  'route_name_rule':
+      '1-48 karakter: huruf kecil a-z, angka 0-9, _ atau -; diawali huruf atau angka',
   'hold_back_slowed': 'Diperlambat',
   'hold_back_slowed_to': 'Diperlambat {p}%',
   'field_limited_to': 'Diperlambat {p}%',
@@ -429,9 +430,9 @@ const stringsId = <String, String>{
   'docking_undocking': 'Keluar dari dock',
   'docking_failed': 'Docking gagal',
   'docking_charging': 'Mengisi',
-  'docking_locked': 'Hanya STOP aktif. STOP membatalkan program cas robot.',
+  'docking_locked': 'Robot tidak bisa digerakkan. STOP membatalkan program cas.',
   'dock_locked_hint':
-      'Robot di program cas: stik, AUTO/REMOTE dan gerakan dikunci, hanya STOP aktif',
+      'Robot di program cas: stik, AUTO/REMOTE dan gerakan dikunci. STOP membatalkan program cas',
   'dock_undocked_hint': 'Dorong stik atau tekan Berdiri untuk jalan',
   'dock_start': 'Dock',
   'dock_stop': 'Undock',

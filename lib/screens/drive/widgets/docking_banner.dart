@@ -7,7 +7,8 @@ import '../drive_controller.dart';
 
 /// Charging from the charging point while the docking is not idle: what it does, whether the
 /// robot charges and the robot's own words. While the robot's own program has the robot it says
-/// that only STOP works, and that STOP aborts that program. The one command that fits beside it:
+/// that the robot cannot be moved, and that STOP aborts that program. The one command that fits
+/// beside it:
 /// cancel on the way to the dock, undock on it.
 class DockingBanner extends StatelessWidget {
   const DockingBanner({super.key, required this.c});
@@ -60,7 +61,8 @@ class DockingBanner extends StatelessWidget {
                   Text(
                     s.t('docking_locked'),
                     style: Txt.micro.copyWith(color: Palette.caution),
-                    maxLines: 1,
+                    // the warning is whole on a small screen too
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
               ],

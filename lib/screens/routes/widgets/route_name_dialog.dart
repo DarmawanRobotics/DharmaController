@@ -3,9 +3,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../theme/theme.dart';
 
-/// Asks for a route's new name as the robot keeps it: 1-48 of a-z, 0-9, `_` and `-` (the robot
-/// adds `.csv`). What is typed turns lowercase, and its spaces into `_`; the rule shows under the
-/// field. Gives the name back, or null when cancelled.
+/// Asks for a route's new name as the robot keeps it: 1-48 of a-z, 0-9, `_` and `-`, a letter or
+/// a digit first (the robot adds `.csv`). What is typed turns lowercase, its spaces into `_`, and a
+/// `.csv` at its end goes; the rule shows under the field. Gives the name back, or null when
+/// cancelled.
 class RouteNameDialog extends StatefulWidget {
   const RouteNameDialog({super.key, required this.name, required this.t});
 
@@ -16,7 +17,7 @@ class RouteNameDialog extends StatefulWidget {
   /// The longest name the robot takes.
   static const maxLength = 48;
 
-  static final _rule = RegExp(r'^[a-z0-9_-]{1,48}$');
+  static final _rule = RegExp(r'^[a-z0-9][a-z0-9_-]{0,47}$');
 
   /// [text] as a name the robot takes (a trailing `.csv` dropped), or null when it breaks the rule.
   static String? valid(String text) {
@@ -87,11 +88,13 @@ class _RouteNameDialogState extends State<RouteNameDialog> {
   }
 }
 
-/// Lowercase, and a space becomes `_`: a route's name as the robot keeps it.
+/// Lowercase, a space becomes `_` and a `.csv` at the end goes (the robot adds it, and a pasted
+/// file name then fits the 48 letters): a route's name as the robot keeps it.
 class _RouteNameFormatter extends TextInputFormatter {
   @override
   TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
-    final text = newValue.text.toLowerCase().replaceAll(' ', '_');
+    var text = newValue.text.toLowerCase().replaceAll(' ', '_');
+    if (text.endsWith('.csv')) text = text.substring(0, text.length - 4);
     if (text == newValue.text) return newValue;
     // as long as before (all but a few letters): the cursor stays where it was
     return text.length == newValue.text.length

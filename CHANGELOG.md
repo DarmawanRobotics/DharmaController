@@ -132,6 +132,21 @@ All notable changes to this app are written down here. The format follows
 
 ### Fixed
 
+- While the robot's own charging program has the robot (`program` or `undocking`), Start and
+  Resume on the bottom bar are off and refused (they sent `set_mode auto` and `nav_start`), also
+  when the lock begins while the hand-over to AUTO is answered. Every robot action but the motor
+  stop and the robot's own dock, undock and charge commands is off too: other robots' take-control,
+  stand and balance actions went out. A move confirmed after the lock began stays home.
+- A thumb held on a touch stick through the charging lock does not drive when the lock ends; the
+  stick lives again once the thumb lifts.
+- The docking banner's warning wraps on a small screen, and says what holds: the robot cannot be
+  moved, STOP aborts its charging program (Undock and Cancel still go, so "only STOP works" was
+  wrong). The drawer's Dock is off while a docking already runs.
+- A renamed route is titled by its new name, its day under it: Dharma lists every route with the
+  time its file was made, so a renamed one kept showing its date. A route Dharma recorded
+  (`2026-10-15_09-30-12`) starts the rename dialog empty, as the dummy's do. A name starts with a
+  letter or a digit, as Dharma's rule asks, and a pasted name ending in `.csv` drops it and fits
+  the 48 letters.
 - The joystick repeats at 50 Hz and an unanswered STOP goes out every 20 ms, as meant: half a tick
   early now counts as on time (the timer fires a little late, so they went every other tick, about
   30 Hz).

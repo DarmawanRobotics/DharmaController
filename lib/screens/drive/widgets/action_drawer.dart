@@ -33,7 +33,7 @@ class ActionDrawer extends StatelessWidget {
     final basic = c.offer.basicActions;
     final language = s.settings.language;
     final connected = client.status == LinkStatus.connected;
-    final locked = c.dockLocked;
+    final dockingNow = client.state.docking;
     // three to a row, filling the drawer
     Widget tiles(List<Widget> Function(double width) build) => LayoutBuilder(
       builder: (context, box) => Wrap(
@@ -52,7 +52,7 @@ class ActionDrawer extends StatelessWidget {
             width: width,
             height: 54,
             busy: c.busy.contains(action.name),
-            onPressed: connected && !(locked && DriveController.movesRobot(action))
+            onPressed: connected && !c.waits(action)
                 ? () {
                     c.closeActions();
                     c.runAction(action);
@@ -77,7 +77,14 @@ class ActionDrawer extends StatelessWidget {
             height: 54,
             tint: command == 'dock_cancel' ? Palette.stop : null,
             busy: c.busy.contains(command),
-            onPressed: connected && client.welcome!.has(command)
+            // to the dock only from idle or after a failure, not while docking already runs
+            onPressed:
+                connected &&
+                    client.welcome!.has(command) &&
+                    (command != 'dock_start' ||
+                        dockingNow == null ||
+                        dockingNow.idle ||
+                        dockingNow.state == 'failed')
                 ? () {
                     c.closeActions();
                     c.dock(command);

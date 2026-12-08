@@ -6,6 +6,7 @@ import 'package:flutter_teleop/net/teleop_client.dart';
 import 'package:flutter_teleop/net/webrtc_video.dart';
 import 'package:flutter_teleop/protocol/messages.dart';
 import 'package:flutter_teleop/screens/drive/widgets/info_strip.dart';
+import 'package:flutter_teleop/screens/routes/route_words.dart';
 import 'package:flutter_teleop/screens/routes/routes_screen.dart';
 import 'package:flutter_teleop/screens/routes/widgets/route_name_dialog.dart';
 import 'package:flutter_teleop/theme/theme.dart';
@@ -19,9 +20,12 @@ const _newer = '/home/robot/sites/2026-10-16/061744_path.csv';
 
 /// The robot's routes and its answers; every command the page sent, in order.
 class RouteRobot {
-  RouteRobot(this.files);
+  RouteRobot(this.files, {Map<String, num>? created}) : created = created ?? {};
 
   final List<String> files;
+
+  /// When each file was made, as Dharma's list says (seconds); the dummy says nothing.
+  final Map<String, num> created;
   final sent = <(String, Map<String, Object?>)>[];
 
   /// The answer to delete_route and rename_route when set (a refusal).
@@ -37,7 +41,7 @@ class RouteRobot {
     switch (name) {
       case 'list_routes':
         return CommandResult(true, '', [
-          for (final file in files) {'file': file},
+          for (final file in files) {'file': file, 'created': ?created[file]},
         ]);
       case 'delete_route':
         if (refuse != null) return refuse!;
@@ -49,6 +53,8 @@ class RouteRobot {
         final file = args['file']! as String;
         final renamed = '${file.substring(0, file.lastIndexOf('/') + 1)}${args['to']}.csv';
         files[files.indexOf(file)] = renamed;
+        // a rename keeps the time the file was made
+        if (created.remove(file) case final at?) created[renamed] = at;
         return CommandResult(true, 'renamed $file to $renamed', {'file': renamed}, true);
       case 'mark_dock':
         if (refuse != null) return refuse!;
@@ -64,7 +70,11 @@ class RouteRobot {
   Iterable<String> get names => sent.map((command) => command.$1);
 }
 
-Future<RouteRobot> openRoutes(WidgetTester tester, List<String> commands) async {
+Future<RouteRobot> openRoutes(
+  WidgetTester tester,
+  List<String> commands, {
+  RouteRobot? robot,
+}) async {
   tester.view.physicalSize = const Size(1334, 750); // a Retroid Pocket in landscape
   tester.view.devicePixelRatio = 2.0;
   addTearDown(tester.view.reset);
@@ -83,7 +93,7 @@ Future<RouteRobot> openRoutes(WidgetTester tester, List<String> commands) async 
     gamepad: GamepadInput(),
     video: WebRtcVideo(),
   );
-  final robot = RouteRobot([_older, _newer]);
+  robot ??= RouteRobot([_older, _newer]);
   await tester.pumpWidget(
     MaterialApp(
       theme: buildTheme(),
@@ -152,7 +162,7 @@ void main() {
     final save = find.byKey(const ValueKey('route-name-save'));
     final field = find.byKey(const ValueKey('route-name'));
     expect(tester.widget<FilledButton>(save).onPressed, isNull);
-    const rule = '1-48 characters: lowercase a-z, digits 0-9, _ or -';
+    const rule = '1-48 characters: lowercase a-z, digits 0-9, _ or -; a letter or digit first';
     expect(find.text(rule), findsOneWidget);
 
     // a dot breaks the rule
@@ -187,6 +197,82 @@ void main() {
     expect(RouteNameDialog.valid('Lobby'), isNull);
     expect(RouteNameDialog.valid('lobi pagi'), isNull);
     expect(RouteNameDialog.valid('lobi.pagi'), isNull);
+    // a letter or a digit first, as Dharma's rule asks
+    expect(RouteNameDialog.valid('_lobby'), isNull);
+    expect(RouteNameDialog.valid('-lobby'), isNull);
+    expect(RouteNameDialog.valid('9-lobby'), '9-lobby');
+  });
+
+  test('a recorded name: the dummy\'s and Dharma\'s; a given one is the title', () {
+    for (final file in [
+      '2026-10-15/093012_path.csv',
+      '2026-10-15_09-30-12.csv',
+      '2026-10-24_14-03-05-1.csv',
+    ]) {
+      expect(RouteInfo(file: file).recordedName, isTrue, reason: file);
+    }
+    for (final file in ['gate-loop.csv', 'lobby_morning.csv', '2026-10-15.csv']) {
+      expect(RouteInfo(file: file).recordedName, isFalse, reason: file);
+    }
+    expect(RouteInfo(file: '2026-10-15_09-30-12.csv').recorded, DateTime(2026, 10, 15, 9, 30, 12));
+    final renamed = RouteInfo(file: 'gerbang.csv', created: DateTime(2026, 10, 15, 9, 30));
+    expect(routeTitle(renamed, 'id'), 'gerbang');
+    expect(routeSubtitle(renamed, 'id'), '15 Okt 2026 09:30');
+    final recorded = RouteInfo(
+      file: '2026-10-15_09-30-12.csv',
+      created: DateTime(2026, 10, 15, 9, 30),
+    );
+    expect(routeTitle(recorded, 'id'), '15 Okt 2026');
+    expect(routeSubtitle(recorded, 'id'), '09:30');
+  });
+
+  testWidgets('Dharma\'s routes: a recorded one starts the dialog empty, a renamed one is named', (
+    tester,
+  ) async {
+    const older = '2026-10-15_09-30-12.csv', newer = '2026-10-16_06-17-44.csv';
+    int seconds(DateTime at) => at.millisecondsSinceEpoch ~/ 1000;
+    final robot = await openRoutes(
+      tester,
+      ['list_routes', 'rename_route'],
+      robot: RouteRobot(
+        [older, newer],
+        created: {
+          older: seconds(DateTime(2026, 10, 15, 9, 30, 12)),
+          newer: seconds(DateTime(2026, 10, 16, 6, 17, 44)),
+        },
+      ),
+    );
+    await tester.tap(find.text('15 Oct 2026'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('route-rename')));
+    await tester.pumpAndSettle();
+    final field = find.byKey(const ValueKey('route-name'));
+    expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+
+    // a pasted file name: its .csv goes, and 48 letters fit
+    await tester.enterText(field, '${'a' * 48}.csv');
+    await tester.pump();
+    expect(tester.widget<TextField>(field).controller!.text, 'a' * 48);
+    final save = find.byKey(const ValueKey('route-name-save'));
+    expect(tester.widget<FilledButton>(save).onPressed, isNotNull);
+    // a leading _ breaks Dharma's rule
+    await tester.enterText(field, '_gerbang');
+    await tester.pump();
+    expect(tester.widget<FilledButton>(save).onPressed, isNull);
+
+    await tester.enterText(field, 'gerbang');
+    await tester.pump();
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(robot.sent.firstWhere((c) => c.$1 == 'rename_route').$2, {
+      'file': older,
+      'to': 'gerbang',
+    });
+    // the row and the page say its new name, the day it was recorded under it
+    expect(find.text('gerbang'), findsNWidgets(2));
+    expect(find.text('15 Oct 2026'), findsNothing);
+    expect(find.textContaining('15 Oct 2026 09:30'), findsWidgets);
+    await tester.pump(const Duration(seconds: 3));
   });
 
   testWidgets('the charging point: asked first, then mark_dock and where it is', (tester) async {

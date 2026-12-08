@@ -233,7 +233,8 @@ every 250 ms, an emergency stop (`estop`) every 20 ms and ahead of any other.
   does not know. The handheld lists the routes again after it.
 - **Renaming a route.** When the welcome's `commands` has `rename_route`,
   `{"name": "rename_route", "args": {"file": "<file from list_routes>", "to": "<new name>"}}`
-  renames the route's file. A name is 1-48 of `a-z`, `0-9`, `_` and `-`; the bridge adds `.csv`
+  renames the route's file. A name is 1-48 of `a-z`, `0-9`, `_` and `-`, starting with a letter
+  or a digit (Dharma's `^[a-z0-9][a-z0-9_-]{0,47}$`); the bridge adds `.csv`
   (a trailing `.csv` in `to` is accepted). The answer is ok `renamed <file> to <new file>` with
   `"data": {"file": "<new file>"}`; the bridge refuses a name that breaks the rule or is taken, a
   file it does not know, and a route being recorded or driven. The handheld types the name in
@@ -251,9 +252,11 @@ every 250 ms, an emergency stop (`estop`) every 20 ms and ahead of any other.
   `"docking": {"state", "message", "charging"}`, `state` one of `idle`, `going`, `aligning`,
   `program`, `docked`, `undocking`, `failed`. While it is `program` or `undocking` (the bridge
   also derives it from the robot's charge state, e.g. after a raw `dock` driver command) the
-  handheld sends no joystick, no `set_mode` and no command that moves the robot (stand up, sit
-  down, the gaits, taking control); the e-stop stays, and aborts the robot's charging program. A
-  stick still pushed when it ends drives only after it rested once.
+  handheld sends no joystick, no `set_mode`, no `nav_start` or `nav_resume` and no robot action
+  but the motor stop and the robot's own `dock`, `undock`, `charge` and `exit_charge`; the e-stop
+  stays, and aborts the robot's charging program, and `nav_pause`, `nav_stop`, `dock_stop` and
+  `dock_cancel` still go. A stick still pushed when it ends drives only after it rested once, and
+  a touch stick held through it only after the thumb lifted.
 - **Protective field.** The state's `field`: `clear`, `limited` (an obstacle slows the robot;
   `speed_scale`, 0..1, says how much of the asked speed it keeps, when the bridge sends it),
   `stop` (an obstacle stops it), `stale` or `blind` (no scan to trust), `off`.

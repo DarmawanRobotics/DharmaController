@@ -179,7 +179,7 @@ class RobotState {
   bool get remote => mode == 'remote';
 
   /// The robot's own docking or charging program has the robot (`docking.state` program or
-  /// undocking): no drive command, mode change or motion goes out, only the e-stop.
+  /// undocking): no drive command, mode change or motion goes out; STOP aborts it.
   bool get dockLocked => docking?.locks ?? false;
   bool get localized => localization.isNotEmpty && localization != 'none';
 

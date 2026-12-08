@@ -20,7 +20,8 @@ class TouchStick extends StatefulWidget {
   final double size;
 
   /// False while the sticks may not drive (the robot's own docking program has the robot): faint,
-  /// with a lock, deaf to touches, and a knob held then springs back.
+  /// with a lock, deaf to touches, and a knob held then springs back and stays dead until that
+  /// thumb lifts.
   final bool enabled;
 
   /// Only left and right (the turn stick).
@@ -34,9 +35,17 @@ class TouchStick extends StatefulWidget {
 class _TouchStickState extends State<TouchStick> {
   Offset _value = Offset.zero;
 
+  /// A thumb is on the stick.
+  bool _held = false;
+
+  /// The stick went off under a thumb: it stays at rest until that thumb lifts, so a thumb held
+  /// through the lock does not drive the moment the lock ends.
+  bool _dead = false;
+
   @override
   void didUpdateWidget(TouchStick oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!widget.enabled && oldWidget.enabled && _held) _dead = true;
     if (!widget.enabled && oldWidget.enabled && _value != Offset.zero) {
       // after this frame: the release tells the listeners, which must not rebuild during a build
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -46,6 +55,8 @@ class _TouchStickState extends State<TouchStick> {
   }
 
   void _move(Offset local) {
+    // the gesture already under way still reports: a dead or locked stick ignores it
+    if (_dead || !widget.enabled) return;
     final radius = widget.size / 2;
     var delta = (local - Offset(radius, radius)) / radius;
     if (widget.horizontalOnly) delta = Offset(delta.dx, 0);
@@ -60,6 +71,13 @@ class _TouchStickState extends State<TouchStick> {
     widget.onChanged(Offset.zero);
   }
 
+  /// The thumb lifted: the stick springs back and lives again.
+  void _lift() {
+    _held = false;
+    _dead = false;
+    _release();
+  }
+
   @override
   Widget build(BuildContext context) {
     return IgnorePointer(ignoring: !widget.enabled, child: _stick());
@@ -70,11 +88,14 @@ class _TouchStickState extends State<TouchStick> {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       // the knob follows from the first touch, not only once the finger has moved
-      onPanDown: (details) => _move(details.localPosition),
+      onPanDown: (details) {
+        _held = true;
+        _move(details.localPosition);
+      },
       onPanStart: (details) => _move(details.localPosition),
       onPanUpdate: (details) => _move(details.localPosition),
-      onPanEnd: (_) => _release(),
-      onPanCancel: _release,
+      onPanEnd: (_) => _lift(),
+      onPanCancel: _lift,
       child: SizedBox.square(
         dimension: widget.size,
         child: CustomPaint(

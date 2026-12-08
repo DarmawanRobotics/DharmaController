@@ -41,10 +41,12 @@ class BottomBar extends StatelessWidget {
     final paused = state.navPaused;
     final patrolling = !DriveController.idleNav.contains(state.nav) || paused;
     final inspection = inspectionLook(state.inspection);
+    // the robot's own charging program has the robot: no start or resume of a patrol
+    final locked = c.dockLocked;
     Widget tool(
       IconData icon,
       String label,
-      VoidCallback onPressed, {
+      VoidCallback? onPressed, {
       Color? tint,
       bool active = false,
       bool isBusy = false,
@@ -109,7 +111,7 @@ class BottomBar extends StatelessWidget {
           tool(
             paused ? Icons.play_arrow_rounded : Icons.pause_rounded,
             s.t(paused ? 'act_resume' : 'act_pause'),
-            c.navPrimary,
+            paused && locked ? null : c.navPrimary,
             tint: Palette.auto,
             active: !paused,
             isBusy: busy('nav_pause') || busy('nav_resume'),
@@ -150,7 +152,7 @@ class BottomBar extends StatelessWidget {
           tool(
             Icons.play_arrow_rounded,
             s.t('act_start'),
-            c.navPrimary,
+            locked ? null : c.navPrimary,
             tint: Palette.auto,
             isBusy: busy('nav_start'),
           ),

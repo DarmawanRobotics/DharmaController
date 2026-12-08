@@ -292,17 +292,18 @@ class DriveController extends ChangeNotifier {
     });
   }
 
-  /// The robot's own docking or charging program has the robot: the sticks, AUTO / REMOTE and
-  /// the actions that move it are off, only the e-stop works (and aborts that program).
+  /// The robot's own docking or charging program has the robot: the sticks, AUTO / REMOTE,
+  /// starting or resuming a patrol and the robot actions are off. STOP (which aborts that
+  /// program), pausing or ending a patrol and the charging commands still go out.
   bool get dockLocked => client.state.dockLocked;
 
-  /// Actions that move the robot or take it over: off while [dockLocked].
-  static const _motion = {'stand_up', 'sit_down', 'lie_down', 'control_right'};
+  /// The robot actions that still go out while [dockLocked]: the motor stop and the robot's own
+  /// dock, undock and charge commands. Every other one moves the robot or takes it over.
+  static const _whileDocked = {'emergency_stop', 'dock', 'undock', 'charge', 'exit_charge'};
 
-  /// Whether [action] waits while the robot's own docking program has the robot: standing up,
-  /// sitting down, the gaits and taking control.
-  static bool movesRobot(RobotAction action) =>
-      _motion.contains(action.name) || action.gait != null || action.name.contains('gait');
+  /// Whether [action] waits now: the robot's own charging program has the robot, and [action]
+  /// is not one of the few that still go out.
+  bool waits(RobotAction action) => dockLocked && !_whileDocked.contains(action.name);
 
   /// Says why a command waits: the robot's own docking program has the robot.
   void _sayDockLocked() =>
@@ -403,10 +404,19 @@ class DriveController extends ChangeNotifier {
   Future<void> navPrimary() async {
     final state = client.state;
     final starting = state.navPaused || idleNav.contains(state.nav);
+    // the robot's own charging program has the robot: no start or resume (a pause still goes)
+    if (starting && dockLocked) {
+      _sayDockLocked();
+      return;
+    }
     if (starting && state.remote) {
       // the patrol drives: hand the robot to the navigation first
       final handed = await run('set_mode', args: {'mode': 'auto'}, label: 'AUTO', quiet: true);
       if (!handed.ok || !mounted) return;
+      if (dockLocked) {
+        _sayDockLocked();
+        return;
+      }
     }
     if (state.navPaused) {
       await run('nav_resume', label: s.t('nav_resumed'));
@@ -425,7 +435,7 @@ class DriveController extends ChangeNotifier {
   /// Runs a robot driver command: as `robot_command {name}` when the robot offers that, else by
   /// its bare name (the bridge takes both).
   Future<void> runAction(RobotAction action) async {
-    if (dockLocked && movesRobot(action)) {
+    if (waits(action)) {
       _sayDockLocked();
       return;
     }
@@ -437,6 +447,11 @@ class DriveController extends ChangeNotifier {
         s.t('run'),
       );
       if (!ok || !mounted) return;
+      // the robot's own charging program may have taken the robot while the dialog was open
+      if (waits(action)) {
+        _sayDockLocked();
+        return;
+      }
     }
     final result = client.welcome?.has('robot_command') ?? false
         ? await run('robot_command', args: {'name': action.name}, label: label, busyAs: action.name)

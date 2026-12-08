@@ -64,7 +64,7 @@ class ActionRail extends StatelessWidget {
                           height: tile,
                           framed: false,
                           busy: c.busy.contains(action.name),
-                          onPressed: connected && !(locked && DriveController.movesRobot(action))
+                          onPressed: connected && !c.waits(action)
                               ? () => c.runAction(action)
                               : null,
                         ),

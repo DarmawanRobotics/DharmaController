@@ -72,10 +72,11 @@ class RouteInfo {
   final List<RoutePoint>? points;
   final DateTime? created;
 
-  /// When it was recorded: as the robot says, else from its path (`2026-10-15/093012_path.csv`).
+  /// When it was recorded: as the robot says, else from its path (`2026-10-15/093012_path.csv`,
+  /// or Dharma's `2026-10-15_09-30-12.csv`).
   DateTime? get recorded {
     if (created != null) return created;
-    final m = RegExp(r'(\d{4})-(\d{2})-(\d{2})/(\d{2})(\d{2})(\d{2})').firstMatch(file);
+    final m = RegExp(r'(\d{4})-(\d{2})-(\d{2})[/_](\d{2})-?(\d{2})-?(\d{2})').firstMatch(file);
     if (m == null) return null;
     final v = [for (var i = 1; i <= 6; i++) int.parse(m.group(i)!)];
     return DateTime(v[0], v[1], v[2], v[3], v[4], v[5]);
@@ -91,8 +92,12 @@ class RouteInfo {
     return RegExp(r'^\d+_path$').hasMatch(stem) ? stem.substring(0, stem.length - 5) : stem;
   }
 
-  /// It still has the name it was recorded under (a time and `_path`), none given to it.
-  bool get recordedName => RegExp(r'^\d+_path$').hasMatch(stem);
+  /// It still has the name it was recorded under, none given to it: the dummy's time and `_path`
+  /// (`093012_path`), or Dharma's date and time (`2026-10-15_09-30-12`, `-1` after it when two
+  /// share a second).
+  bool get recordedName => _recorded.hasMatch(stem);
+
+  static final _recorded = RegExp(r'^(\d+_path|\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}(-\d+)?)$');
 
   /// Metres along it.
   double get length {

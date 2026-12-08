@@ -23,7 +23,8 @@ void main() {
     await until(() => client.status == LinkStatus.connected);
     robot.state();
     await until(() => client.state.seq != 0);
-    client.drive(0.4, 0, 0); // pushed in AUTO: nothing goes out
+    client.drive(0.4, 0, 0); // pushed in AUTO: nothing goes out, over several ticks either
+    await Future<void>.delayed(const Duration(milliseconds: 150));
     expect(robot.of('joy'), isEmpty);
 
     final result = await client.setMode('remote');

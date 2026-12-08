@@ -29,7 +29,8 @@ Drive it, see through its cameras, teach it a route and let it patrol.
   control. Three speed levels, the robot's own actions (stand up, sit down) one tap away, and its
   gaits in a menu of their own.
 - **Charge.** On a robot with Dharma's docking: set the site's charging point, then Dock, Undock
-  or Cancel from the drive screen; while the robot's own charging program runs only STOP works.
+  or Cancel from the drive screen. While the robot's own charging program runs the robot cannot
+  be moved from the handheld; STOP aborts that program, and Undock still goes out.
 - **Stop.** A software e-stop on every page. It is released only by holding a button.
 - **See.** Live camera over WebRTC, about 0.1 s behind, with AprilTags and people boxed on
   the picture. Pan, tilt and zoom on robots with a PTZ camera.

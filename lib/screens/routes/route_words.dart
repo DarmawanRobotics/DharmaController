@@ -32,22 +32,32 @@ const _monthsEn = [
   'Dec',
 ];
 
-/// What a route is called: its own name, else the day it was recorded, else its file.
+/// What a route is called: its own name, else the name its file was given, else the day it was
+/// recorded, else its file.
 String routeTitle(RouteInfo route, String language) {
   if (route.name.isNotEmpty) return route.name;
+  // renamed: the robot still says when the file was made, but the name is what tells it apart
+  if (!route.recordedName) return route.baseName;
   final at = route.recorded;
   if (at == null) return route.baseName;
+  return _day(at, language);
+}
+
+String _day(DateTime at, String language) {
   final months = language == 'id' ? _monthsId : _monthsEn;
   return '${at.day} ${months[at.month - 1]} ${at.year}';
 }
 
-/// The line under it: the time it was recorded, its length and its stop points (empty while
-/// none of them is known: the title already names it).
+/// The line under it: when it was recorded (the time, and the day too when the title is a name),
+/// its length and its stop points (empty while none of them is known: the title names it).
 String routeSubtitle(RouteInfo route, String language) {
   final at = route.recorded;
-  final time = at == null
+  final clock = at == null
       ? ''
       : '${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}';
+  final time = at == null || route.name.isEmpty && route.recordedName
+      ? clock
+      : '${_day(at, language)} $clock';
   if (route.points == null) return time;
   return [
     if (time.isNotEmpty) time,
