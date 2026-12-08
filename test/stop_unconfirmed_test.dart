@@ -309,4 +309,40 @@ void main() {
     expect(banner, findsOneWidget);
     expect(find.text(refused), findsNothing);
   });
+
+  testWidgets('one banner at a time: a STOP not confirmed wins over an e-stop state before it', (
+    tester,
+  ) async {
+    final estop = find.byKey(const ValueKey('estop'));
+    final (link, c) = await notices(tester);
+    await link.up();
+    link.state(estop: true); // the robot holds its e-stop
+    await link.heard();
+    expect(estop, findsOneWidget);
+
+    // the robot is heard no more: its last state, from before the press, confirms nothing
+    link.answersLost = true;
+    final press = link.now;
+    c.estop(StopSource.key);
+    await link.at(press + ms(300));
+    expect(banner, findsOneWidget);
+    expect(estop, findsNothing);
+    expect(find.text('E-stop on: the robot is held still'), findsNothing);
+    // the state shows the e-stop: no release while the press is not confirmed
+    expect(release, findsNothing);
+
+    // the link is lost and keeps the state: still the one banner
+    await link.at(press + ms(2000));
+    expect(link.client.status, LinkStatus.lost);
+    expect(banner, findsOneWidget);
+    expect(estop, findsNothing);
+    expect(release, findsNothing);
+
+    // the robot is heard again: a state after the press confirms it, the e-stop banner takes over
+    link.answersLost = false;
+    link.state(estop: true);
+    await link.heard();
+    expect(banner, findsNothing);
+    expect(estop, findsOneWidget);
+  });
 }

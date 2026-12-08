@@ -15,8 +15,9 @@ import 'status_pill.dart';
 import 'stop_banner.dart';
 
 /// The camera choice (when the camera is the big view), the recording or patrol state, the
-/// docking, the e-stop, a STOP the robot has not confirmed, obstacle avoidance off, why the robot
-/// does not move as asked, a missing controller and the last message.
+/// docking, the e-stop or a STOP the robot has not confirmed (one banner at a time), obstacle
+/// avoidance off, why the robot does not move as asked, a missing controller and the last
+/// message.
 class Notices extends StatelessWidget {
   const Notices({super.key, required this.c, required this.mapMain});
 
@@ -91,18 +92,21 @@ class Notices extends StatelessWidget {
             padding: const EdgeInsets.only(bottom: 8),
             child: DockingBanner(c: c),
           ),
-        if (client.state.estop)
-          Padding(
-            key: const ValueKey('estop'),
-            padding: const EdgeInsets.only(bottom: 8),
-            child: EstopBanner(c: c),
-          ),
-        // STOP pressed and not confirmed: always, as the e-stop banner
+        // STOP pressed and not confirmed: always, as the e-stop banner, and instead of it. A state
+        // with the e-stop from before the press does not confirm the press, and the two banners
+        // would contradict each other; a state after the press confirms it, and the e-stop banner
+        // takes over.
         if (client.unconfirmedStop case final press?)
           Padding(
             key: const ValueKey('stop-unconfirmed'),
             padding: const EdgeInsets.only(bottom: 8),
             child: StopBanner(c: c, press: press),
+          )
+        else if (client.state.estop)
+          Padding(
+            key: const ValueKey('estop'),
+            padding: const EdgeInsets.only(bottom: 8),
+            child: EstopBanner(c: c),
           ),
         if (s.settings.showWarnings && c.avoidanceOff)
           Padding(
