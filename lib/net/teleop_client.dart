@@ -289,7 +289,7 @@ class TeleopClient extends ChangeNotifier {
   /// Leaves the session; the robot zeroes the remote velocity at once.
   void disconnect() {
     if (isLive) {
-      _send(const Joy(0, 0, 0));
+      _sendJoy(_now(), zero: true);
       _send(const Bye());
     }
     _wire = null;
@@ -297,6 +297,7 @@ class TeleopClient extends ChangeNotifier {
     _timer?.cancel();
     _timer = null;
     _cancelStopCopies();
+    _cancelTrailingJoy();
     _failPending('disconnected');
     _estopWanted = false;
     _zeroUntilRest = false;
@@ -338,8 +339,11 @@ class TeleopClient extends ChangeNotifier {
   /// After a STOP (wanted or held by the robot) the sticks send zero until they rest once.
   bool _zeroUntilRest = false;
 
-  /// Joystick velocity in m/s and rad/s; sent at once when it changes, from the caller's own
-  /// event (no timer in between), and every 20 ms anyway while the robot is in REMOTE mode.
+  /// Joystick velocity in m/s and rad/s; sent when it changes, from the caller's own event, and
+  /// every 20 ms anyway while the robot is in REMOTE mode.
+  ///
+  /// A change goes at once when the last joystick went 10 ms ago or more, else when the 10 ms end,
+  /// with the sticks of then ([JoyLimit]); zero goes at once.
   ///
   /// While a STOP is wanted or held, and after it until the sticks rest once, only zero is kept:
   /// a stick still pushed when the stop is released does not drive the robot. The same while the
@@ -356,15 +360,43 @@ class TeleopClient extends ChangeNotifier {
     _vy = vy;
     _wz = wz;
     if (!changed || status != LinkStatus.connected || !_driving) return;
-    _sendJoy(_now());
+    final now = _now();
+    final wait = JoyLimit.wait(now, _lastJoy, zero: vx == 0 && vy == 0 && wz == 0);
+    if (wait == Duration.zero) {
+      _sendJoy(now);
+    } else {
+      _trailingJoy ??= Timer(wait, _sendTrailingJoy);
+    }
   }
 
-  /// Every joystick goes out here, and the keepalive counts from it; [zero]: zero, whatever the
-  /// sticks say.
+  /// The change that waits for the 10 ms since the last joystick to end ([JoyLimit]).
+  Timer? _trailingJoy;
+
+  /// The sticks as they are when the 10 ms end; nothing when the link or the driving ended
+  /// meanwhile (a STOP in between has sent zero already).
+  void _sendTrailingJoy() {
+    _trailingJoy = null;
+    if (status == LinkStatus.connected && _driving) _sendJoy(_now());
+  }
+
+  void _cancelTrailingJoy() {
+    _trailingJoy?.cancel();
+    _trailingJoy = null;
+  }
+
+  /// Every joystick goes out here: a change, the trailing change, the keepalive, the one after
+  /// `set_mode remote`, the zeros of a STOP and of leaving. The keepalive and the 10 ms limit
+  /// count from it, and it ends a change that waits: this one is newer. [zero]: zero, whatever
+  /// the sticks say.
   void _sendJoy(DateTime now, {bool zero = false}) {
+    _cancelTrailingJoy();
     _lastJoy = now;
     _send(zero ? const Joy(0, 0, 0) : Joy(_vx, _vy, _wz));
   }
+
+  /// Tests: when the last joystick went.
+  @visibleForTesting
+  DateTime get debugLastJoy => _lastJoy;
 
   /// Moves the pan-tilt-zoom camera: each -1..1 (right, up, in); zeros stop it.
   void ptz(double pan, double tilt, double zoom) {

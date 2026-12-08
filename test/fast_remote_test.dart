@@ -53,11 +53,11 @@ void main() {
     );
     addTearDown(telemetry.cancel);
 
-    // two changes right after each other both go out (no 25 ms gate any more)
+    // two changes right after each other: the later one goes out, within 10 ms of the last
+    // joystick (the first may go at once, or the later one replaces it in the trailing send)
     client.drive(0.1, 0, 0);
     client.drive(0.2, 0, 0);
     await until(() => robot.of('joy').any((m) => m['vx'] == 0.2));
-    expect(robot.of('joy').any((m) => m['vx'] == 0.1), isTrue);
 
     robot.received.clear();
     await Future<void>.delayed(const Duration(seconds: 1));

@@ -57,3 +57,22 @@ abstract final class StopBurst {
   /// while the link is not live. A newer STOP cancels the copies of the one before.
   static bool copy({required bool answered, required bool live}) => !answered && live;
 }
+
+/// At most one joystick per 10 ms. A gamepad reports every axis on its own and the screen calls
+/// `drive()` on each report: without a limit, hundreds of joysticks a second reach the robot.
+///
+/// A change goes at once when the last joystick went 10 ms ago or more. Else one trailing send
+/// goes when the 10 ms end, with the sticks of then: a change is late by less than 10 ms, never
+/// lost. Zero goes at once: a stop is never held back.
+abstract final class JoyLimit {
+  /// The least time between two joysticks.
+  static const every = Duration(milliseconds: 10);
+
+  /// How long a change at [now] waits after the joystick of [lastJoy]: zero when it goes at once.
+  /// [zero]: the change is to zero. After the clock jumped back it goes at once too.
+  static Duration wait(DateTime now, DateTime lastJoy, {required bool zero}) {
+    final since = now.difference(lastJoy);
+    if (zero || since >= every || since.isNegative) return Duration.zero;
+    return every - since;
+  }
+}
