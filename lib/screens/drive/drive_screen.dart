@@ -77,7 +77,7 @@ class _DriveScreenState extends State<DriveScreen> {
 
   Future<void> _openSettings() => _push(SettingsScreen(services: s, onLeave: _leave));
 
-  Future<void> _openRoutes() => _push(RoutesScreen(services: s, onRun: c.run));
+  Future<void> _openRoutes() => _push(RoutesScreen(services: s, onRun: c.run, onToast: c.show));
 
   Future<void> _openPatrol() =>
       _push(PatrolScreen(client: client, language: s.settings.language, onRun: c.run));

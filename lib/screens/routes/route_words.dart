@@ -43,6 +43,18 @@ String routeTitle(RouteInfo route, String language) {
   return _day(at, language);
 }
 
+/// A day as the lists say it: `9 Des 2026`.
+String formatDay(DateTime at, String language) => _day(at, language);
+
+/// [routes] sorted in place newest first (by when each was recorded; by file, the later name
+/// first, while that is not known), and returned.
+List<RouteInfo> newestFirst(List<RouteInfo> routes) => routes
+  ..sort((a, b) {
+    final ta = a.recorded, tb = b.recorded;
+    if (ta == null || tb == null) return b.file.compareTo(a.file);
+    return tb.compareTo(ta);
+  });
+
 String _day(DateTime at, String language, {bool year = true}) {
   final months = language == 'id' ? _monthsId : _monthsEn;
   return year

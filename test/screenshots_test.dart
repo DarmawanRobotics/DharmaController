@@ -198,6 +198,18 @@ Future<CommandResult> _robot(
       {'name': 'spill', 'desc': 'liquid, a wet patch or a puddle', 'report': true, 'builtin': true},
       {'name': 'stain', 'desc': 'a dry dirty mark or smear', 'report': false, 'builtin': true},
     ]),
+    'list_sites' => const CommandResult(true, '3 sites', [
+      {
+        'site': 'grand_mall',
+        'active': true,
+        'map': true,
+        'mapped': 1792396800.0,
+        'routes': 3,
+        'dock': true,
+      },
+      {'site': 'office_tower', 'active': false, 'map': true, 'mapped': 1791100000.0, 'routes': 1},
+      {'site': 'plaza_timur', 'active': false, 'map': false, 'routes': 0},
+    ]),
     'list_routes' => const CommandResult(true, '', [
       '/home/robot/sites/2026-10-15/093012_path.csv',
       '/home/robot/sites/2026-10-15/141508_path.csv',
@@ -363,6 +375,47 @@ void main() {
     final services = await _services(tester);
     await _show(tester, RoutesScreen(services: services, onRun: _robot));
     await _save(tester, '06_routes');
+  });
+
+  testWidgets('sites: using another site asks about its start point', skip: !_enabled, (
+    tester,
+  ) async {
+    final services = await _services(tester);
+    services.client.state = RobotState.fromJson({
+      ..._state(mode: 'remote', nav: 'NAV_INACTIVE'),
+      'localization': 'start (identity)',
+      'site': 'grand_mall',
+    });
+    await _show(tester, RoutesScreen(services: services, onRun: _robot));
+    // under the active site's routes: scrolled into view first
+    final other = find.byKey(const ValueKey('site-office_tower'), skipOffstage: false);
+    await tester.ensureVisible(other);
+    await tester.pump();
+    await tester.tap(other);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.byKey(const ValueKey('site-use')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await _save(tester, '06b_site_use');
+  });
+
+  testWidgets('sites: a route of another site', skip: !_enabled, (tester) async {
+    final services = await _services(tester);
+    await _show(tester, RoutesScreen(services: services, onRun: _robot));
+    final toggle = find.byKey(const ValueKey('site-toggle-office_tower'), skipOffstage: false);
+    await tester.ensureVisible(toggle);
+    await tester.pump();
+    await tester.tap(toggle);
+    await tester.pump(const Duration(milliseconds: 400));
+    final route = find.byKey(
+      const ValueKey('route-office_tower-/home/robot/sites/2026-10-15/093012_path.csv'),
+      skipOffstage: false,
+    );
+    await tester.ensureVisible(route);
+    await tester.pump();
+    await tester.tap(route);
+    await tester.pump(const Duration(milliseconds: 400));
+    await _save(tester, '06c_site_route');
   });
 
   testWidgets('inspection page and a new finding type', skip: !_enabled, (tester) async {

@@ -6,7 +6,9 @@ import 'route_figure.dart';
 import 'route_painter.dart';
 
 /// The picked route: its shape on a map, its figures and the button that loads it; renaming and
-/// deleting it when the robot offers that.
+/// deleting it when the robot offers that. A route of a site that is not the active one is only
+/// shown ([locked]): a [note] says why, and [action] (using its site) takes the load button's
+/// place.
 class RouteDetail extends StatelessWidget {
   const RouteDetail({
     super.key,
@@ -20,6 +22,10 @@ class RouteDetail extends StatelessWidget {
     this.onRename,
     this.onDelete,
     this.changing = false,
+    this.locked = false,
+    this.note,
+    this.action,
+    this.compact = false,
   });
 
   final RouteInfo route;
@@ -45,9 +51,51 @@ class RouteDetail extends StatelessWidget {
   /// The route is being renamed or deleted: both wait.
   final bool changing;
 
+  /// Its site is not the active one: renaming and deleting are off, and there is no load
+  /// button.
+  final bool locked;
+
+  /// Lines under its file: why it is [locked], why its [action] waits.
+  final String? note;
+
+  /// In the load button's place when [locked] (use the route's site).
+  final Widget? action;
+
+  /// A narrow pane (beside the sites): the figures over a button as wide as the pane.
+  final bool compact;
+
   @override
   Widget build(BuildContext context) {
     final points = route.points;
+    final figures = [
+      if (points != null) ...[
+        RouteFigure(label: t('route_length'), value: formatDistance(route.length)),
+        RouteFigure(label: t('route_stop_points'), value: '${route.stops}'),
+        if (duration != null) RouteFigure(label: t('route_takes'), value: '≈ $duration'),
+      ],
+    ];
+    final button = locked
+        ? action
+        : FilledButton(
+            key: const ValueKey('route-load'),
+            onPressed: loading || changing ? null : onLoad,
+            style: FilledButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
+            ),
+            child: loading
+                ? const SizedBox.square(
+                    dimension: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : Text(
+                    t('route_load'),
+                    style: Txt.label.copyWith(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: const Color(0xFF221303),
+                    ),
+                  ),
+          );
     return Padding(
       padding: const EdgeInsets.fromLTRB(8, 0, 16, 16),
       child: Container(
@@ -89,6 +137,16 @@ class RouteDetail extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
+                        if (note != null) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            note!,
+                            key: const ValueKey('route-note'),
+                            style: Txt.body.copyWith(color: Palette.caution),
+                            maxLines: 3,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -105,15 +163,18 @@ class RouteDetail extends StatelessWidget {
                       IconButton(
                         key: const ValueKey('route-rename'),
                         tooltip: t('route_rename'),
-                        onPressed: loading ? null : onRename,
+                        onPressed: loading || locked ? null : onRename,
                         icon: const Icon(Icons.drive_file_rename_outline_rounded),
                       ),
                     if (onDelete != null)
                       IconButton(
                         key: const ValueKey('route-delete'),
                         tooltip: t('route_delete'),
-                        onPressed: loading ? null : onDelete,
-                        icon: Icon(Icons.delete_outline_rounded, color: Palette.stop),
+                        onPressed: loading || locked ? null : onDelete,
+                        icon: Icon(
+                          Icons.delete_outline_rounded,
+                          color: locked ? Palette.muted : Palette.stop,
+                        ),
                       ),
                   ],
                 ],
@@ -123,37 +184,31 @@ class RouteDetail extends StatelessWidget {
               left: 16,
               right: 16,
               bottom: 14,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  if (points != null) ...[
-                    RouteFigure(label: t('route_length'), value: formatDistance(route.length)),
-                    RouteFigure(label: t('route_stop_points'), value: '${route.stops}'),
-                    if (duration != null)
-                      RouteFigure(label: t('route_takes'), value: '≈ $duration'),
-                  ],
-                  const Spacer(),
-                  FilledButton(
-                    onPressed: loading || changing ? null : onLoad,
-                    style: FilledButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
-                    ),
-                    child: loading
-                        ? const SizedBox.square(
-                            dimension: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : Text(
-                            t('route_load'),
-                            style: Txt.label.copyWith(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                              color: const Color(0xFF221303),
+              child: compact
+                  ? Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (figures.isNotEmpty)
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: figures,
                             ),
                           ),
-                  ),
-                ],
-              ),
+                        if (button != null) ...[
+                          const SizedBox(height: 10),
+                          SizedBox(height: 56, child: button),
+                        ],
+                      ],
+                    )
+                  : Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [...figures, const Spacer(), ?button],
+                    ),
             ),
           ],
         ),

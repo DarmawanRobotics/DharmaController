@@ -10,12 +10,17 @@ class RouteRow extends StatelessWidget {
     required this.subtitle,
     required this.selected,
     required this.onTap,
+    this.height,
   });
 
   final String title;
   final String subtitle;
   final bool selected;
   final VoidCallback onTap;
+
+  /// A height of its own (a glove's 56 under a site), its lines in the middle; else as tall as
+  /// they are.
+  final double? height;
 
   @override
   Widget build(BuildContext context) {
@@ -28,9 +33,11 @@ class RouteRow extends StatelessWidget {
       child: InkWell(
         borderRadius: BorderRadius.circular(Shape.control),
         onTap: onTap,
-        child: Padding(
+        child: Container(
+          height: height,
           padding: const EdgeInsets.fromLTRB(14, 10, 12, 10),
           child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(title, style: Txt.label.copyWith(fontSize: 15), maxLines: 1),

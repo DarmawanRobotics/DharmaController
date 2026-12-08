@@ -8,6 +8,27 @@ All notable changes to this app are written down here. The format follows
 
 ### Added
 
+- Sites (one per mall: its map, its tags, its charging point and its routes), when the robot
+  offers `list_sites`. The routes page becomes "Situs & rute" (Sites & routes):
+  - The routes grouped by site, the active site first and open. Another site's routes are listed
+    when it is opened (`list_routes {"site": ...}`, once per visit) and only shown: its route
+    says to use its site first, with a button for that.
+  - Using a site (`load_site`) asks whether the robot was switched on at the site's start point
+    (`origin`), unless the robot localizes from tags; loading takes up to a minute and the button
+    says so. The route drawn on the map goes with the old site.
+  - A new site is named (the route name rule, a name taken is refused), confirmed and mapped from
+    where the robot stands (`mapping_start`); the page closes to the drive screen, which says to
+    drive slowly in REMOTE.
+  - The active site's detail holds its tools: the charging point (`mark_dock`, no longer in the
+    page's header), localizing from a tag, recording tags, setting the robot at the start point,
+    continuing the map, and mapping it again (after a warning: its routes go to the robot's
+    archive).
+  - A site that is not the active one is renamed (`rename_site`) or deleted (`delete_site`, after
+    a warning: the robot moves it to its archive). The active one is neither, and says why.
+  - While a route runs, a route is recorded, the robot docks or charges, or a site is mapped, the
+    site changes are off with the reason above them. The robot's refusals of the site commands
+    show in the handheld's words, one line, without paths.
+  - A robot without `list_sites` keeps the routes page as it was.
 - A gait menu: the robot's gaits and speed gears are behind the rail's Gait button, apart from its
   actions, each with its own drawn glyph (flat, stairs, slope, rough ground, silent, crawl, the
   three speed gears); the one switched to last is lit, and the rail's button shows it. The actions
@@ -90,6 +111,10 @@ All notable changes to this app are written down here. The format follows
 
 ### Changed
 
+- A command the robot refuses for a reason the app knows (a route running, a recording, docking,
+  a mapping, an unknown or the active site, a missing service) says so in the handheld's words, on
+  the drive screen and on the routes page; any other refusal stays as the robot said it. The
+  question before deleting a route names the route, not the robot's file path.
 - Driving feel: the sticks have an expo curve (fine control near the centre, full speed at the
   end), and while the turn stick dominates a forward or sideways push below 15 % is dropped, so a
   turn in place stays a pure rotation (the robot checks a pure rotation much tighter). The speed
