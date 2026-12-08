@@ -12,10 +12,15 @@ All notable changes to this app are written down here. The format follows
   offers `list_sites`. The routes page becomes "Situs & rute" (Sites & routes):
   - The routes grouped by site, the active site first and open. Another site's routes are listed
     when it is opened (`list_routes {"site": ...}`, once per visit) and only shown: its route
-    says to use its site first, with a button for that.
+    says to use its site first, with a button for that. The active site's routes are loaded,
+    renamed and deleted with their site named (`site`), so the robot refuses them once another
+    site is active, and they wait while a site is being used or mapped. A route picked under a
+    site that is closed, or whose routes could not be listed, gives way to the site's detail.
   - Using a site (`load_site`) asks whether the robot was switched on at the site's start point
     (`origin`), unless the robot localizes from tags; loading takes up to a minute and the button
-    says so. The route drawn on the map goes with the old site.
+    says so. The route drawn on the map goes with the old site. A site loaded but not localized
+    at its start point says the robot's reason (`not localized: ...`), on the page and in the
+    site's detail, and points to "Set di titik awal" to try again.
   - A new site is named (the route name rule, a name taken is refused), confirmed and mapped from
     where the robot stands (`mapping_start`); the page closes to the drive screen, which says to
     drive slowly in REMOTE.
@@ -33,9 +38,11 @@ All notable changes to this app are written down here. The format follows
     refuses the site commands as the Dharma bridge does.
 - Mapping on the drive screen, when the robot offers `mapping_stop`: while the state carries
   `mapping`, the pill shows the site and the mapper's figures (`PETA mall_b · 1234 m² · 412
-  scan`; scans it refused, and a robot not in REMOTE, turn it to a warning), and the bar has Save
-  (`mapping_save`), Finish (`mapping_stop {"save": true}`) and Cancel (`mapping_stop {"save":
-  false}`, after a confirmation) instead of its usual tools. A patrol or a recording under way
+  scan`; a robot not in REMOTE turns it to a warning, and so do refused scans for a few seconds
+  after their count rose: the mapper refuses some whenever a map correction runs), and the bar
+  has Save (`mapping_save`), Finish (`mapping_stop {"save": true}`) and Discard (Buang,
+  `mapping_stop {"save": false}`, after a confirmation drawn red like the app's deletions, its
+  Batal apart from the tool's name) instead of its usual tools. A patrol or a recording under way
   keeps its own tools. The status bar shows the active site (SITUS), the bar's Routes is Sites,
   and when the active site changes the map forgets the trail, the scans and the route it drew.
 - A gait menu: the robot's gaits and speed gears are behind the rail's Gait button, apart from its

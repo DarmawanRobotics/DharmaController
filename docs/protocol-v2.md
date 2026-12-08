@@ -264,8 +264,10 @@ every 250 ms, an emergency stop (`estop`) every 20 ms and ahead of any other.
     seven are refused like every command but STOP (`no control status`, `control status stale`).
     A part of the stack that does not run: `<service> is not available` (e.g. `site/load is not
     available`); no answer in time: `<service> did not answer`. `load_site` (of another site, or
-    with `origin`) and `mapping_start` first answer `running` (confirmation 7) and end within 67 s;
-    the handheld waits 90 s after `running`. The others end at once. The stack's own words come
+    with `origin`) and `mapping_start` first answer `running` (confirmation 7) and end within 67 s,
+    `mapping_save` and `mapping_stop` (`running` first too) within 65 s: the site manager may take
+    seconds for each call. The handheld waits 90 s after `running`. `list_sites`, `rename_site`
+    and `delete_site` end at once. The stack's own words come
     cleaned: their first line, every path cut to its last part (`saved map.yaml: 812x640,
     1234 m2`); a service name such as `mapping/stop` stays. A bad name is refused with `site must
     be a site name: a-z 0-9 _ -, 1-48, starting with a-z or 0-9` (`to` for `rename_site`'s
@@ -274,11 +276,14 @@ every 250 ms, an emergency stop (`estop`) every 20 ms and ahead of any other.
     first match winning: `a route is running: stop it first` (navigation `JOINING`, `FOLLOWING`,
     `APPROACHING`, `DWELLING`, `PAUSED` or `BLOCKED`; `OFF_PATH`, `GOAL_REACHED`, `FAILED`,
     `NO_PATH` and an inactive follower are not running), `a route is being recorded: stop the
-    recording first`, `the robot is docking: wait for it or stop docking first` or `the robot's
-    charge task runs (<state>)`, `mapping <site>: stop mapping first`, `a site change is running:
-    wait for it` (a `load_site` or `mapping_start` of this bridge has not ended), `tags are being
-    recorded: wait for record_tags`. STOP, driving in REMOTE, `list_sites`, `mapping_save` and
-    `mapping_stop` are never blocked, and not being localized blocks nothing.
+    recording first`, `the robot is docking: wait for it or stop docking first` (every docking
+    phase: the state's `docking` is `going`, `aligning`, `program`, `docked` or `undocking`) or
+    `the robot's charge task runs (<state>)`, `mapping <site>: stop mapping first`, `a site change
+    is running: wait for it` (a `load_site` or `mapping_start` of this bridge has not ended),
+    `tags are being recorded: wait for record_tags`. A site change or `record_tags` whose session
+    ended runs on without an answer and holds the rule until it ends. STOP, driving in REMOTE,
+    `list_sites`, `mapping_save` and `mapping_stop` are never blocked, and not being localized
+    blocks nothing.
   - `list_sites {}` answers ok `<n> sites` with `"data"` a list sorted by name, e.g.
     `[{"site": "mall_a", "active": true, "map": true, "mapped": 1765262400.123, "routes": 4,
     "dock": true}, ...]`: `active` as the site manager says (all false before it is heard), `map`
@@ -329,19 +334,27 @@ every 250 ms, an emergency stop (`estop`) every 20 ms and ahead of any other.
     another site read its routes (ok `<n> routes in <s>`, the same data as today); without
     `site`, or with the active one, as today; `no site <s>` for a missing one. `load_route`,
     `delete_route` and `rename_route` with a `site` that is not the active one are refused with
-    `<s> is not the active site: load it first`. `load_route`, `record_start` and `record_tags`
-    wait while a site change runs (`a site change is running: wait for it`). `nav_start` and
-    `nav_resume` are refused with `the loaded route is not of <s>: load one of its routes first`
-    while the route the robot holds is not one of the active site's, e.g. after a site change;
-    `nav_stop` and `nav_pause` never are.
+    `<s> is not the active site: load it first`. `load_route`, `delete_route`, `rename_route`,
+    `record_start` and `record_tags` wait while a site change runs (`a site change is running:
+    wait for it`): the robot's routes directory follows its active site, which changes before
+    `load_site` answers. `nav_start` and `nav_resume` are refused with `the loaded route is not of
+    <s>: load one of its routes first` after a site change (back on a site used before too) or a
+    new map of the active site, until a route of the active site is loaded: the follower keeps its
+    route, also one the robot gave it itself (docking, the planner). `nav_stop` and `nav_pause`
+    never are.
   - The handheld lists the sites with the active one first, its routes under it, another site's
-    routes when it is opened. Switching asks whether the robot was switched on at the site's start
-    point (`origin`), unless the robot localizes from tags; it forgets the route it drew, which
-    belongs to another map. A new site is named, confirmed, then mapped with `mapping_start`;
-    while the state carries `mapping` the drive screen shows the mapper's figures and Save,
-    Finish (`mapping_stop {"save": true}`) and Cancel (`mapping_stop {"save": false}`, after a
-    confirmation). It shows the robot's refusals in its own words, and greys out what the busy
-    rule would refuse as far as the state tells.
+    routes when it is opened. It sends the active site's name as `site` with `load_route`,
+    `delete_route` and `rename_route`, so that the robot refuses them once another site is
+    active, and keeps them waiting while its own `load_site` or `mapping_start` runs. Switching
+    asks whether the robot was switched on at the site's start point (`origin`), unless the robot
+    localizes from tags; it forgets the route it drew, which belongs to another map. An answer
+    `loaded <s>, not localized: <reason>` to `origin` true shows the reason (in the handheld's
+    words) and points to setting the start point again. A new site is named, confirmed, then
+    mapped with `mapping_start`; while the state carries `mapping` the drive screen shows the
+    mapper's figures and Save, Finish (`mapping_stop {"save": true}`) and Discard
+    (`mapping_stop {"save": false}`, after a confirmation drawn as a deletion). It shows the
+    robot's refusals in its own words, and greys out what the busy rule would refuse as far as
+    the state tells.
 - **Charging from the charging point.** When the welcome's `commands` has `dock_start`:
   `dock_start` (the robot walks to the charging point with its normal safety, turns to its
   heading, then starts the robot's own charging program and leaves it alone), `dock_stop` (the
@@ -363,7 +376,9 @@ every 250 ms, an emergency stop (`estop`) every 20 ms and ahead of any other.
   none, and the handheld then shows no site. While the active site is being mapped the state
   carries `"mapping": {"site": "mall_b", "scans": 412, "rejected": 3, "area": 1234.5}`: the scans
   the mapper took in and refused, and the area mapped in m² (0.1), each left out until the mapper
-  is heard. The handheld forgets the trail, the lidar and the route it drew when `site` changes
+  is heard. `rejected` counts the whole mapping, and the mapper refuses a scan whenever a map
+  correction runs: the handheld warns for a few seconds after it rose, not for the count itself.
+  The handheld forgets the trail, the lidar and the route it drew when `site` changes
   (not when the first `site` of a session comes): the map frame changed.
 
 **Test (104).** The handheld sends its clock; the robot sends the same number back. The
