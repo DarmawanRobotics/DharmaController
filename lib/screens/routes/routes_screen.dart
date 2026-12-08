@@ -6,6 +6,8 @@ import '../../app/services.dart';
 import '../../net/teleop_client.dart';
 import '../../protocol/messages.dart';
 import '../../theme/theme.dart';
+import '../../widgets/confirm_dialog.dart';
+import '../../widgets/page_scaffold.dart';
 import '../../widgets/select.dart';
 import '../../widgets/toast.dart';
 import 'route_words.dart';
@@ -57,8 +59,8 @@ class _RoutesScreenState extends State<RoutesScreen> with SiteFlows {
 
   bool _loading = false;
 
-  /// The picked route is being renamed or deleted.
-  bool _changing = false;
+  /// The picked route is being renamed ('rename') or deleted ('delete'); null when neither.
+  String? _changing;
 
   /// The charging point is being set.
   bool _marking = false;
@@ -206,35 +208,20 @@ class _RoutesScreenState extends State<RoutesScreen> with SiteFlows {
   /// again. The robot keeps the file in its archive, where it can be restored by hand; it refuses
   /// while the route is being recorded or driven.
   Future<void> _delete(RouteInfo route, int index) async {
-    if (_changing) return;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: Palette.panel,
-        title: Text(
-          t('route_delete_title', {'name': routeTitle(route, _language)}),
-          style: Txt.title,
-        ),
-        content: Text(
-          t('route_delete_body', {'name': routeTitle(route, _language)}),
-          style: Txt.body,
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(context).pop(false), child: Text(t('cancel'))),
-          FilledButton(
-            key: const ValueKey('route-delete-confirm'),
-            style: FilledButton.styleFrom(
-              backgroundColor: Palette.stop,
-              foregroundColor: Colors.white,
-            ),
-            onPressed: () => Navigator.of(context).pop(true),
-            child: Text(t('route_delete')),
-          ),
-        ],
-      ),
+    if (_changing != null) return;
+    final name = routeTitle(route, _language);
+    final ok = await confirmAction(
+      context,
+      title: t('route_delete_title', {'name': name}),
+      body: t('route_delete_body', {'name': name}),
+      action: t('route_delete'),
+      cancel: t('cancel'),
+      destructive: true,
+      icon: Icons.delete_outline_rounded,
+      actionKey: const ValueKey('route-delete-confirm'),
     );
-    if (ok != true || !mounted) return;
-    setState(() => _changing = true);
+    if (!ok || !mounted) return;
+    setState(() => _changing = 'delete');
     final result = await widget.onRun(
       'delete_route',
       args: {'file': route.file},
@@ -242,7 +229,7 @@ class _RoutesScreenState extends State<RoutesScreen> with SiteFlows {
       quiet: true,
     );
     if (!mounted) return;
-    setState(() => _changing = false);
+    setState(() => _changing = null);
     if (!result.ok) {
       _failed(t('route_delete'), result);
       return;
@@ -262,14 +249,14 @@ class _RoutesScreenState extends State<RoutesScreen> with SiteFlows {
   /// under its new file and lists the routes again. The robot refuses a name that breaks the rule
   /// or is taken, and a route being recorded or driven.
   Future<void> _rename(RouteInfo route, int index) async {
-    if (_changing) return;
+    if (_changing != null) return;
     final name = await showDialog<String>(
       context: context,
       // a recorded route's own name (a time) is no start for a new one
       builder: (context) => RouteNameDialog(name: route.recordedName ? '' : route.stem, t: t),
     );
     if (name == null || !mounted) return;
-    setState(() => _changing = true);
+    setState(() => _changing = 'rename');
     final result = await widget.onRun(
       'rename_route',
       args: {'file': route.file, 'to': name},
@@ -277,7 +264,7 @@ class _RoutesScreenState extends State<RoutesScreen> with SiteFlows {
       quiet: true,
     );
     if (!mounted) return;
-    setState(() => _changing = false);
+    setState(() => _changing = null);
     if (!result.ok) {
       _failed(t('route_rename'), result);
       return;
@@ -301,24 +288,16 @@ class _RoutesScreenState extends State<RoutesScreen> with SiteFlows {
   /// refuses when it is not localized or no site is loaded.
   Future<void> _markDock() async {
     if (_marking) return;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: Palette.panel,
-        icon: Icon(Icons.ev_station_rounded, color: Palette.ok, size: 30),
-        title: Text(t('mark_dock_title'), style: Txt.title),
-        content: SizedBox(width: 420, child: Text(t('mark_dock_body'), style: Txt.body)),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(context).pop(false), child: Text(t('cancel'))),
-          FilledButton(
-            key: const ValueKey('mark-dock-confirm'),
-            onPressed: () => Navigator.of(context).pop(true),
-            child: Text(t('mark_dock_save')),
-          ),
-        ],
-      ),
+    final ok = await confirmAction(
+      context,
+      title: t('mark_dock_title'),
+      body: t('mark_dock_body'),
+      action: t('mark_dock_save'),
+      cancel: t('cancel'),
+      icon: Icons.ev_station_rounded,
+      actionKey: const ValueKey('mark-dock-confirm'),
     );
-    if (ok != true || !mounted) return;
+    if (!ok || !mounted) return;
     setState(() => _marking = true);
     final result = await widget.onRun('mark_dock', label: t('mark_dock'), quiet: true);
     if (!mounted) return;
@@ -380,76 +359,56 @@ class _RoutesScreenState extends State<RoutesScreen> with SiteFlows {
   @override
   Widget build(BuildContext context) {
     final book = _book;
-    return Scaffold(
-      backgroundColor: Palette.night,
-      body: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 4, 16, 8),
-              child: Row(
-                children: [
-                  IconButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.arrow_back_rounded),
-                  ),
-                  Expanded(
-                    child: Text(t(book == null ? 'routes' : 'sites_title'), style: Txt.title),
-                  ),
-                  // with sites the charging point is the active site's, in its detail
-                  if (book == null && _offers('mark_dock'))
-                    Padding(
-                      padding: const EdgeInsets.only(right: 4),
-                      child: TextButton.icon(
-                        key: const ValueKey('mark-dock'),
-                        onPressed: _marking ? null : _markDock,
-                        icon: _marking
-                            ? const SizedBox.square(
-                                dimension: 16,
-                                child: CircularProgressIndicator(strokeWidth: 2),
-                              )
-                            : const Icon(Icons.ev_station_rounded, size: 18),
-                        label: Text(t('mark_dock')),
-                      ),
-                    ),
-                  IconButton(
-                    key: const ValueKey('routes-refresh'),
-                    onPressed: book == null
-                        ? (_routes == null ? null : _fetch)
-                        : (book.loading ? null : book.refresh),
-                    tooltip: t('refresh'),
-                    icon: const Icon(Icons.refresh_rounded),
-                  ),
-                ],
-              ),
+    return PageScaffold(
+      title: t(book == null ? 'routes' : 'sites_title'),
+      back: t('back'),
+      actions: [
+        // with sites the charging point is the active site's, in its detail
+        if (book == null && _offers('mark_dock'))
+          Padding(
+            padding: const EdgeInsets.only(right: Gap.xs),
+            child: TextButton.icon(
+              key: const ValueKey('mark-dock'),
+              onPressed: _marking ? null : _markDock,
+              icon: _marking
+                  ? const SizedBox.square(
+                      dimension: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.ev_station_rounded, size: 20),
+              label: Text(t('mark_dock')),
             ),
-            Expanded(
-              child: Stack(
-                children: [
-                  Positioned.fill(child: book == null ? _routeBody() : _siteBody(book)),
-                  Positioned(
-                    key: const ValueKey('route-toast'),
-                    left: 16,
-                    right: 16,
-                    top: 0,
-                    // a message over a button does not take its tap
-                    child: IgnorePointer(
-                      child: Center(
-                        child: AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 200),
-                          child: _toast == null
-                              ? const SizedBox.shrink()
-                              : ToastView(key: ValueKey(_toast), toast: _toast!),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
+          ),
+        IconButton(
+          key: const ValueKey('routes-refresh'),
+          onPressed: book == null
+              ? (_routes == null ? null : _fetch)
+              : (book.loading ? null : book.refresh),
+          tooltip: t('refresh'),
+          icon: const Icon(Icons.refresh_rounded),
         ),
+      ],
+      body: Stack(
+        children: [
+          Positioned.fill(child: book == null ? _routeBody() : _siteBody(book)),
+          Positioned(
+            key: const ValueKey('route-toast'),
+            left: 0,
+            right: 0,
+            top: 0,
+            // a message over a button does not take its tap
+            child: IgnorePointer(
+              child: Center(
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 200),
+                  child: _toast == null
+                      ? const SizedBox.shrink()
+                      : ToastView(key: ValueKey(_toast), toast: _toast!),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -475,9 +434,9 @@ class _RoutesScreenState extends State<RoutesScreen> with SiteFlows {
         SizedBox(
           width: 240,
           child: ListView.separated(
-            padding: const EdgeInsets.fromLTRB(16, 0, 8, 16),
+            padding: const EdgeInsets.only(right: Gap.s),
             itemCount: routes.length,
-            separatorBuilder: (context, _) => const SizedBox(height: 6),
+            separatorBuilder: (context, _) => const SizedBox(height: Gap.s),
             itemBuilder: (context, i) => RouteRow(
               title: routeTitle(routes[i], _language),
               subtitle: routeSubtitle(routes[i], _language),
@@ -627,6 +586,7 @@ class _RoutesScreenState extends State<RoutesScreen> with SiteFlows {
           ? null
           : FilledButton.icon(
               key: const ValueKey('route-site-use'),
+              style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(Hit.glove)),
               onPressed: busy == null && running == null ? () => useSite(site.site) : null,
               icon: switching
                   ? const SizedBox.square(

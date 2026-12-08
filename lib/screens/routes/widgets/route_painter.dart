@@ -7,9 +7,15 @@ import '../../../theme/theme.dart';
 
 /// A route's shape: its path, the start (ring) and the way it goes (arrow), its stop points.
 class RoutePainter extends CustomPainter {
-  RoutePainter(this.points);
+  RoutePainter(this.points, {this.room = defaultRoom});
 
   final List<RoutePoint> points;
+
+  /// What the words over the picture take at its edges: the route is drawn inside.
+  final EdgeInsets room;
+
+  /// Room for a title above and the figures below.
+  static const defaultRoom = EdgeInsets.fromLTRB(32, 64, 32, 80);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -21,8 +27,8 @@ class RoutePainter extends CustomPainter {
       minY = math.min(minY, p.y);
       maxY = math.max(maxY, p.y);
     }
-    // room for the title above and the figures below
-    final area = Rect.fromLTRB(32, 64, size.width - 32, size.height - 80);
+    // inside what the words over it take
+    final area = room.deflateRect(Offset.zero & size);
     if (area.width <= 0 || area.height <= 0) return;
     final scale = math.min(
       area.width / math.max(1, maxX - minX),
@@ -110,5 +116,5 @@ class RoutePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(RoutePainter old) => old.points != points;
+  bool shouldRepaint(RoutePainter old) => old.points != points || old.room != room;
 }

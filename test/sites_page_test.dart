@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart';
 import 'package:flutter_teleop/app/app_settings.dart';
 import 'package:flutter_teleop/app/services.dart';
 import 'package:flutter_teleop/input/gamepad_input.dart';
@@ -404,8 +405,9 @@ void main() {
         expect(robot.last('route_info'), {'file': 'gate.csv', 'site': 'mall_b'});
         expect(find.text('Rute ini milik situs mall_b. Pakai situs itu dulu.'), findsOneWidget);
         expect(_key('route-load'), findsNothing);
-        expect(tester.widget<IconButton>(_key('route-rename')).onPressed, isNull);
-        expect(tester.widget<IconButton>(_key('route-delete')).onPressed, isNull);
+        // renaming and deleting wait for its site: not here at all, the route has the room
+        expect(_key('route-rename'), findsNothing);
+        expect(_key('route-delete'), findsNothing);
         expect(find.text('Pakai situs mall_b'), findsOneWidget);
         await _tap(tester, 'route-site-use');
         expect(_key('origin-dialog'), findsOneWidget);
@@ -418,6 +420,39 @@ void main() {
         await _tap(tester, 'route-load');
         expect(robot.last('load_route'), {'file': 'lobby_loop.csv'});
         expect(find.byType(RoutesScreen), findsNothing);
+      });
+
+      testWidgets('a route: renaming left, deleting right, apart; loading a glove high', (
+        tester,
+      ) async {
+        await _open(tester, size);
+        await _tap(tester, 'route-mall_a-lobby_loop.csv');
+        // the pane's plate, inside its 1 px edge
+        final pane = tester.getRect(
+          find.descendant(of: _key('route-detail-mall_a'), matching: find.byType(Container)).first,
+        );
+        final rename = tester.getRect(_key('route-rename'));
+        final delete = tester.getRect(_key('route-delete'));
+        final load = tester.getRect(_key('route-load'));
+        expect(rename.height, greaterThanOrEqualTo(Hit.min));
+        expect(delete.height, greaterThanOrEqualTo(Hit.min));
+        expect(load.height, Hit.glove);
+        // renaming at the pane's left edge; deleting at its right edge, or under renaming where
+        // the two do not fit side by side (the test's letters are wide): never touching
+        expect(rename.left - pane.left, Gap.l + 1);
+        expect(rename.overlaps(delete.inflate(Gap.s / 2 - 0.1)), isFalse);
+        if (delete.top == rename.top) {
+          expect(pane.right - delete.right, Gap.l + 1);
+          expect(delete.left - rename.right, greaterThan(Hit.glove));
+        }
+        // deleting is at the top, loading at the foot: far apart
+        expect(load.top - delete.bottom, greaterThan(Hit.glove));
+        // the words on REMOTE's orange read: onRemote, not white
+        final words = tester.renderObject<RenderParagraph>(
+          find.descendant(of: _key('route-load'), matching: find.text('Muat rute')),
+        );
+        expect(words.text.style?.color, Palette.onRemote);
+        expect(tester.takeException(), isNull);
       });
 
       testWidgets('deleting the active site\'s route lists again, the count follows', (

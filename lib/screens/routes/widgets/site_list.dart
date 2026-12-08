@@ -65,7 +65,7 @@ class SiteList extends StatelessWidget {
         Expanded(child: sites.isEmpty ? _empty() : _list(sites)),
         if (onNew != null)
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 8, 12),
+            padding: const EdgeInsets.fromLTRB(0, Gap.s, Gap.s, 0),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -80,7 +80,7 @@ class SiteList extends StatelessWidget {
     final pick = book.selection;
     return ListView(
       key: const ValueKey('site-list'),
-      padding: const EdgeInsets.fromLTRB(16, 0, 8, 8),
+      padding: const EdgeInsets.fromLTRB(0, 0, Gap.s, Gap.s),
       children: [
         if (book.active == null)
           _note(t('site_none_active'), Palette.caution, const ValueKey('site-none-active')),
@@ -96,7 +96,7 @@ class SiteList extends StatelessWidget {
             t: t,
           ),
           if (book.expanded.contains(site.site)) ..._routes(site, pick),
-          const SizedBox(height: 8),
+          const SizedBox(height: Gap.s),
         ],
       ],
     );
@@ -107,7 +107,7 @@ class SiteList extends StatelessWidget {
     final list = book.routes[site.site];
     final error = book.routeErrors[site.site];
     Widget indent(Widget child) =>
-        Padding(padding: const EdgeInsets.fromLTRB(16, 8, 0, 0), child: child);
+        Padding(padding: const EdgeInsets.fromLTRB(Gap.l, Gap.s, 0, 0), child: child);
     if (list == null) {
       return [
         indent(
@@ -145,7 +145,6 @@ class SiteList extends StatelessWidget {
             title: routeTitle(route, language),
             subtitle: routeSubtitle(route, language),
             selected: pick is RouteSel && pick.site == site.site && pick.file == route.file,
-            height: 56,
             onTap: () => onRoute(site.site, route.file),
           ),
         ),
@@ -160,7 +159,7 @@ class SiteList extends StatelessWidget {
       // a rare action: outlined, not as loud as using a site or loading a route
       OutlinedButton.icon(
         key: const ValueKey('site-new'),
-        style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(56)),
+        style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(Hit.glove)),
         onPressed: busy == null && !waiting ? onNew : null,
         icon: const Icon(Icons.add_rounded),
         label: Text(t('site_new')),
@@ -169,7 +168,7 @@ class SiteList extends StatelessWidget {
   }
 
   Widget _failed() => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 8, 8, 16),
+    padding: const EdgeInsets.fromLTRB(0, Gap.s, Gap.s, 0),
     child: Column(
       mainAxisAlignment: MainAxisAlignment.center,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -179,10 +178,10 @@ class SiteList extends StatelessWidget {
           key: const ValueKey('sites-failed'),
           style: Txt.body.copyWith(color: Palette.stop),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: Gap.m),
         OutlinedButton.icon(
           key: const ValueKey('sites-retry'),
-          style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+          style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(Hit.min)),
           onPressed: onRetry,
           icon: const Icon(Icons.refresh_rounded),
           label: Text(t('retry')),
@@ -193,7 +192,7 @@ class SiteList extends StatelessWidget {
 
   Widget _empty() => ListView(
     key: const ValueKey('sites-empty'),
-    padding: const EdgeInsets.fromLTRB(16, 16, 8, 8),
+    padding: const EdgeInsets.fromLTRB(0, Gap.l, Gap.s, Gap.s),
     children: [
       Icon(Icons.map_outlined, size: 40, color: Palette.muted),
       const SizedBox(height: 10),
@@ -203,8 +202,8 @@ class SiteList extends StatelessWidget {
 
   Widget _note(String text, Color color, Key key) => Container(
     key: key,
-    margin: const EdgeInsets.only(bottom: 8),
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+    margin: const EdgeInsets.only(bottom: Gap.s),
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: Gap.s),
     decoration: BoxDecoration(
       color: color.withValues(alpha: 0.12),
       borderRadius: BorderRadius.circular(Shape.control),

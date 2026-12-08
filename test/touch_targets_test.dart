@@ -4,6 +4,7 @@ import 'package:flutter_teleop/robots/robots.dart';
 import 'package:flutter_teleop/screens/drive/drive_screen.dart';
 import 'package:flutter_teleop/screens/drive/widgets/action_rail.dart';
 import 'package:flutter_teleop/screens/drive/widgets/view_buttons.dart';
+import 'package:flutter_teleop/screens/routes/routes_screen.dart';
 import 'package:flutter_teleop/theme/theme.dart';
 import 'package:flutter_teleop/widgets/tile.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -76,6 +77,57 @@ void main() {
                 )
               : null,
         );
+        semantics.dispose();
+      });
+
+      testWidgets('the sites page: the active site, then a route of it', (tester) async {
+        final semantics = tester.ensureSemantics();
+        screenAt(tester, size);
+        final robot = SiteRobot();
+        addTearDown(robot.dispose);
+        robot.offer(siteCommands);
+        robot.push(_state);
+        final services = await servicesFor(tester, robot);
+        await showScreen(tester, RoutesScreen(services: services, onRun: robot.run));
+        await tester.pumpAndSettle();
+        // the active site's detail: its tools, renaming and deleting it (off)
+        expect(find.byKey(const ValueKey('site-detail-mall_a')), findsOneWidget);
+        await _meets(tester);
+
+        // a route: renaming, deleting, loading
+        await tester.tap(find.byKey(const ValueKey('route-mall_a-lobby_loop.csv')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('route-load')), findsOneWidget);
+        await _meets(tester);
+
+        // another site's detail: using it, renaming and deleting it
+        await tester.tap(find.byKey(const ValueKey('site-mall_b')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('site-use')), findsOneWidget);
+        await _meets(tester);
+        semantics.dispose();
+      });
+
+      testWidgets('the routes page of a robot without sites', (tester) async {
+        final semantics = tester.ensureSemantics();
+        screenAt(tester, size);
+        final robot = SiteRobot();
+        addTearDown(robot.dispose);
+        robot.offer([
+          'list_routes',
+          'route_info',
+          'load_route',
+          'delete_route',
+          'rename_route',
+          'mark_dock',
+        ]);
+        robot.push(_state);
+        final services = await servicesFor(tester, robot);
+        await showScreen(tester, RoutesScreen(services: services, onRun: robot.run));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('route-load')), findsOneWidget);
+        expect(find.byKey(const ValueKey('mark-dock')), findsOneWidget);
+        await _meets(tester);
         semantics.dispose();
       });
     });

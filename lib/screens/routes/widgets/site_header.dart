@@ -27,6 +27,9 @@ class SiteHeader extends StatelessWidget {
   final VoidCallback onToggle;
   final String Function(String key, [Map<String, Object> args]) t;
 
+  /// A site's row: taller than a route's under it.
+  static const height = 64.0;
+
   /// What it has, as the parts of one line; the missing map is the caution part.
   static List<(String, bool)> facts(
     SiteInfo site,
@@ -50,10 +53,10 @@ class SiteHeader extends StatelessWidget {
         borderRadius: BorderRadius.circular(Shape.control),
         onTap: onTap,
         child: SizedBox(
-          height: 64,
+          height: SiteHeader.height,
           child: Row(
             children: [
-              const SizedBox(width: 12),
+              const SizedBox(width: Gap.m),
               Icon(
                 site.map ? Icons.map_rounded : Icons.map_outlined,
                 size: 22,
@@ -102,7 +105,7 @@ class SiteHeader extends StatelessWidget {
                 ),
               ),
               SizedBox.square(
-                dimension: 48,
+                dimension: Hit.min,
                 child: IconButton(
                   key: ValueKey('site-toggle-${site.site}'),
                   onPressed: onToggle,
@@ -113,7 +116,7 @@ class SiteHeader extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(width: 4),
+              const SizedBox(width: Gap.xs),
             ],
           ),
         ),

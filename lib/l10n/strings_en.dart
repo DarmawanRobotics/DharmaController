@@ -332,6 +332,7 @@ const stringsEn = <String, String>{
   'actions_more': 'More',
   'actions_title': 'Robot actions',
   'close': 'Close',
+  'back': 'Back',
   'group_basic': 'Basic',
   'group_gait': 'Gait & speed',
   'group_posture': 'Posture',

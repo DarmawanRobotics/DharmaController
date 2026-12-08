@@ -88,7 +88,7 @@ class SiteDetail extends StatelessWidget {
     final busy = this.busy;
     final free = busy == null && running == null;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 0, 16, 16),
+      padding: const EdgeInsets.only(left: Gap.s),
       child: Container(
         decoration: BoxDecoration(
           color: Palette.panel,
@@ -97,7 +97,7 @@ class SiteDetail extends StatelessWidget {
         ),
         clipBehavior: Clip.antiAlias,
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+          padding: const EdgeInsets.fromLTRB(Gap.l, 14, Gap.l, Gap.l),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -192,7 +192,7 @@ class SiteDetail extends StatelessWidget {
     ];
     final locked = actions.rename != null || actions.delete != null;
     return [
-      Wrap(spacing: 8, runSpacing: 8, children: tools),
+      Wrap(spacing: Gap.s, runSpacing: Gap.s, children: tools),
       if (locked) ...[
         const SizedBox(height: 18),
         Text(t('site_active_locked'), style: Txt.small),
@@ -207,7 +207,7 @@ class SiteDetail extends StatelessWidget {
     if (actions.use != null)
       FilledButton.icon(
         key: const ValueKey('site-use'),
-        style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),
+        style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(Hit.glove)),
         onPressed: free ? actions.use : null,
         icon: running == 'use'
             ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
@@ -218,7 +218,7 @@ class SiteDetail extends StatelessWidget {
         ),
       ),
     if (actions.rename != null || actions.delete != null) ...[
-      const SizedBox(height: 24),
+      const SizedBox(height: Gap.xl),
       _renameDelete(free),
     ],
   ];
@@ -227,12 +227,12 @@ class SiteDetail extends StatelessWidget {
   /// the other when the pane is too narrow for both.
   Widget _renameDelete(bool enabled) => OverflowBar(
     alignment: MainAxisAlignment.spaceBetween,
-    overflowSpacing: 16,
+    overflowSpacing: Gap.l,
     children: [
       if (actions.rename != null)
         OutlinedButton.icon(
           key: const ValueKey('site-rename'),
-          style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
+          style: OutlinedButton.styleFrom(minimumSize: const Size(0, Hit.min)),
           onPressed: enabled ? actions.rename : null,
           icon: running == 'rename'
               ? const SizedBox.square(
@@ -246,7 +246,7 @@ class SiteDetail extends StatelessWidget {
         OutlinedButton.icon(
           key: const ValueKey('site-delete'),
           style: OutlinedButton.styleFrom(
-            minimumSize: const Size(0, 48),
+            minimumSize: const Size(0, Hit.min),
             foregroundColor: Palette.stop,
             side: BorderSide(color: enabled ? Palette.stop : Palette.line),
           ),
@@ -273,7 +273,7 @@ class SiteDetail extends StatelessWidget {
   }) => OutlinedButton.icon(
     key: ValueKey(key),
     style: OutlinedButton.styleFrom(
-      minimumSize: const Size(0, 48),
+      minimumSize: const Size(0, Hit.min),
       foregroundColor: danger ? Palette.stop : null,
     ),
     onPressed: enabled ? onPressed : null,

@@ -6,7 +6,8 @@ import '../../../theme/theme.dart';
 
 /// Asks for a name the robot keeps (a route's or a site's): what is typed turns lowercase and its
 /// spaces into `_`, and the name is saved only when it keeps the rule, is not taken and is not the
-/// one it had. Gives the name back, or null when cancelled.
+/// one it had. Cancel on the left and the action on the right, apart, both a glove high. Gives the
+/// name back, or null when cancelled.
 class NameDialog extends StatefulWidget {
   const NameDialog({
     super.key,
@@ -94,7 +95,7 @@ class _NameDialogState extends State<NameDialog> {
     return AlertDialog(
       backgroundColor: Palette.panel,
       scrollable: true,
-      title: Text(widget.title, style: Txt.title),
+      title: Text(widget.title, style: Txt.title.copyWith(fontSize: 20)),
       content: SizedBox(
         width: 380,
         child: Column(
@@ -126,11 +127,22 @@ class _NameDialogState extends State<NameDialog> {
         ),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(widget.cancel)),
-        FilledButton(
-          key: widget.saveKey,
-          onPressed: _name == null ? null : _save,
-          child: Text(widget.action),
+        Row(
+          children: [
+            OutlinedButton(
+              key: const ValueKey('name-cancel'),
+              style: OutlinedButton.styleFrom(minimumSize: const Size(112, Hit.glove)),
+              onPressed: () => Navigator.of(context).pop(),
+              child: Text(widget.cancel),
+            ),
+            const Spacer(),
+            FilledButton(
+              key: widget.saveKey,
+              style: FilledButton.styleFrom(minimumSize: const Size(140, Hit.glove)),
+              onPressed: _name == null ? null : _save,
+              child: Text(widget.action),
+            ),
+          ],
         ),
       ],
     );

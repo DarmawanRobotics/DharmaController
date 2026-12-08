@@ -322,6 +322,7 @@ const stringsId = <String, String>{
   'actions_more': 'Lainnya',
   'actions_title': 'Aksi robot',
   'close': 'Tutup',
+  'back': 'Kembali',
   'group_basic': 'Dasar',
   'group_gait': 'Gait & kecepatan',
   'group_posture': 'Postur',

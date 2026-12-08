@@ -14,7 +14,9 @@ class OriginDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     Widget choice(String key, String label, bool? answer, {bool primary = false}) {
-      final style = ButtonStyle(minimumSize: WidgetStateProperty.all(const Size.fromHeight(56)));
+      final style = ButtonStyle(
+        minimumSize: WidgetStateProperty.all(const Size.fromHeight(Hit.glove)),
+      );
       void pick() => Navigator.of(context).pop(answer);
       final child = Text(label, textAlign: TextAlign.center);
       return primary

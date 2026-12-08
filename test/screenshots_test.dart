@@ -215,6 +215,12 @@ Future<CommandResult> _robot(
       '/home/robot/sites/2026-10-15/141508_path.csv',
       '/home/robot/sites/2026-10-16/061744_path.csv',
     ]),
+    // the active site's routes are the mall loop
+    'route_info' when args['site'] == null => CommandResult(true, '', {
+      'points': [
+        for (final p in _route()) [p.x, p.y, p.dwell],
+      ],
+    }),
     _ => const CommandResult(true, ''),
   };
 }
@@ -416,6 +422,20 @@ void main() {
     await tester.tap(route);
     await tester.pump(const Duration(milliseconds: 400));
     await _save(tester, '06c_site_route');
+  });
+
+  testWidgets('sites: a route of the active site', skip: !_enabled, (tester) async {
+    final services = await _services(tester, welcome: _s10Welcome);
+    services.client.state = RobotState.fromJson({
+      ..._state(nav: 'NAV_INACTIVE'),
+      'site': 'grand_mall',
+    });
+    await _show(tester, RoutesScreen(services: services, onRun: _robot));
+    await tester.tap(
+      find.byKey(const ValueKey('route-grand_mall-/home/robot/sites/2026-10-16/061744_path.csv')),
+    );
+    await tester.pump(const Duration(milliseconds: 400));
+    await _save(tester, '06d_site_route_own');
   });
 
   testWidgets('inspection page and a new finding type', skip: !_enabled, (tester) async {
