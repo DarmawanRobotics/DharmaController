@@ -22,6 +22,7 @@ class RouteDetail extends StatelessWidget {
     this.onRename,
     this.onDelete,
     this.changing,
+    this.waiting = false,
     this.locked = false,
     this.note,
     this.action,
@@ -52,6 +53,10 @@ class RouteDetail extends StatelessWidget {
   /// wait, as the load button does.
   final String? changing;
 
+  /// A site is being used or mapped: loading, renaming and deleting wait for it (the robot's
+  /// active site, whose routes these are, is changing).
+  final bool waiting;
+
   /// Its site is not the active one: there is no renaming, deleting or load button.
   final bool locked;
 
@@ -78,7 +83,7 @@ class RouteDetail extends StatelessWidget {
         ? action
         : FilledButton(
             key: const ValueKey('route-load'),
-            onPressed: loading || changing != null ? null : onLoad,
+            onPressed: loading || changing != null || waiting ? null : onLoad,
             style: FilledButton.styleFrom(
               minimumSize: const Size(0, Hit.glove),
               padding: const EdgeInsets.symmetric(horizontal: Gap.xl),
@@ -204,9 +209,9 @@ class RouteDetail extends StatelessWidget {
 
   /// Renaming on the left and deleting on the right, apart, so one is not hit for the other (one
   /// over the other in a pane too narrow for both); both off while the route is loaded, renamed
-  /// or deleted, the one under way spinning.
+  /// or deleted, the one under way spinning, and while a site change runs.
   Widget _edits() {
-    final enabled = !loading && changing == null;
+    final enabled = !loading && changing == null && !waiting;
     Widget icon(String what, IconData icon) => changing == what
         ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
         : Icon(icon);

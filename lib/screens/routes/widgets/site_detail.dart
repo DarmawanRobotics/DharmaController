@@ -55,6 +55,7 @@ class SiteDetail extends StatelessWidget {
     this.running,
     this.runningLine,
     this.refusal,
+    this.notice,
   });
 
   final SiteInfo site;
@@ -77,6 +78,9 @@ class SiteDetail extends StatelessWidget {
 
   /// The robot's last refusal of an action here, in words.
   final String? refusal;
+
+  /// What the last action here left undone (used, not localized at the start point), in words.
+  final String? notice;
 
   @override
   Widget build(BuildContext context) {
@@ -127,6 +131,8 @@ class SiteDetail extends StatelessWidget {
               if (runningLine != null) _line(runningLine!, Palette.auto, spinner: true),
               if (refusal != null)
                 _line(refusal!, Palette.stop, key: const ValueKey('site-refusal')),
+              if (notice != null)
+                _line(notice!, Palette.caution, key: const ValueKey('site-notice'), rows: 3),
               if (busy != null) _line(busy, Palette.caution, key: const ValueKey('site-busy')),
               if (site.active) ..._active(free) else ..._other(free),
             ],
@@ -283,7 +289,7 @@ class SiteDetail extends StatelessWidget {
     label: Text(label),
   );
 
-  Widget _line(String text, Color color, {Key? key, bool spinner = false}) => Padding(
+  Widget _line(String text, Color color, {Key? key, bool spinner = false, int rows = 2}) => Padding(
     key: key,
     padding: const EdgeInsets.only(bottom: 10),
     child: Row(
@@ -297,7 +303,7 @@ class SiteDetail extends StatelessWidget {
           child: Text(
             text,
             style: Txt.body.copyWith(color: color),
-            maxLines: 2,
+            maxLines: rows,
             overflow: TextOverflow.ellipsis,
           ),
         ),

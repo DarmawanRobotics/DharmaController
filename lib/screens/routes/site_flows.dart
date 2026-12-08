@@ -34,6 +34,11 @@ mixin SiteFlows on State<RoutesScreen> {
   String? refusal;
   String? refusedSite;
 
+  /// A site used with `origin` but not localized at its start point: why, in the handheld's
+  /// words, and how to try again; with its site.
+  String? notice;
+  String? noticeSite;
+
   TeleopClient get _client => widget.services.client;
 
   /// Why the robot would refuse a site change now, as far as its state tells; null when free.
@@ -47,6 +52,8 @@ mixin SiteFlows on State<RoutesScreen> {
     runningSite = site;
     refusal = null;
     refusedSite = null;
+    notice = null;
+    noticeSite = null;
   });
 
   void _end() => setState(() {
@@ -103,15 +110,34 @@ mixin SiteFlows on State<RoutesScreen> {
     final data = result.data;
     final localized = data is Map && data['localized'] == true;
     _client.routePoints.value = const [];
+    // asked to localize at the start point and it did not: the robot's reason, and the retry
+    final reason = origin && !localized ? _notLocalized(result.message) : null;
+    if (reason != null) {
+      setState(() {
+        notice = t('site_origin_failed', {'reason': reason});
+        noticeSite = site;
+      });
+    }
     show(
       Toast(
-        t(localized ? 'site_switched_localized' : 'site_switched', {'site': site}),
+        reason != null
+            ? t('site_switched_not_localized', {'site': site, 'reason': reason})
+            : t(localized ? 'site_switched_localized' : 'site_switched', {'site': site}),
         color: localized ? Palette.ok : Palette.caution,
         icon: localized ? Icons.check_circle_rounded : Icons.location_searching_rounded,
       ),
     );
     book.select(SiteSel(site));
     await book.refresh();
+  }
+
+  /// Why a site was loaded but not localized at its start point, from the robot's answer
+  /// `loaded <site>, not localized: <reason>`, in the handheld's words.
+  String _notLocalized(String message) {
+    const mark = 'not localized: ';
+    final at = message.indexOf(mark);
+    final reason = at < 0 ? '' : message.substring(at + mark.length).trim();
+    return reason.isEmpty ? t('failed') : widget.services.refusal(reason);
   }
 
   /// The robot stands at the start point of [site], the active one: it is localized there

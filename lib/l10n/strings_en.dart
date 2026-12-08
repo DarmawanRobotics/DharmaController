@@ -502,6 +502,11 @@ const stringsEn = <String, String>{
       'Site {site} in use. The robot is not localized: localize from a tag, or restart it at the '
       'start point.',
   'site_switched_localized': 'Site {site} in use. The robot is localized at its start point.',
+  'site_switched_not_localized':
+      'Site {site} in use, but the robot is not localized at its start point: {reason}. Try again '
+      'with Set at the start point.',
+  'site_origin_failed':
+      'Not localized at the start point: {reason}. Try again with Set at the start point.',
   'site_route_other': 'This route belongs to site {site}. Use that site first.',
   'sites_empty': 'No sites yet. Map the first site to keep routes there.',
   'site_none_active': 'No site is active. Pick a site, then press Use this site.',

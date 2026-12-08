@@ -199,6 +199,7 @@ class SitesBook extends ChangeNotifier {
       _asked.remove(name); // opened again, it is asked again
       routes.remove(name);
       routeErrors[name] = result.message;
+      _fix();
       _changed();
       return;
     }
@@ -242,8 +243,9 @@ class SitesBook extends ChangeNotifier {
     _changed();
   }
 
-  /// Keeps the pick on something listed: a route gone picks its site, a site gone (or nothing)
-  /// the active site, else the first.
+  /// Keeps the pick on something listed: a route gone picks its site, and so does a route whose
+  /// site's routes are not shown and not being asked for (the site closed, or its list failed);
+  /// a site gone (or nothing) picks the active site, else the first.
   void _fix() {
     final sites = _sites;
     if (sites == null) return;
@@ -252,9 +254,10 @@ class SitesBook extends ChangeNotifier {
       _selection = null;
     } else if (pick is RouteSel) {
       final list = routes[pick.site];
-      if (list != null && !list.any((route) => route.file == pick.file)) {
-        _selection = SiteSel(pick.site);
-      }
+      final gone = list == null
+          ? routeErrors.containsKey(pick.site) || !expanded.contains(pick.site)
+          : !list.any((route) => route.file == pick.file);
+      if (gone) _selection = SiteSel(pick.site);
     }
     if (_selection == null) {
       final first = active ?? sites.firstOrNull?.site;

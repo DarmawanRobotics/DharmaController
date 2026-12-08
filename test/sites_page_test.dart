@@ -418,7 +418,7 @@ void main() {
         expect(robot.last('route_info'), {'file': 'lobby_loop.csv'});
         expect(_pressed(tester, 'route-load'), isNotNull);
         await _tap(tester, 'route-load');
-        expect(robot.last('load_route'), {'file': 'lobby_loop.csv'});
+        expect(robot.last('load_route'), {'file': 'lobby_loop.csv', 'site': 'mall_a'});
         expect(find.byType(RoutesScreen), findsNothing);
       });
 
@@ -463,7 +463,7 @@ void main() {
         await _tap(tester, 'route-delete');
         expect(find.text('Rute lobby_loop dipindahkan ke arsip robot.'), findsOneWidget);
         await _tap(tester, 'route-delete-confirm');
-        expect(robot.last('delete_route'), {'file': 'lobby_loop.csv'});
+        expect(robot.last('delete_route'), {'file': 'lobby_loop.csv', 'site': 'mall_a'});
         expect(_key('route-mall_a-lobby_loop.csv'), findsNothing);
         expect(find.text('1 rute · ada peta · titik cas'), findsWidgets);
         await _quiet(tester);

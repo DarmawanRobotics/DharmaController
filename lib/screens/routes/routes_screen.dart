@@ -188,11 +188,14 @@ class _RoutesScreenState extends State<RoutesScreen> with SiteFlows {
     _describe(index);
   }
 
-  Future<void> _load(RouteInfo route) async {
+  /// Loads [route]; with sites, of [site]: the robot refuses it once that is not the active site
+  /// (while a site change runs, its routes directory may already be the next site's).
+  Future<void> _load(RouteInfo route, {String? site}) async {
+    if (_loading || _changing != null || running != null) return;
     setState(() => _loading = true);
     final result = await widget.onRun(
       'load_route',
-      args: {'file': route.file},
+      args: {'file': route.file, 'site': ?site},
       label: t('route_loaded'),
     );
     if (!mounted) return;
@@ -204,11 +207,11 @@ class _RoutesScreenState extends State<RoutesScreen> with SiteFlows {
     }
   }
 
-  /// Asks first, then has the robot delete [route] (at [index] in its list) and lists the routes
-  /// again. The robot keeps the file in its archive, where it can be restored by hand; it refuses
-  /// while the route is being recorded or driven.
-  Future<void> _delete(RouteInfo route, int index) async {
-    if (_changing != null) return;
+  /// Asks first, then has the robot delete [route] (at [index] in its list; with sites, of
+  /// [site]) and lists the routes again. The robot keeps the file in its archive, where it can be
+  /// restored by hand; it refuses while the route is being recorded or driven.
+  Future<void> _delete(RouteInfo route, int index, {String? site}) async {
+    if (_changing != null || running != null) return;
     final name = routeTitle(route, _language);
     final ok = await confirmAction(
       context,
@@ -220,11 +223,11 @@ class _RoutesScreenState extends State<RoutesScreen> with SiteFlows {
       icon: Icons.delete_outline_rounded,
       actionKey: const ValueKey('route-delete-confirm'),
     );
-    if (!ok || !mounted) return;
+    if (!ok || !mounted || running != null) return;
     setState(() => _changing = 'delete');
     final result = await widget.onRun(
       'delete_route',
-      args: {'file': route.file},
+      args: {'file': route.file, 'site': ?site},
       label: t('route_delete'),
       quiet: true,
     );
@@ -240,26 +243,26 @@ class _RoutesScreenState extends State<RoutesScreen> with SiteFlows {
       await _fetch(near: index);
       return;
     }
-    final site = book.selection?.site;
+    final picked = book.selection?.site;
     await book.refresh();
-    if (mounted && site != null) book.pickNear(site, index);
+    if (mounted && picked != null) book.pickNear(picked, index);
   }
 
-  /// Renames [route]'s file (`rename_route {file, to}`: the robot adds `.csv`), keeps it picked
-  /// under its new file and lists the routes again. The robot refuses a name that breaks the rule
-  /// or is taken, and a route being recorded or driven.
-  Future<void> _rename(RouteInfo route, int index) async {
-    if (_changing != null) return;
+  /// Renames [route]'s file (`rename_route {file, to}`: the robot adds `.csv`; with sites, of
+  /// [site]), keeps it picked under its new file and lists the routes again. The robot refuses a
+  /// name that breaks the rule or is taken, and a route being recorded or driven.
+  Future<void> _rename(RouteInfo route, int index, {String? site}) async {
+    if (_changing != null || running != null) return;
     final name = await showDialog<String>(
       context: context,
       // a recorded route's own name (a time) is no start for a new one
       builder: (context) => RouteNameDialog(name: route.recordedName ? '' : route.stem, t: t),
     );
-    if (name == null || !mounted) return;
+    if (name == null || !mounted || running != null) return;
     setState(() => _changing = 'rename');
     final result = await widget.onRun(
       'rename_route',
-      args: {'file': route.file, 'to': name},
+      args: {'file': route.file, 'to': name, 'site': ?site},
       label: t('route_rename'),
       quiet: true,
     );
@@ -278,9 +281,9 @@ class _RoutesScreenState extends State<RoutesScreen> with SiteFlows {
       await _fetch(keep: file, near: index);
       return;
     }
-    final site = book.selection?.site;
+    final picked = book.selection?.site;
     await book.refresh();
-    if (mounted && site != null) book.select(RouteSel(site, file));
+    if (mounted && picked != null) book.select(RouteSel(picked, file));
   }
 
   /// Asks first, then has the robot keep its place now as the active site's charging point
@@ -527,6 +530,7 @@ class _RoutesScreenState extends State<RoutesScreen> with SiteFlows {
       running: what,
       runningLine: what == 'use' ? t('site_switching', {'site': site.site}) : null,
       refusal: refusedSite == site.site ? refusal : null,
+      notice: noticeSite == site.site ? notice : null,
       actions: site.active
           ? SiteActions(
               // shown, and off: the active site is neither renamed nor deleted
@@ -553,8 +557,9 @@ class _RoutesScreenState extends State<RoutesScreen> with SiteFlows {
     );
   }
 
-  /// A picked route: the active site's is loaded, renamed and deleted as without sites; another
-  /// site's is only shown, with a way to use its site.
+  /// A picked route: the active site's is loaded, renamed and deleted as without sites, naming
+  /// its site, and waits while a site is used or mapped; another site's is only shown, with a way
+  /// to use its site.
   Widget _pickedRoute(SitesBook book, SiteInfo site, String? busy) {
     final route = book.pickedRoute;
     if (route == null) return Center(child: CircularProgressIndicator(color: Palette.auto));
@@ -568,10 +573,11 @@ class _RoutesScreenState extends State<RoutesScreen> with SiteFlows {
       duration: routeDuration(route, _client.state.speed?.target ?? 0.5),
       asking: book.describing(site.site, route.file),
       loading: _loading,
-      onLoad: () => _load(route),
-      onRename: _offers('rename_route') ? () => _rename(route, index) : null,
-      onDelete: _offers('delete_route') ? () => _delete(route, index) : null,
+      onLoad: () => _load(route, site: site.site),
+      onRename: _offers('rename_route') ? () => _rename(route, index, site: site.site) : null,
+      onDelete: _offers('delete_route') ? () => _delete(route, index, site: site.site) : null,
       changing: _changing,
+      waiting: running != null,
       locked: !own,
       compact: true,
       // whose route it is, and why using its site waits

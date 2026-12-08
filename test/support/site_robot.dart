@@ -148,6 +148,10 @@ class SiteRobot extends CommandClient {
   }
 
   CommandResult _answer(String name, Map<String, Object?> args, String? site) {
+    const writers = {'load_route', 'delete_route', 'rename_route'};
+    if (writers.contains(name) && site != null && site != active) {
+      return refused('$site is not the active site: load it first');
+    }
     switch (name) {
       case 'list_sites':
         final names = routes.keys.toList()..sort();

@@ -495,6 +495,11 @@ const stringsId = <String, String>{
       'Situs {site} dipakai. Robot belum terlokalisasi: lokalisasi dari tag atau nyalakan ulang di '
       'titik awal.',
   'site_switched_localized': 'Situs {site} dipakai. Robot terlokalisasi di titik awal.',
+  'site_switched_not_localized':
+      'Situs {site} dipakai, tetapi robot belum terlokalisasi di titik awal: {reason}. Coba lagi '
+      'dengan Set di titik awal.',
+  'site_origin_failed':
+      'Belum terlokalisasi di titik awal: {reason}. Coba lagi dengan Set di titik awal.',
   'site_route_other': 'Rute ini milik situs {site}. Pakai situs itu dulu.',
   'sites_empty': 'Belum ada situs. Petakan situs pertama untuk menyimpan rute di sana.',
   'site_none_active': 'Belum ada situs aktif. Pilih situs, lalu tekan Pakai situs ini.',
