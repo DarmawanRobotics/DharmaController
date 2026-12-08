@@ -4,8 +4,8 @@ import '../../../app/services.dart';
 import '../../../app/version.dart';
 import '../../../theme/theme.dart';
 
-/// The bottom line of the start screen: the version (three taps open the admin settings) and
-/// how the handheld was recognised.
+/// The bottom line of the start screen: the version (three taps open the admin settings, a
+/// finger high to hit) and how the handheld was recognised.
 class ConnectFooter extends StatelessWidget {
   const ConnectFooter({super.key, required this.services, required this.onVersionTap});
 
@@ -18,11 +18,16 @@ class ConnectFooter extends StatelessWidget {
     return Row(
       children: [
         GestureDetector(
+          key: const ValueKey('connect-version'),
           behavior: HitTestBehavior.opaque,
           onTap: onVersionTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Text(s.t('version', {'v': appVersion}), style: Txt.small),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: Hit.min, minHeight: Hit.min),
+            child: Align(
+              widthFactor: 1,
+              alignment: Alignment.centerLeft,
+              child: Text(s.t('version', {'v': appVersion}), style: Txt.small),
+            ),
           ),
         ),
         const Spacer(),

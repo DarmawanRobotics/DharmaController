@@ -1,6 +1,8 @@
 import 'dart:io';
 
 import 'package:flutter_teleop/robots/robots.dart';
+import 'package:flutter_teleop/screens/connect/connect_screen.dart';
+import 'package:flutter_teleop/screens/connect/widgets/connect_button.dart';
 import 'package:flutter_teleop/screens/drive/drive_screen.dart';
 import 'package:flutter_teleop/screens/drive/widgets/action_rail.dart';
 import 'package:flutter_teleop/screens/drive/widgets/view_buttons.dart';
@@ -36,6 +38,8 @@ final _viewButtons = find.descendant(of: find.byType(ViewButtons), matching: fin
 
 void main() {
   setUpAll(() => setRobots(File('assets/robots.json').readAsStringSync()));
+  // measured with the app's own letters, as on the handheld
+  setUpAll(loadAppFonts);
 
   for (final MapEntry(key: name, value: size) in screenSizes.entries) {
     group('at $name', () {
@@ -104,6 +108,21 @@ void main() {
         await tester.tap(find.byKey(const ValueKey('site-mall_b')));
         await tester.pumpAndSettle();
         expect(find.byKey(const ValueKey('site-use')), findsOneWidget);
+        await _meets(tester);
+        semantics.dispose();
+      });
+
+      testWidgets('the connect screen', (tester) async {
+        final semantics = tester.ensureSemantics();
+        screenAt(tester, size);
+        final robot = SiteRobot();
+        addTearDown(robot.dispose);
+        final services = await servicesFor(tester, robot);
+        await showScreen(tester, ConnectScreen(services: services, autoConnect: false));
+        // a glove high; on a Retroid the details are a little smaller as a whole, still more
+        // than a finger
+        final button = tester.getRect(find.byType(ConnectButton));
+        expect(button.height, greaterThanOrEqualTo(size.width / 2 < 700 ? Hit.min : Hit.glove));
         await _meets(tester);
         semantics.dispose();
       });

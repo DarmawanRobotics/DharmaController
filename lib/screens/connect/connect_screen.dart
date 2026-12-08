@@ -281,7 +281,8 @@ class _ConnectScreenState extends State<ConnectScreen> with SingleTickerProvider
         const Positioned.fill(child: CustomPaint(painter: ConnectBackdrop())),
         SafeArea(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(28, 14, 28, 8),
+            // the footer's version is a finger high itself
+            padding: const EdgeInsets.fromLTRB(28, 14, 28, 0),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -290,7 +291,7 @@ class _ConnectScreenState extends State<ConnectScreen> with SingleTickerProvider
                   child: Row(
                     children: [
                       Expanded(
-                        flex: 12,
+                        flex: 11,
                         child: RobotPicture(
                           life: _life,
                           robot: _robot,
@@ -299,12 +300,17 @@ class _ConnectScreenState extends State<ConnectScreen> with SingleTickerProvider
                       ),
                       const SizedBox(width: 20),
                       Expanded(
-                        flex: 10,
+                        flex: 11,
+                        // a short screen takes the compact details; smaller still only where
+                        // even they do not fit
                         child: LayoutBuilder(
                           builder: (context, box) => FittedBox(
                             fit: BoxFit.scaleDown,
                             alignment: Alignment.centerLeft,
-                            child: SizedBox(width: box.maxWidth, child: _details()),
+                            child: SizedBox(
+                              width: box.maxWidth,
+                              child: _details(short: box.maxHeight < 360),
+                            ),
                           ),
                         ),
                       ),
@@ -320,9 +326,10 @@ class _ConnectScreenState extends State<ConnectScreen> with SingleTickerProvider
     );
   }
 
-  Widget _details() {
+  Widget _details({required bool short}) {
     final (host, beacon) = _whereIs(_robot);
     return RobotDetails(
+      short: short,
       services: s,
       robot: _robot,
       host: host,

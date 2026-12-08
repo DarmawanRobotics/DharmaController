@@ -2,7 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../theme/theme.dart';
 
-/// The one button: connect, or cancel with a light sweeping through it while connecting.
+/// The one button: connect, or cancel with a light sweeping through it while connecting. A glove
+/// high, its words onRemote on REMOTE's orange (white there is 3.68:1 in the light look).
 class ConnectButton extends StatefulWidget {
   const ConnectButton({
     super.key,
@@ -97,32 +98,35 @@ class _ConnectButtonState extends State<ConnectButton> with SingleTickerProvider
                     ),
                   ),
                 ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(26, 12, 22, 12),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (connecting) ...[
-                      SizedBox.square(
-                        dimension: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: ink),
+              ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: Hit.glove),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(26, Gap.s, 22, Gap.s),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (connecting) ...[
+                        SizedBox.square(
+                          dimension: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: ink),
+                        ),
+                        const SizedBox(width: 10),
+                      ],
+                      Text(
+                        widget.label,
+                        style: Txt.label.copyWith(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.4,
+                          color: ink,
+                        ),
                       ),
-                      const SizedBox(width: 10),
+                      if (!connecting) ...[
+                        const SizedBox(width: 10),
+                        Icon(Icons.arrow_forward_rounded, size: 20, color: ink),
+                      ],
                     ],
-                    Text(
-                      widget.label,
-                      style: Txt.label.copyWith(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.4,
-                        color: ink,
-                      ),
-                    ),
-                    if (!connecting) ...[
-                      const SizedBox(width: 10),
-                      Icon(Icons.arrow_forward_rounded, size: 20, color: ink),
-                    ],
-                  ],
+                  ),
                 ),
               ),
             ],

@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:flutter/services.dart';
 import 'package:flutter_teleop/app/app_settings.dart';
 import 'package:flutter_teleop/app/services.dart';
 import 'package:flutter_teleop/input/gamepad_input.dart';
@@ -74,6 +77,20 @@ Future<void> showScreen(WidgetTester tester, Widget home) async {
   // the first frame's own work (the streams, the camera, a first answer) settles
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 400));
+}
+
+/// The app's own fonts (Barlow, the icons), so that words take the room they take on the
+/// handheld: the test font's letters are square, far wider. Once per test file, before the
+/// first test.
+Future<void> loadAppFonts() async {
+  final manifest = jsonDecode(await rootBundle.loadString('FontManifest.json')) as List;
+  for (final family in manifest.cast<Map<String, dynamic>>()) {
+    final loader = FontLoader(family['family'] as String);
+    for (final font in (family['fonts'] as List).cast<Map<String, dynamic>>()) {
+      loader.addFont(rootBundle.load(font['asset'] as String));
+    }
+    await loader.load();
+  }
 }
 
 /// A connected robot with [welcome].
