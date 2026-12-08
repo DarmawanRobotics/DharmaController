@@ -1,10 +1,14 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../robots/robots.dart';
+import 'branding.dart';
 import 'build_config.dart';
 
 export '../robots/robots.dart' show Controller, ControllerInfo, RobotProfile;
+export 'branding.dart' show Brand;
 
 /// Handheld settings, kept on the device. The connection part is hidden behind three taps on
 /// the version; the rest is under the gear while driving.
@@ -15,6 +19,28 @@ class AppSettings extends ChangeNotifier {
 
   /// Share of the robot's speed limits per speed level.
   static const speedScale = [0.3, 0.6, 1.0];
+
+  /// The keys of the display and control settings, which [resetDisplayAndControl] clears: the
+  /// look, the panels, the camera and its rate, the lidar and its colours and trail, the main
+  /// view, the dead-man key, the figures and warnings on screen, the speed level and the G12's
+  /// stick channels and their reversal.
+  static const displayAndControlKeys = [
+    'look',
+    'panel_opacity',
+    'camera',
+    'camera_fps',
+    'map',
+    'lidar_color',
+    'lidar_trail',
+    'main_view',
+    'deadman',
+    'show_load',
+    'show_trip',
+    'show_warnings',
+    'gear',
+    'h12_channels',
+    'h12_invert',
+  ];
 
   final SharedPreferencesWithCache _prefs;
 
@@ -124,18 +150,22 @@ class AppSettings extends ChangeNotifier {
   /// The robot's trip meter (distance, speeds) on the drive screen.
   bool get showTrip => _prefs.getBool('show_trip') ?? true;
 
+  /// Warnings over the drive screen: obstacle avoidance off, no sticks. Off, the buttons and the
+  /// status bar still mark them; the e-stop always shows.
+  bool get showWarnings => _prefs.getBool('show_warnings') ?? true;
+
   /// Inspection time of a stop point marked from the handheld, seconds.
   double get stopDwell => _prefs.getDouble('dwell') ?? 10;
 
-  /// Speed level 1..3, see [speedScale].
-  int get gear => _gear(_prefs.getInt('gear') ?? 1);
+  /// Speed level 1..3, see [speedScale]; 2 (60 %) until one is chosen.
+  int get gear => _gear(_prefs.getInt('gear') ?? 2);
 
-  /// The Skydroid channels (1-based) of forward, right and turn right; the left stick drives
-  /// and strafes, the right stick turns.
+  /// The Skydroid channels (1-based) of forward, right and turn right. By default the G12's left
+  /// stick drives (channel 3) and strafes (channel 4), the right stick turns (channel 1).
   List<int> get skydroidChannels {
-    final parts = (_prefs.getString('h12_channels') ?? '2,1,3').split(',');
+    final parts = (_prefs.getString('h12_channels') ?? '3,4,1').split(',');
     final values = parts.map(int.tryParse).whereType<int>().toList();
-    return values.length == 3 && values.every((c) => c >= 1 && c <= 16) ? values : const [2, 1, 3];
+    return values.length == 3 && values.every((c) => c >= 1 && c <= 16) ? values : const [3, 4, 1];
   }
 
   /// Whether each of [skydroidChannels] is reversed.
@@ -146,7 +176,37 @@ class AppSettings extends ChangeNotifier {
         : const [false, false, false];
   }
 
+  /// The vendor's name the app wears (the System settings, behind the admin PIN): trimmed, at
+  /// most [Brand.maxName] characters; [Brand.defaultVendor] unless the vendor set one.
+  String get vendorName {
+    final own = Brand.cleanName(_prefs.getString('vendor_name') ?? '');
+    return own.isEmpty ? Brand.defaultVendor : own;
+  }
+
+  /// The vendor's logo: the absolute path of its file in the app's support folder, or empty for
+  /// the built-in logo (none was set, or its file is gone).
+  String get vendorLogo {
+    final path = _prefs.getString('vendor_logo') ?? '';
+    return path.isNotEmpty && File(path).existsSync() ? path : '';
+  }
+
+  /// The brand the app wears now: the vendor's name and logo.
+  Brand get brand => Brand(vendor: vendorName, logo: vendorLogo);
+
   static int _gear(int value) => value < 1 ? 1 : (value > 3 ? 3 : value);
+
+  /// Back to Dharma's name and built-in logo. The vendor's logo file is the caller's to delete.
+  Future<void> resetVendor() => update(vendorName: '', vendorLogo: '');
+
+  /// The display and control settings back to their defaults ([displayAndControlKeys]). The
+  /// connection (robot, addresses, port, token, key), the controller, the admin PIN, the
+  /// handheld's name, the vendor, the language and the patrol settings stay as they are.
+  Future<void> resetDisplayAndControl() async {
+    final removals = [for (final key in displayAndControlKeys) _prefs.remove(key)];
+    // the cache has forgotten them already: apply the defaults now, the disk catches up
+    notifyListeners();
+    await Future.wait(removals);
+  }
 
   Future<void> update({
     String? robot,
@@ -171,11 +231,16 @@ class AppSettings extends ChangeNotifier {
     bool? deadman,
     bool? showLoad,
     bool? showTrip,
+    bool? showWarnings,
     double? stopDwell,
     int? gear,
     List<int>? skydroidChannels,
     List<bool>? skydroidInvert,
+    String? vendorName,
+    String? vendorLogo,
   }) async {
+    // an empty vendor name or the default one is no name of the vendor's own
+    final vendor = vendorName == null ? null : Brand.cleanName(vendorName);
     final writes = <Future<void>>[
       if (robot != null) _prefs.setString('robot', robot),
       if (robotChoice != null) _prefs.setString('robot_choice', robotChoice),
@@ -202,12 +267,21 @@ class AppSettings extends ChangeNotifier {
       if (deadman != null) _prefs.setBool('deadman', deadman),
       if (showLoad != null) _prefs.setBool('show_load', showLoad),
       if (showTrip != null) _prefs.setBool('show_trip', showTrip),
+      if (showWarnings != null) _prefs.setBool('show_warnings', showWarnings),
       if (stopDwell != null) _prefs.setDouble('dwell', stopDwell),
       if (gear != null) _prefs.setInt('gear', _gear(gear)),
       if (skydroidChannels != null && skydroidChannels.length == 3)
         _prefs.setString('h12_channels', skydroidChannels.join(',')),
       if (skydroidInvert != null && skydroidInvert.length == 3)
         _prefs.setString('h12_invert', skydroidInvert.map((b) => b ? '1' : '0').join()),
+      if (vendor != null)
+        vendor.isEmpty || vendor == Brand.defaultVendor
+            ? _prefs.remove('vendor_name')
+            : _prefs.setString('vendor_name', vendor),
+      if (vendorLogo != null)
+        vendorLogo.isEmpty
+            ? _prefs.remove('vendor_logo')
+            : _prefs.setString('vendor_logo', vendorLogo),
     ];
     // the cache holds the new values already: apply them now, the disk catches up
     notifyListeners();

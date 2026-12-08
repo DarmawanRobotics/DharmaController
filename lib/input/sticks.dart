@@ -25,6 +25,32 @@ class StickReading {
   double get strongest => [forward.abs(), right.abs(), turn.abs()].reduce((a, b) => a > b ? a : b);
 }
 
+/// How the sticks feel when they drive the robot: an expo curve (fine control near the centre,
+/// full speed at the end), and a pure rotation while the turn stick dominates.
+abstract final class StickFeel {
+  /// The cubic share of the expo curve: 0 straight, 1 all cubic. Half a stick gives 31 %.
+  static const expo = 0.5;
+
+  /// While the turn dominates, a forward or sideways part below this share of the full stick is
+  /// dropped: a turn in place stays a pure rotation, which the robot checks much tighter.
+  static const snap = 0.15;
+
+  /// Forward, right and turn (each -1..1, after the dead zone) as they drive.
+  static (double, double, double) shape(double forward, double right, double turn) {
+    if (turn.abs() > forward.abs() && turn.abs() > right.abs()) {
+      if (forward.abs() < snap) forward = 0;
+      if (right.abs() < snap) right = 0;
+    }
+    return (curve(forward), curve(right), curve(turn));
+  }
+
+  /// The expo curve: keeps the sign, 0 at 0 and 1 at 1, flatter near the centre.
+  static double curve(double value) {
+    final v = value.clamp(-1.0, 1.0);
+    return (1 - expo) * v + expo * v * v * v;
+  }
+}
+
 /// The drive sticks of the handheld chosen in the settings: the Skydroid G12's own (through its
 /// SDK), a gamepad (the Retroid Pocket's controls, any Bluetooth pad), or the touch sticks on a
 /// phone. A keyboard drives too (W A S D, Q E or the arrows), for a desktop or a dummy robot.

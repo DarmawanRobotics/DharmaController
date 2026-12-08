@@ -7,11 +7,15 @@ import '../../../theme/theme.dart';
 import '../../../widgets/segments.dart';
 import '../../../widgets/toast.dart';
 import '../drive_controller.dart';
+import 'avoidance_banner.dart';
+import 'docking_banner.dart';
 import 'estop_banner.dart';
+import 'mode_switch.dart';
 import 'status_pill.dart';
 
 /// The camera choice (when the camera is the big view), the recording or patrol state, the
-/// e-stop, a missing controller and the last message.
+/// docking, the e-stop, obstacle avoidance off, why the robot does not move as asked, a missing
+/// controller and the last message.
 class Notices extends StatelessWidget {
   const Notices({super.key, required this.c, required this.mapMain});
 
@@ -26,6 +30,7 @@ class Notices extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final status = StatusPill.of(c);
+    final holdBack = ModeSwitch.holdBack(client.state);
     final cameras = c.offer.cameras;
     final camera = c.offer.camera;
     final language = s.settings.language;
@@ -59,7 +64,7 @@ class Notices extends StatelessWidget {
               ),
             ),
           ),
-        if (!s.sticks.any(s.settings))
+        if (s.settings.showWarnings && !s.sticks.any(s.settings))
           IgnorePointer(
             key: const ValueKey('no-gamepad'),
             child: Padding(
@@ -78,11 +83,34 @@ class Notices extends StatelessWidget {
             key: const ValueKey('status'),
             child: Padding(padding: const EdgeInsets.only(bottom: 8), child: status),
           ),
+        // charging from the charging point: always, it says why the controls are locked
+        if (!(client.state.docking?.idle ?? true))
+          Padding(
+            key: const ValueKey('docking'),
+            padding: const EdgeInsets.only(bottom: 8),
+            child: DockingBanner(c: c),
+          ),
         if (client.state.estop)
           Padding(
             key: const ValueKey('estop'),
             padding: const EdgeInsets.only(bottom: 8),
             child: EstopBanner(c: c),
+          ),
+        if (s.settings.showWarnings && c.avoidanceOff)
+          Padding(
+            key: const ValueKey('avoidance-off'),
+            padding: const EdgeInsets.only(bottom: 8),
+            child: AvoidanceBanner(c: c),
+          ),
+        // driving in REMOTE: why the robot does not move as asked (the status bar's field cell
+        // says it too, also with the warnings off)
+        if (s.settings.showWarnings && client.state.remote && holdBack != null)
+          IgnorePointer(
+            key: const ValueKey('hold-back'),
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: HoldBackChip(s: s, why: holdBack, scale: client.state.speedScale),
+            ),
           ),
         IgnorePointer(
           key: const ValueKey('toast'),

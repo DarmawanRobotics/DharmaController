@@ -10,7 +10,8 @@ import '../../../widgets/tile.dart';
 import '../drive_controller.dart';
 import '../drive_layout.dart';
 
-/// STOP, the robot's four basic actions and More, in a see-through column.
+/// STOP, the robot's basic actions, the gait menu and More, in a see-through column. While the
+/// robot's own charging program has the robot, the ones that move it are off.
 class ActionRail extends StatelessWidget {
   const ActionRail({super.key, required this.c});
 
@@ -21,17 +22,25 @@ class ActionRail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final basic = c.offer.basicActions;
-    final more = c.offer.moreActions;
+    final basic = c.offer.railActions;
+    final gaits = c.offer.gaits;
+    // the drawer has something the rail does not: the robot's other actions, a basic one that
+    // gave its place to the gait menu, or the charging
+    final drawer =
+        c.offer.moreActions.isNotEmpty ||
+        c.offer.basicActions.length > basic.length ||
+        c.offersDocking;
     final language = s.settings.language;
     final connected = client.status == LinkStatus.connected;
+    final locked = c.dockLocked;
+    final gait = gaits.where((g) => g.name == c.lastGait).firstOrNull ?? gaits.firstOrNull;
     return Container(
       decoration: glassBox(s.settings.panelOpacity),
       child: LayoutBuilder(
         builder: (context, box) {
           // the tiles share what STOP leaves, 30 to 46 px each
           const stop = 50.0, pad = 7.0, gap = 4.0;
-          final count = basic.length + (more.isEmpty ? 0 : 1);
+          final count = basic.length + (gaits.isEmpty ? 0 : 1) + (drawer ? 1 : 0);
           final room = box.maxHeight - 2 * pad - 2 - stop - 8 - gap * math.max(0, count - 1);
           final tile = count == 0 ? 40.0 : (room / count).clamp(30.0, 46.0);
           // STOP stays outside the scrolling tiles: a finger that slides on it must not scroll
@@ -49,16 +58,35 @@ class ActionRail extends StatelessWidget {
                         if (i > 0) const SizedBox(height: gap),
                         Tile(
                           icon: action.icon,
+                          glyph: action.gait?.glyph,
                           label: action.label(language),
                           width: 56,
                           height: tile,
                           framed: false,
                           busy: c.busy.contains(action.name),
-                          onPressed: connected ? () => c.runAction(action) : null,
+                          onPressed: connected && !c.waits(action)
+                              ? () => c.runAction(action)
+                              : null,
                         ),
                       ],
-                      if (more.isNotEmpty) ...[
+                      if (gait != null) ...[
                         if (basic.isNotEmpty) const SizedBox(height: gap),
+                        Tile(
+                          key: const ValueKey('rail-gaits'),
+                          icon: gait.icon,
+                          glyph: gait.gait?.glyph,
+                          label: s.t('gait_menu'),
+                          width: 56,
+                          height: tile,
+                          framed: false,
+                          active: c.gaitsOpen,
+                          busy: gaits.any((g) => c.busy.contains(g.name)),
+                          // locked: it still closes when open
+                          onPressed: locked && !c.gaitsOpen ? null : c.toggleGaits,
+                        ),
+                      ],
+                      if (drawer) ...[
+                        if (basic.isNotEmpty || gait != null) const SizedBox(height: gap),
                         Tile(
                           icon: c.actionsOpen ? Icons.close_rounded : Icons.apps_rounded,
                           label: s.t(c.actionsOpen ? 'close' : 'actions_more'),

@@ -77,7 +77,8 @@ void main() {
 
   test('the Skydroid settings keep three channels and fall back on junk', () async {
     final settings = await settingsWith({'h12_channels': '4,x', 'h12_invert': '1'});
-    expect(settings.skydroidChannels, [2, 1, 3]);
+    // the G12's left stick drives (3) and strafes (4), the right one turns (1)
+    expect(settings.skydroidChannels, [3, 4, 1]);
     expect(settings.skydroidInvert, [false, false, false]);
     await settings.update(skydroidChannels: [4, 1, 3], skydroidInvert: [true, false, false]);
     expect(settings.skydroidChannels, [4, 1, 3]);

@@ -8,7 +8,7 @@ class WhepException implements Exception {
 
   final String message;
 
-  /// The robot rejected the token.
+  /// The robot rejected the token, or wanted one and got none.
   final bool unauthorized;
 
   @override
@@ -16,13 +16,22 @@ class WhepException implements Exception {
 }
 
 /// WHEP signalling (WebRTC-HTTP egress) with the robot's MediaMTX: POST the SDP offer, get the
-/// answer, DELETE the session when done. Basic auth, user `teleop`, the teleop token.
+/// answer, DELETE the session when done. Basic auth: [user] (`teleop` unless the robot names
+/// video credentials of its own) and [token]; none at all when both are empty (the robot's
+/// MediaMTX needs none).
 class Whep {
-  Whep(this.endpoint, this.token, {this.timeout = const Duration(seconds: 20)});
+  Whep(
+    this.endpoint,
+    this.token, {
+    this.user = defaultUser,
+    this.timeout = const Duration(seconds: 20),
+  });
 
-  static const user = 'teleop';
+  /// The user of the teleop token.
+  static const defaultUser = 'teleop';
 
   final Uri endpoint;
+  final String user;
   final String token;
 
   /// The first answer may take seconds: the robot starts its encoder for the first viewer.
@@ -31,7 +40,15 @@ class Whep {
   /// The session on the robot (the answer's Location), to DELETE when done.
   Uri? session;
 
-  String get _authorization => 'Basic ${base64Encode(utf8.encode('$user:$token'))}';
+  /// No credentials at all: the robot's MediaMTX needs none.
+  bool get _anonymous => user.isEmpty && token.isEmpty;
+
+  /// Basic auth on [request], or no `Authorization` header at all without credentials.
+  void _authorize(HttpClientRequest request) {
+    if (_anonymous) return;
+    final credentials = base64Encode(utf8.encode('$user:$token'));
+    request.headers.set(HttpHeaders.authorizationHeader, 'Basic $credentials');
+  }
 
   /// POSTs the offer (with all ICE candidates) and returns the SDP answer.
   Future<String> offer(String sdp) async {
@@ -52,15 +69,18 @@ class Whep {
   Future<String> _offer(HttpClient http, String sdp) async {
     final body = utf8.encode(sdp);
     final request = await http.postUrl(endpoint);
-    request.headers
-      ..contentType = ContentType('application', 'sdp')
-      ..set(HttpHeaders.authorizationHeader, _authorization);
+    request.headers.contentType = ContentType('application', 'sdp');
+    _authorize(request);
     request.contentLength = body.length;
     request.add(body);
     final response = await request.close();
     final text = await utf8.decodeStream(response);
     if (response.statusCode == HttpStatus.unauthorized) {
-      throw const WhepException('wrong token', unauthorized: true);
+      // without credentials no token can be wrong: the robot said its video needs none
+      throw WhepException(
+        _anonymous ? "the robot's video needs credentials" : 'wrong token',
+        unauthorized: true,
+      );
     }
     if (response.statusCode != HttpStatus.created && response.statusCode != HttpStatus.ok) {
       throw WhepException('HTTP ${response.statusCode}${_reason(text)}');
@@ -89,7 +109,7 @@ class Whep {
     final http = HttpClient()..connectionTimeout = const Duration(seconds: 2);
     try {
       final request = await http.deleteUrl(target);
-      request.headers.set(HttpHeaders.authorizationHeader, _authorization);
+      _authorize(request);
       final response = await request.close().timeout(const Duration(seconds: 3));
       await response.drain<void>().timeout(const Duration(seconds: 3));
     } on Exception {

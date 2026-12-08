@@ -53,6 +53,7 @@ class WebRtcVideo extends ChangeNotifier {
   String error = '';
 
   Uri? _endpoint;
+  String _user = Whep.defaultUser;
   String _token = '';
   int _attempt = 0;
   int _failures = 0;
@@ -68,10 +69,12 @@ class WebRtcVideo extends ChangeNotifier {
   /// The renderer while the video plays, else null.
   RTCVideoRenderer? get renderer => link == VideoLink.playing ? _renderer : null;
 
-  /// Plays the WHEP [endpoint] with [token], or stops for null. Repeating the same call is free.
-  void want(Uri? endpoint, String token) {
-    if (endpoint == _endpoint && token == _token) return;
+  /// Plays the WHEP [endpoint] as [user] with [token], or stops for null. Repeating the same call
+  /// is free; another endpoint (another camera) starts over.
+  void want(Uri? endpoint, String token, {String user = Whep.defaultUser}) {
+    if (endpoint == _endpoint && token == _token && user == _user) return;
     _endpoint = endpoint;
+    _user = user;
     _token = token;
     _failures = 0;
     _start();
@@ -95,13 +98,14 @@ class WebRtcVideo extends ChangeNotifier {
   bool _stale(int attempt) => attempt != _attempt || _disposed;
 
   Future<void> _run(int attempt) async {
-    final endpoint = _endpoint;
+    // the robot and credentials of this attempt: want() may change the fields while it awaits
+    final endpoint = _endpoint, user = _user, token = _token;
     // first, so the screen stops showing the old renderer and takes the JPEG frames again
     _set(endpoint == null ? VideoLink.off : VideoLink.connecting, endpoint == null ? '' : error);
     await _close();
     if (_stale(attempt) || endpoint == null) return;
     try {
-      await _open(endpoint, attempt);
+      await _open(endpoint, user, token, attempt);
     } on WhepException catch (e) {
       _fail(attempt, e.message);
     } catch (e) {
@@ -109,7 +113,7 @@ class WebRtcVideo extends ChangeNotifier {
     }
   }
 
-  Future<void> _open(Uri endpoint, int attempt) async {
+  Future<void> _open(Uri endpoint, String user, String token, int attempt) async {
     final renderer = RTCVideoRenderer();
     await renderer.initialize();
     if (_stale(attempt)) {
@@ -152,8 +156,9 @@ class WebRtcVideo extends ChangeNotifier {
     await gathered.future.timeout(_iceGathering, onTimeout: () {});
     if (_stale(attempt)) return;
     final local = await peer.getLocalDescription();
+    if (_stale(attempt)) return;
 
-    final whep = Whep(endpoint, _token);
+    final whep = Whep(endpoint, token, user: user);
     _whep = whep;
     final answer = await whep.offer(local?.sdp ?? offer.sdp ?? '');
     if (_stale(attempt)) {

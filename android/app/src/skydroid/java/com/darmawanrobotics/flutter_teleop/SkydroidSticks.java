@@ -37,7 +37,7 @@ public final class SkydroidSticks {
         void onState(String state);
     }
 
-    private static final long PERIOD_MS = 50;
+    private static final long PERIOD_MS = 20; // 50 Hz; a slow answer skips a turn (one at a time)
     private static final long STUCK_MS = 400; // a request without an answer: ask again
 
     private final Context context;

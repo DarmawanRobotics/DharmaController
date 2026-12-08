@@ -72,17 +72,32 @@ class RouteInfo {
   final List<RoutePoint>? points;
   final DateTime? created;
 
-  /// When it was recorded: as the robot says, else from its path (`2026-10-15/093012_path.csv`).
+  /// When it was recorded: from its path, a recording being named after the time it started
+  /// (`2026-10-15/093012_path.csv`, Dharma's `2026-10-15_09-30-12.csv`; a name given in that form
+  /// then reads as its title says), else as the robot says (the time its file was made).
   DateTime? get recorded {
-    if (created != null) return created;
-    final m = RegExp(r'(\d{4})-(\d{2})-(\d{2})/(\d{2})(\d{2})(\d{2})').firstMatch(file);
-    if (m == null) return null;
+    final m = RegExp(r'(\d{4})-(\d{2})-(\d{2})[/_](\d{2})-?(\d{2})-?(\d{2})').firstMatch(file);
+    if (m == null) return created;
     final v = [for (var i = 1; i <= 6; i++) int.parse(m.group(i)!)];
     return DateTime(v[0], v[1], v[2], v[3], v[4], v[5]);
   }
 
-  /// The file's own name, without its folder and the `_path.csv` ending.
-  String get baseName => file.split('/').last.replaceAll(RegExp(r'(_path)?\.csv$'), '');
+  /// The file's own name, without its folder and `.csv`: the name the robot keeps it under.
+  String get stem => file.split('/').last.replaceAll(RegExp(r'\.csv$'), '');
+
+  /// A name for it from its file: the [stem], without the `_path` of a recorded route's own
+  /// (`093012_path.csv`); a name given to it stays whole.
+  String get baseName {
+    final stem = this.stem;
+    return RegExp(r'^\d+_path$').hasMatch(stem) ? stem.substring(0, stem.length - 5) : stem;
+  }
+
+  /// It still has the name it was recorded under, none given to it: the dummy's time and `_path`
+  /// (`093012_path`), or Dharma's date and time (`2026-10-15_09-30-12`, `-1` after it when two
+  /// share a second).
+  bool get recordedName => _recorded.hasMatch(stem);
+
+  static final _recorded = RegExp(r'^(\d+_path|\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}(-\d+)?)$');
 
   /// Metres along it.
   double get length {

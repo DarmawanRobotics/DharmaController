@@ -22,6 +22,7 @@ import 'package:flutter_teleop/protocol/messages.dart';
 import 'package:flutter_teleop/robots/robots.dart';
 import 'package:flutter_teleop/screens/connect/connect_screen.dart';
 import 'package:flutter_teleop/screens/drive/drive_screen.dart';
+import 'package:flutter_teleop/screens/drive/widgets/action_drawer.dart';
 import 'package:flutter_teleop/screens/patrol/patrol_screen.dart';
 import 'package:flutter_teleop/screens/routes/routes_screen.dart';
 import 'package:flutter_teleop/screens/settings/settings_screen.dart';
@@ -49,6 +50,34 @@ const _l1wCommands = [
   'sdk_control_right',
   'emergency_stop',
 ];
+
+/// What the Genisom L1W says when it connects.
+final _l1wWelcome = <String, dynamic>{
+  'name': 'genisom-l1w-01',
+  'commands': stackCommands.toList(),
+  'robot_commands': _l1wCommands,
+  'limits': [1.0, 0.5, 1.5],
+};
+
+/// What the Lynx S10 says when it connects (s10_ros2 behind the Dharma bridge): the stack's
+/// commands (robot_command and remote_avoidance among them), its driver's own, its six cameras.
+final _s10Welcome = <String, dynamic>{
+  'name': 'lynx-s10-01',
+  'robot': 's10',
+  'commands': stackCommands.toList(),
+  'robot_commands': [
+    'stand_up',
+    'sit_down',
+    'emergency_stop',
+    'control_right',
+    'flat_gait',
+    'stairs_gait',
+    'dock',
+    'undock',
+  ],
+  'cameras': ['front', 'rear', 'left', 'right', '360', 'ptz'],
+  'limits': [1.2, 0.5, 1.5],
+};
 
 /// A mall loop: 12 x 7 m with rounded corners, three inspection stops.
 List<RoutePoint> _route() {
@@ -108,6 +137,7 @@ Map<String, dynamic> _state({
   String nav = 'FOLLOWING',
   bool estop = false,
   bool recording = false,
+  String field = 'clear',
 }) => {
   'mode': mode,
   'nav': nav,
@@ -116,7 +146,7 @@ Map<String, dynamic> _state({
   'localization': 'apriltag "base_map" (auto start)',
   'recording': recording,
   'estop': estop,
-  'field': 'clear',
+  'field': field,
   'pose': [12.0, 2.0, math.pi / 2],
   'battery': {'pct': 78.0, 'v': 50.2, 'a': -3.1, 'temp': 34.0},
   'health': {
@@ -177,7 +207,11 @@ Future<CommandResult> _robot(
   };
 }
 
-Future<Services> _services(WidgetTester tester, {String mainView = 'map'}) async {
+Future<Services> _services(
+  WidgetTester tester, {
+  String mainView = 'map',
+  Map<String, dynamic>? welcome,
+}) async {
   SharedPreferencesAsyncPlatform.instance = InMemorySharedPreferencesAsync.withData({
     'language': 'en',
     'main_view': mainView,
@@ -186,12 +220,7 @@ Future<Services> _services(WidgetTester tester, {String mainView = 'map'}) async
   });
   final settings = (await tester.runAsync(AppSettings.load))!;
   final client = TeleopClient()
-    ..welcome = Welcome.fromJson({
-      'name': 'genisom-l1w-01',
-      'commands': stackCommands.toList(),
-      'robot_commands': _l1wCommands,
-      'limits': [1.0, 0.5, 1.5],
-    })
+    ..welcome = Welcome.fromJson(welcome ?? _l1wWelcome)
     ..status = LinkStatus.connected
     ..rttMs = 18;
   final route = _route();
@@ -236,6 +265,36 @@ Future<void> _save(WidgetTester tester, String name) async {
       ..parent.createSync(recursive: true)
       ..writeAsBytesSync(png!.buffer.asUint8List());
   });
+}
+
+/// Taps More on the rail, lets the drawer with every action slide out and scrolls it to its
+/// gaits.
+Future<void> _openActions(WidgetTester tester, {bool advanced = false}) async {
+  await tester.tap(find.text('MORE'));
+  // the slide starts on the next frame
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 400));
+  if (advanced) {
+    // the drawer's list builds what it shows: scroll down to the folded part, open it
+    final advancedTitle = find.byKey(const ValueKey('drawer-advanced'));
+    final list = find.descendant(of: find.byType(ActionDrawer), matching: find.byType(Scrollable));
+    await tester.scrollUntilVisible(advancedTitle, 80, scrollable: list);
+    await tester.tap(advancedTitle);
+    await tester.pump();
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('drawer-dock_start')),
+      -80,
+      scrollable: list,
+    );
+    await tester.drag(list, const Offset(0, -60));
+    await tester.pump();
+  }
+}
+
+Future<void> _openGaits(WidgetTester tester) async {
+  await tester.tap(find.byKey(const ValueKey('rail-gaits')));
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 400));
 }
 
 void main() {
@@ -329,5 +388,59 @@ void main() {
     final services = await _services(tester);
     await _show(tester, SettingsScreen(services: services));
     await _save(tester, '10_settings');
+  });
+
+  testWidgets('main screen: the S10 in REMOTE, every action open', skip: !_enabled, (tester) async {
+    final services = await _services(tester, welcome: _s10Welcome);
+    services.client.state = RobotState.fromJson(
+      _state(mode: 'remote', nav: 'NAV_INACTIVE', field: 'stop'),
+    );
+    await _show(tester, DriveScreen(services: services));
+    await _openActions(tester);
+    await _save(tester, '11_s10_actions');
+  });
+
+  testWidgets('main screen: the S10 driven without obstacle avoidance', skip: !_enabled, (
+    tester,
+  ) async {
+    final services = await _services(tester, welcome: _s10Welcome);
+    services.client.state = RobotState.fromJson(
+      _state(mode: 'remote', nav: 'NAV_INACTIVE', field: 'off'),
+    );
+    await _show(tester, DriveScreen(services: services));
+    await _save(tester, '12_s10_avoidance_off');
+  });
+
+  testWidgets('main screen: the S10\'s gait menu', skip: !_enabled, (tester) async {
+    final services = await _services(tester, welcome: _s10Welcome);
+    services.client.state = RobotState.fromJson(
+      _state(mode: 'remote', nav: 'NAV_INACTIVE', field: 'limited'),
+    );
+    await _show(tester, DriveScreen(services: services));
+    await _openGaits(tester);
+    await _save(tester, '14_s10_gaits');
+  });
+
+  testWidgets(
+    'main screen: the S10 on its charging program, charging and advanced open',
+    skip: !_enabled,
+    (tester) async {
+      final services = await _services(tester, welcome: _s10Welcome);
+      services.client.state = RobotState.fromJson({
+        ..._state(mode: 'auto', nav: 'NAV_INACTIVE'),
+        'docking': {'state': 'program', 'message': 'auto-charge running', 'charging': true},
+      });
+      await _show(tester, DriveScreen(services: services));
+      await _openActions(tester, advanced: true);
+      await _save(tester, '15_s10_docking');
+    },
+  );
+
+  testWidgets('main screen: the L1W with every action open', skip: !_enabled, (tester) async {
+    final services = await _services(tester, welcome: {..._l1wWelcome, 'robot': 'l1w'});
+    services.client.state = RobotState.fromJson(_state(mode: 'remote', nav: 'NAV_INACTIVE'));
+    await _show(tester, DriveScreen(services: services));
+    await _openActions(tester);
+    await _save(tester, '13_l1w_actions');
   });
 }

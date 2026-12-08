@@ -11,6 +11,7 @@ class Tile extends StatelessWidget {
     required this.label,
     required this.onPressed,
     this._tint,
+    this.glyph,
     this.active = false,
     this.busy = false,
     this.width = 64,
@@ -19,6 +20,11 @@ class Tile extends StatelessWidget {
   });
 
   final IconData icon;
+
+  /// Drawn instead of [icon] when given (a gait's glyph): in the colour the icon would have, as
+  /// tall as it would be and as wide as it needs.
+  final Widget Function(Color color, double size)? glyph;
+
   final String label;
   final VoidCallback? onPressed;
   Color get tint => _tint ?? Palette.text;
@@ -37,6 +43,8 @@ class Tile extends StatelessWidget {
   Widget build(BuildContext context) {
     final enabled = onPressed != null;
     final color = enabled ? tint : Palette.muted.withValues(alpha: 0.45);
+    final small = height < 40;
+    final size = small ? 16.0 : 19.0;
     return Semantics(
       button: true,
       label: label,
@@ -67,17 +75,17 @@ class Tile extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 SizedBox(
-                  height: height < 40 ? 16 : 20,
+                  height: small ? 16 : 20,
                   child: Center(
                     child: busy
                         ? SizedBox.square(
                             dimension: 14,
                             child: CircularProgressIndicator(strokeWidth: 1.8, color: tint),
                           )
-                        : Icon(icon, size: height < 40 ? 16 : 19, color: color),
+                        : glyph?.call(color, size) ?? Icon(icon, size: size, color: color),
                   ),
                 ),
-                SizedBox(height: height < 40 ? 2 : 3),
+                SizedBox(height: small ? 2 : 3),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 3),
                   // a long label gets smaller, it is not cut

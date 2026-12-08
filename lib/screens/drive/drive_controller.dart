@@ -64,6 +64,15 @@ class DriveController extends ChangeNotifier {
   /// The drawer with every action of the robot is open.
   bool actionsOpen = false;
 
+  /// Its advanced part (the robot's own raw commands) is open.
+  bool advancedOpen = false;
+
+  /// The gait menu (the robot's gaits and speed gears, apart from its actions) is open.
+  bool gaitsOpen = false;
+
+  /// The gait last switched to from this screen (the robot does not report its gait).
+  String? lastGait;
+
   /// How far the big camera picture is pinched in (1: whole).
   double cameraZoom = 1;
 
@@ -73,6 +82,9 @@ class DriveController extends ChangeNotifier {
 
   /// Inspection findings already seen, so only a new one raises a toast.
   int? _seenReports;
+
+  /// The docking state at the last telemetry, to tell when leaving the dock has ended.
+  String _docking = 'idle';
 
   /// False once the screen is gone: what was under way then changes nothing any more.
   bool mounted = true;
@@ -95,10 +107,29 @@ class DriveController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Opens or closes the drawer with every action of the robot.
-  void toggleActions() => _update(() => actionsOpen = !actionsOpen);
+  /// Opens or closes the drawer with every action of the robot (the gait menu closes).
+  void toggleActions() => _update(() {
+    actionsOpen = !actionsOpen;
+    gaitsOpen = false;
+    if (!actionsOpen) advancedOpen = false;
+  });
 
-  void closeActions() => _update(() => actionsOpen = false);
+  void closeActions() => _update(() {
+    actionsOpen = false;
+    advancedOpen = false;
+  });
+
+  /// Opens or closes the drawer's advanced part.
+  void toggleAdvanced() => _update(() => advancedOpen = !advancedOpen);
+
+  /// Opens or closes the gait menu (the actions drawer closes).
+  void toggleGaits() => _update(() {
+    gaitsOpen = !gaitsOpen;
+    actionsOpen = false;
+    advancedOpen = false;
+  });
+
+  void closeGaits() => _update(() => gaitsOpen = false);
 
   /// The big camera picture was pinched to [scale].
   void setCameraZoom(double scale) {
@@ -143,6 +174,20 @@ class DriveController extends ChangeNotifier {
       recordingSince = null;
     }
     _noticeFinding();
+    _noticeUndocked();
+  }
+
+  /// Leaving the dock has ended: the robot is the driver's again, say how to walk off.
+  void _noticeUndocked() {
+    final docking = client.state.docking?.state ?? 'idle';
+    final was = _docking;
+    _docking = docking;
+    if (was == 'undocking' && !const {'undocking', 'program', 'failed'}.contains(docking)) {
+      show(
+        Toast(s.t('dock_undocked_hint'), color: Palette.auto, icon: Icons.directions_walk_rounded),
+        long: true,
+      );
+    }
   }
 
   /// A new finding of the robot's inspection: a toast with what it saw.
@@ -167,18 +212,28 @@ class DriveController extends ChangeNotifier {
     if (client.cameraName.isEmpty && cameras.isNotEmpty && client.isLive) {
       client.cameraName = cameras.first.id;
     }
-    // WebRTC carries the robot's default camera; the others come as JPEG frames
+    // WebRTC carries each camera the robot names a path for (else its default camera only); the
+    // others come as JPEG frames
     final onDefault = cameras.isEmpty || client.cameraName == cameras.first.id;
     final stream = client.welcome?.video;
-    // a sealed session keeps the picture inside it: the WebRTC request would carry the password
-    // over the network in the clear
-    final sealed = client.protocol == 2;
-    final whep = settings.video && client.isLive && stream != null && onDefault && !sealed
-        ? stream.whep(client.host)
+    // a sealed session keeps the teleop password inside it: WebRTC only with the robot's own
+    // video credentials, or with none when its MediaMTX needs none
+    final target = settings.video && client.isLive && stream != null
+        ? stream.target(
+            camera: client.cameraName,
+            isDefault: onDefault,
+            teleopHost: client.host,
+            teleopToken: client.token,
+            protocol: client.protocol,
+          )
         : null;
-    s.video.want(whep, client.token);
+    if (target == null) {
+      s.video.want(null, '');
+    } else {
+      s.video.want(target.endpoint, target.token, user: target.user);
+    }
     final jpeg = settings.video && s.video.renderer == null; // what the camera view can show
-    final webrtc = whep != null;
+    final webrtc = target != null;
     if (client.cameraEnabled != jpeg ||
         client.videoEnabled != webrtc ||
         client.lidarEnabled != settings.lidar ||
@@ -192,16 +247,20 @@ class DriveController extends ChangeNotifier {
     }
   }
 
+  /// Runs [name] and shows how it ended; [busyAs]: the name it is busy under (the robot action
+  /// a `robot_command` carries), else [name].
   Future<CommandResult> run(
     String name, {
     Map<String, Object?> args = const {},
     String? label,
     bool quiet = false,
+    String? busyAs,
   }) async {
-    _update(() => busy.add(name));
+    final key = busyAs ?? name;
+    _update(() => busy.add(key));
     final result = await client.command(name, args);
     if (!mounted) return result;
-    _update(() => busy.remove(name));
+    _update(() => busy.remove(key));
     if (!result.ok || !quiet) {
       final text = label ?? name;
       show(
@@ -233,11 +292,50 @@ class DriveController extends ChangeNotifier {
     });
   }
 
+  /// The robot's own docking or charging program has the robot: the sticks, AUTO / REMOTE,
+  /// starting or resuming a patrol and the robot actions are off. STOP (which aborts that
+  /// program), pausing or ending a patrol and the charging commands still go out.
+  bool get dockLocked => client.state.dockLocked;
+
+  /// The robot actions that still go out while [dockLocked]: the motor stop and the robot's own
+  /// dock, undock and charge commands. Every other one moves the robot or takes it over.
+  static const _whileDocked = {'emergency_stop', 'dock', 'undock', 'charge', 'exit_charge'};
+
+  /// Whether [action] waits now: the robot's own charging program has the robot, and [action]
+  /// is not one of the few that still go out.
+  bool waits(RobotAction action) => dockLocked && !_whileDocked.contains(action.name);
+
+  /// Says why a command waits: the robot's own docking program has the robot.
+  void _sayDockLocked() =>
+      show(Toast(s.t('dock_locked_hint'), color: Palette.caution, icon: Icons.lock_rounded));
+
   void setMode(String mode) {
     if (busy.contains('set_mode')) return;
+    if (dockLocked) {
+      _sayDockLocked();
+      return;
+    }
     // AUTO asked for with a stick pushed: the sticks do not take the robot straight back
     if (mode == 'auto') hinted = true;
     run('set_mode', args: {'mode': mode}, label: mode.toUpperCase(), quiet: true);
+  }
+
+  /// Obstacle avoidance is off in REMOTE (`remote_avoidance off`): the robot reports its
+  /// protective field `off` while in REMOTE. The bridge turns it on again when the session ends.
+  bool get avoidanceOff => client.state.remote && client.state.field == 'off';
+
+  /// Turns obstacle avoidance in REMOTE on or off; off only after the driver confirmed it.
+  Future<void> setAvoidance(bool on) async {
+    if (busy.contains('remote_avoidance')) return;
+    if (!on) {
+      final ok = await confirm(s.t('avoid_off_title'), s.t('avoid_off_body'), s.t('avoid_off'));
+      if (!ok || !mounted) return;
+    }
+    await run(
+      'remote_avoidance',
+      args: {'on': on},
+      label: s.t(on ? 'avoid_on_done' : 'avoid_off_done'),
+    );
   }
 
   void setGear(int gear) {
@@ -306,10 +404,19 @@ class DriveController extends ChangeNotifier {
   Future<void> navPrimary() async {
     final state = client.state;
     final starting = state.navPaused || idleNav.contains(state.nav);
+    // the robot's own charging program has the robot: no start or resume (a pause still goes)
+    if (starting && dockLocked) {
+      _sayDockLocked();
+      return;
+    }
     if (starting && state.remote) {
       // the patrol drives: hand the robot to the navigation first
       final handed = await run('set_mode', args: {'mode': 'auto'}, label: 'AUTO', quiet: true);
       if (!handed.ok || !mounted) return;
+      if (dockLocked) {
+        _sayDockLocked();
+        return;
+      }
     }
     if (state.navPaused) {
       await run('nav_resume', label: s.t('nav_resumed'));
@@ -325,24 +432,57 @@ class DriveController extends ChangeNotifier {
     if (commands.contains(name)) runAction(robotAction(name));
   }
 
+  /// Runs a robot driver command: as `robot_command {name}` when the robot offers that, else by
+  /// its bare name (the bridge takes both).
   Future<void> runAction(RobotAction action) async {
+    if (waits(action)) {
+      _sayDockLocked();
+      return;
+    }
     final label = action.label(s.settings.language);
     if (action.confirm) {
       final ok = await confirm(
         s.t('confirm_action', {'action': label}),
-        s.t('confirm_action_body'),
+        s.t(leavesNavigation.contains(action.name) ? 'confirm_dock_body' : 'confirm_action_body'),
         s.t('run'),
       );
       if (!ok || !mounted) return;
+      // the robot's own charging program may have taken the robot while the dialog was open
+      if (waits(action)) {
+        _sayDockLocked();
+        return;
+      }
     }
-    await run(action.name, label: label);
+    final result = client.welcome?.has('robot_command') ?? false
+        ? await run('robot_command', args: {'name': action.name}, label: label, busyAs: action.name)
+        : await run(action.name, label: label);
+    // the gait menu lights the gait switched to last
+    if (result.ok && action.gait != null && mounted) _update(() => lastGait = action.name);
   }
 
-  void show(Toast toast) {
+  /// The robot offers charging from the site's charging point.
+  bool get offersDocking => client.welcome?.has('dock_start') ?? false;
+
+  /// Charging: `dock_start` (drive to the charging point, turn to its heading, start the robot's
+  /// own charging program), `dock_stop` (the robot's own program leaves the dock) or
+  /// `dock_cancel`; each after the driver confirmed it.
+  Future<void> dock(String command) async {
+    if (busy.contains(command)) return;
+    final key = switch (command) {
+      'dock_start' => 'dock_start',
+      'dock_stop' => 'dock_stop',
+      _ => 'dock_cancel',
+    };
+    final ok = await confirm(s.t('${key}_title'), s.t('${key}_body'), s.t(key));
+    if (!ok || !mounted) return;
+    await run(key, label: s.t('${key}_done'));
+  }
+
+  void show(Toast toast, {bool long = false}) {
     _toastTimer?.cancel();
     _update(() => this.toast = toast);
     // a failure or a warning stays long enough to read
-    final long = toast.color == Palette.stop || toast.color == Palette.caution;
+    long = long || toast.color == Palette.stop || toast.color == Palette.caution;
     _toastTimer = Timer(Duration(milliseconds: long ? 6000 : 2400), () {
       if (mounted) _update(() => this.toast = null);
     });

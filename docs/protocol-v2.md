@@ -29,8 +29,8 @@ a negotiation: a handheld with a key speaks v2 only, a handheld without one spea
 - **Password**: the v1 token. It travels inside the sealed session open, so the robot can refuse
   a handheld that has the key but not the password, and say so.
 
-Not covered: discovery beacons (section 8), the WebRTC video (its own HTTP connection), and
-denial of service by someone who can drop or flood packets.
+Not covered: discovery beacons (section 8), the WebRTC video (its own HTTP connection, see
+"Video" in section 5), and denial of service by someone who can drop or flood packets.
 
 ## 2. Datagram
 
@@ -181,19 +181,99 @@ handheld), 45..127 for the control direction and its confirmations.
 `{"reason": "denied"}` (wrong password) or `{"reason": "busy", "msg": "<who drives>"}`; the
 channel is gone after it.
 
+**Video.** The confirmation's `video` field offers the robot's camera over WebRTC (MediaMTX,
+WHEP: `POST http://<host>:<port>/<path>/whep`). Every field but `port` and `path` is optional:
+
+```json
+"video": {"host": "10.21.33.103", "port": 8889, "path": "video4",
+          "paths": {"front": "video4", "rear": "video0", "left": "video2", "right": "video6"},
+          "user": "<video user>", "token": "<video password>"}
+```
+
+| Field | Meaning |
+|---|---|
+| `port` | MediaMTX's WebRTC port, 1..65535. Without a valid one there is no WebRTC video. |
+| `path` | The default camera's path: segments of `A-Z a-z 0-9 _ . ~ -` joined by `/`, no `.` or `..`. Without a valid one there is no WebRTC video. |
+| `host` | The address of MediaMTX: an IPv4 address or a host name (`A-Z a-z 0-9 . -`), no scheme, port or path. Absent or invalid: the address the teleop link uses. |
+| `paths` | The path of each camera, by the camera ids of `cameras`, with the rules of `path`. An invalid entry is dropped. A camera with a path plays over WebRTC; the others come as JPEG frames. Without `paths` only the default camera plays over WebRTC, on `path`. |
+| `user`, `token` | Video credentials of their own for MediaMTX, apart from the password. |
+| `auth` | `"none"`: MediaMTX needs no credentials to read the video. Any other value counts as absent. |
+
+The WHEP request goes over HTTP. It authenticates with Basic auth as `user` and `token` when the
+robot names both; else it carries no credentials at all (no `Authorization` header) when `auth`
+is `"none"`; else it authenticates as `teleop` with the password. A sealed session sends the
+password only inside it, so the handheld asks for WebRTC in a sealed session only when the robot
+names video credentials of its own or `"auth": "none"`; otherwise the camera comes as JPEG frames
+inside the session. The video credentials travel in the clear on the robot's network and the
+video itself is not sealed: they open the cameras only, never the driving. With `"auth": "none"`
+anyone on the robot's network can watch the cameras; driving still takes the key and the
+password.
+
 **Named command (47).** Activation: `{"id": <int>, "name": "<command>", "args": {...}}`,
 repeated until answered. Confirmation (7): `{"id": ...}`, the robot is running it. Termination
 (10): `{"id": ..., "msg": "...", "data": ...}`, positive when it worked. A quick command is
 answered with the termination alone. The robot remembers its answers by id for the session and
-repeats the answer when the command arrives again.
+repeats the answer when the command arrives again. The handheld repeats an unanswered command
+every 250 ms, an emergency stop (`estop`) every 20 ms and ahead of any other.
+
+- **Robot driver commands.** When the welcome's `commands` has `robot_command`, the handheld
+  sends a command of the robot's driver (one of `robot_commands`) inside it:
+  `{"name": "robot_command", "args": {"name": "<driver command>"}}`. Otherwise it sends the
+  driver command by its bare name. A Dharma bridge takes both.
+- **Obstacle avoidance in REMOTE.** When the welcome's `commands` has `remote_avoidance`,
+  `{"name": "remote_avoidance", "args": {"on": false}}` turns the robot's obstacle avoidance off
+  for driving in REMOTE (`"on": true` turns it on again); the answer says so, e.g.
+  `remote obstacle avoidance off` with `"data": {"on": false}`. While it is off the state reads
+  `"mode": "remote"` with `"field": "off"`; the e-stop and the speed limits stay. The bridge turns
+  it on again when the session ends.
+- **Deleting a route.** When the welcome's `commands` has `delete_route`,
+  `{"name": "delete_route", "args": {"file": "<file from list_routes>"}}` answers ok
+  `deleted <file>`: the bridge moves the file to the site's `routes/.deleted/`, where it can be
+  restored by hand. It refuses while that route is being recorded or driven, and for a file it
+  does not know. The handheld lists the routes again after it.
+- **Renaming a route.** When the welcome's `commands` has `rename_route`,
+  `{"name": "rename_route", "args": {"file": "<file from list_routes>", "to": "<new name>"}}`
+  renames the route's file. A name is 1-48 of `a-z`, `0-9`, `_` and `-`, starting with a letter
+  or a digit (Dharma's `^[a-z0-9][a-z0-9_-]{0,47}$`); the bridge adds `.csv`
+  (a trailing `.csv` in `to` is accepted). The answer is ok `renamed <file> to <new file>` with
+  `"data": {"file": "<new file>"}`; the bridge refuses a name that breaks the rule or is taken, a
+  file it does not know, and a route being recorded or driven. The handheld types the name in
+  lowercase with `_` for a space, shows the rule, and lists the routes again after it.
+- **The charging point.** When the welcome's `commands` has `mark_dock`,
+  `{"name": "mark_dock", "args": {}}` keeps the robot's pose now as the active site's charging
+  point: the driver has parked it just in front of the dock, facing it. The answer is ok
+  `charging point set` with `"data": {"x", "y", "yaw"}`; the bridge refuses when the robot is not
+  localized or no site is loaded. The handheld asks first.
+- **Charging from the charging point.** When the welcome's `commands` has `dock_start`:
+  `dock_start` (the robot walks to the charging point with its normal safety, turns to its
+  heading, then starts the robot's own charging program and leaves it alone), `dock_stop` (the
+  robot's own program leaves the dock; the bridge waits until it is done) and `dock_cancel`, each
+  with `"args": {}`. The handheld asks before each. The state carries
+  `"docking": {"state", "message", "charging"}`, `state` one of `idle`, `going`, `aligning`,
+  `program`, `docked`, `undocking`, `failed`. While it is `program` or `undocking` (the bridge
+  also derives it from the robot's charge state, e.g. after a raw `dock` driver command) the
+  handheld sends no joystick, no `set_mode`, no `nav_start` or `nav_resume` and no robot action
+  but the motor stop and the robot's own `dock`, `undock`, `charge` and `exit_charge`; the e-stop
+  stays, and aborts the robot's charging program, and `nav_pause`, `nav_stop`, `dock_stop` and
+  `dock_cancel` still go. A stick still pushed when it ends drives only after it rested once, and
+  a touch stick held through it only after the thumb lifted.
+- **Protective field.** The state's `field`: `clear`, `limited` (an obstacle slows the robot;
+  `speed_scale`, 0..1, says how much of the asked speed it keeps, when the bridge sends it),
+  `stop` (an obstacle stops it), `stale` or `blind` (no scan to trust), `off`.
 
 **Test (104).** The handheld sends its clock; the robot sends the same number back. The
 handheld measures the round trip with it, once a second, and the robot knows the handheld is
 there.
 
 **Joystick (45), pan-tilt-zoom (46), stream selection (48)** are not confirmed. The joystick is
-sent at 20 Hz while driving and at once when it changes; the robot stops when it has not heard
-it for a moment, as in v1.
+sent every 20 ms (50 Hz) while driving and at once when it changes, and at once when the robot
+has answered `set_mode remote` (before its state says REMOTE); the robot stops when it has not
+heard it for a moment, as in v1. While the WebRTC video plays, the stream selection asks for no
+JPEG camera frames (`"camera": false`); they come only while WebRTC starts or after it failed.
+
+The handheld marks its datagrams DSCP EF (TOS byte `0xB8`), so Wi-Fi sends them in its voice
+queue (WMM). Driving stays one UDP datagram per message, unacknowledged: there is nothing faster
+on a LAN.
 
 ## 6. Segments
 
@@ -237,5 +317,7 @@ fails.
   keeps no state for the others. Cookies as in WireGuard would shed that load too.
 - JSON elements are sent whole. A command answer larger than a network packet relies on IP
   fragmentation, as in v1.
-- The video over WebRTC is outside the session. Its HTTP request still carries the password in
-  the clear on robots that offer it.
+- The video over WebRTC is outside the session. In a sealed session it is used only with video
+  credentials of its own (section 5, "Video"), which travel in the clear as HTTP Basic auth on
+  the robot's network, or with none on a robot that says `"auth": "none"`, whose cameras anyone
+  on that network can watch.

@@ -25,8 +25,12 @@ Drive it, see through its cameras, teach it a route and let it patrol.
 
 ## What it does
 
-- **Drive.** Left stick drives and strafes, right stick turns. Three speed levels, and the
-  robot's own actions (stand up, sit down, gaits) one tap away.
+- **Drive.** Left stick drives and strafes, right stick turns, with an expo curve for fine
+  control. Three speed levels, the robot's own actions (stand up, sit down) one tap away, and its
+  gaits in a menu of their own.
+- **Charge.** On a robot with Dharma's docking: set the site's charging point, then Dock, Undock
+  or Cancel from the drive screen. While the robot's own charging program runs the robot cannot
+  be moved from the handheld; STOP aborts that program, and Undock still goes out.
 - **Stop.** A software e-stop on every page. It is released only by holding a button.
 - **See.** Live camera over WebRTC, about 0.1 s behind, with AprilTags and people boxed on
   the picture. Pan, tilt and zoom on robots with a PTZ camera.
@@ -39,6 +43,11 @@ Drive it, see through its cameras, teach it a route and let it patrol.
 - **Sealed link.** With a key on both sides, everything said to the robot is encrypted.
 
 The app finds the robot on the Wi-Fi and connects by itself. In Indonesian and English.
+
+**Your own brand.** Under Settings > System, behind the admin PIN, a vendor can put its own name
+and logo on the app: the start screen's header shows the logo and the name in capitals, and the
+About page and the app's title say `<name> Controller`. The logo comes from the gallery and stays
+on the handheld; *Back to Dharma* undoes both. The Android launcher label stays Dharma Controller.
 
 ## Robots and handhelds
 

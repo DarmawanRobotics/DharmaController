@@ -73,7 +73,9 @@ class _Pending {
 /// It speaks in the messages of wire.dart; a [Wire] puts them on the network: protocol v1, or
 /// v2 (sealed, docs/protocol-v2.md) when [connect] is given a key.
 class TeleopClient extends ChangeNotifier {
-  static const _tick = Duration(milliseconds: 50);
+  /// The joystick goes out at least this often while driving (50 Hz), and an unanswered STOP
+  /// as often.
+  static const _tick = Duration(milliseconds: 20);
   static const _helloConnecting = Duration(milliseconds: 300);
   static const _helloLost = Duration(seconds: 1);
   static const _connectTimeout = Duration(seconds: 6);
@@ -82,6 +84,9 @@ class TeleopClient extends ChangeNotifier {
   /// No answer at all; once the robot answered `pending`, slow actions get [_runTimeout].
   static const _commandTimeout = Duration(seconds: 8);
   static const _runTimeout = Duration(seconds: 90);
+
+  /// An unanswered STOP is sent again this often (other commands every 250 ms).
+  static const _estopEvery = Duration(milliseconds: 20);
 
   RawDatagramSocket? _socket;
   InternetAddress? _address;
@@ -154,8 +159,16 @@ class TeleopClient extends ChangeNotifier {
   bool _ptzMoving = false;
   DateTime _lastJoy = DateTime.fromMillisecondsSinceEpoch(0);
 
-  /// The fastest the sticks go out when they move (the tick still sends every 50 ms).
-  static const _joyEvery = Duration(milliseconds: 25);
+  /// The joystick is repeated this often while driving; a change goes out at once.
+  static const _joyEvery = Duration(milliseconds: 20);
+
+  /// The robot answered `set_mode remote` and has not sent its state since: the sticks drive at
+  /// once instead of waiting for the state that says REMOTE.
+  bool _remoteAnswered = false;
+
+  /// The robot takes the joystick now: it says REMOTE, or it just answered `set_mode remote`;
+  /// never while stopped or while the robot's own docking program has it.
+  bool get _driving => (state.remote || _remoteAnswered) && !state.estop && !state.dockLocked;
 
   bool get isLive => status == LinkStatus.connected || status == LinkStatus.lost;
 
@@ -211,6 +224,7 @@ class TeleopClient extends ChangeNotifier {
     try {
       final socket = await RawDatagramSocket.bind(InternetAddress.anyIPv4, 0);
       _growReceiveBuffer(socket);
+      _markVoice(socket);
       socket.listen(_onSocketEvent, onError: (Object _) {});
       return socket;
     } on SocketException {
@@ -234,6 +248,24 @@ class TeleopClient extends ChangeNotifier {
       socket.setRawOption(RawSocketOption.fromInt(RawSocketOption.levelSocket, soRcvbuf, 2 << 20));
     } on Exception {
       // keep the system default
+    }
+  }
+
+  /// DSCP EF (0xB8 in the TOS byte): Wi-Fi puts the datagrams in its voice queue (WMM), ahead of
+  /// the video and of everything else on the air.
+  static void _markVoice(RawDatagramSocket socket) {
+    final int ipTos;
+    if (Platform.isAndroid || Platform.isLinux) {
+      ipTos = 1; // IP_TOS on Linux and Android
+    } else if (Platform.isMacOS || Platform.isIOS) {
+      ipTos = 3; // IP_TOS on Darwin
+    } else {
+      return;
+    }
+    try {
+      socket.setRawOption(RawSocketOption.fromInt(RawSocketOption.levelIPv4, ipTos, 0xB8));
+    } on Exception {
+      // best effort: the datagrams go out unmarked
     }
   }
 
@@ -261,6 +293,7 @@ class TeleopClient extends ChangeNotifier {
     _failPending('disconnected');
     _estopWanted = false;
     _zeroUntilRest = false;
+    _remoteAnswered = false;
     _reassembler.reset();
     _vx = _vy = _wz = 0;
     _pan = _tilt = _zoom = 0;
@@ -297,13 +330,14 @@ class TeleopClient extends ChangeNotifier {
   /// After a STOP (wanted or held by the robot) the sticks send zero until they rest once.
   bool _zeroUntilRest = false;
 
-  /// Joystick velocity in m/s and rad/s; sent at once when it changes (at most every 25 ms) and
-  /// at 20 Hz anyway, while the robot is in REMOTE mode. A stop goes out at once, always.
+  /// Joystick velocity in m/s and rad/s; sent at once when it changes, from the caller's own
+  /// event (no timer in between), and every 20 ms anyway while the robot is in REMOTE mode.
   ///
   /// While a STOP is wanted or held, and after it until the sticks rest once, only zero is kept:
-  /// a stick still pushed when the stop is released does not drive the robot.
+  /// a stick still pushed when the stop is released does not drive the robot. The same while the
+  /// robot's own docking program has it ([RobotState.dockLocked]) and after that.
   void drive(double vx, double vy, double wz) {
-    if (_estopWanted || state.estop) {
+    if (_estopWanted || state.estop || state.dockLocked) {
       _zeroUntilRest = true;
     } else if (vx == 0 && vy == 0 && wz == 0) {
       _zeroUntilRest = false;
@@ -313,10 +347,8 @@ class TeleopClient extends ChangeNotifier {
     _vx = vx;
     _vy = vy;
     _wz = wz;
-    if (!changed || status != LinkStatus.connected || !state.remote || state.estop) return;
-    final now = DateTime.now();
-    final stop = vx == 0 && vy == 0 && wz == 0;
-    if (stop || now.difference(_lastJoy) >= _joyEvery) _sendJoy(now);
+    if (!changed || status != LinkStatus.connected || !_driving) return;
+    _sendJoy(DateTime.now());
   }
 
   void _sendJoy(DateTime now) {
@@ -367,6 +399,7 @@ class TeleopClient extends ChangeNotifier {
   /// (or refuses it) the sticks send nothing but zero.
   Future<CommandResult> estop() {
     _estopWanted = true;
+    _remoteAnswered = false;
     drive(0, 0, 0);
     if (isLive) _send(const Joy(0, 0, 0));
     return _command('estop', const {}, whileLost: true).then((result) {
@@ -474,7 +507,8 @@ class TeleopClient extends ChangeNotifier {
           _lastPing = now;
           _send(Ping(now.millisecondsSinceEpoch));
         }
-        if (state.remote && !state.estop && now.difference(_lastJoy) >= _joyEvery) {
+        // half a tick early is on time: the timer fires a little late, a whole tick later is 30 Hz
+        if (_driving && now.difference(_lastJoy) >= _joyEvery - _tick ~/ 2) {
           _sendJoy(now);
         }
         if (_ptzMoving) _sendPtz(); // held: keep it going, the robot stops it when this ends
@@ -489,8 +523,12 @@ class TeleopClient extends ChangeNotifier {
     }
   }
 
+  /// Repeats what the robot has not answered; an unanswered STOP every tick (20 ms) and first,
+  /// never behind another command.
   void _resendCommands(DateTime now) {
-    for (final pending in _pending.values.toList()) {
+    final pendings = _pending.values.toList()
+      ..sort((a, b) => (b.name == 'estop' ? 1 : 0) - (a.name == 'estop' ? 1 : 0));
+    for (final pending in pendings) {
       if (now.difference(pending.started) > (pending.accepted ? _runTimeout : _commandTimeout)) {
         _pending.remove(pending.id);
         pending.completer.complete(const CommandResult(false, 'timeout'));
@@ -498,8 +536,9 @@ class TeleopClient extends ChangeNotifier {
       }
       final every = pending.accepted
           ? const Duration(seconds: 1)
-          : const Duration(milliseconds: 250);
-      if (now.difference(pending.lastSent) >= every) _sendCommand(pending);
+          : (pending.name == 'estop' ? _estopEvery : const Duration(milliseconds: 250));
+      // half a tick early is on time (the timer fires a little late): a STOP goes every tick
+      if (now.difference(pending.lastSent) >= every - _tick ~/ 2) _sendCommand(pending);
     }
   }
 
@@ -547,9 +586,15 @@ class TeleopClient extends ChangeNotifier {
         _trackLoss(next.seq);
         _trackTrail(next.pose);
         state = next;
+        _remoteAnswered = false; // the state says which mode the robot is in from now on
         if (next.estop) {
           _estopWanted = false; // the robot holds the stop itself now
           _zeroUntilRest = true; // and the tick resends no speed kept from before it
+          _vx = _vy = _wz = 0;
+        }
+        if (next.dockLocked) {
+          // the robot's own docking program has it: nothing kept from before goes out after it
+          _zeroUntilRest = true;
           _vx = _vy = _wz = 0;
         }
         _lastState = now;
@@ -568,6 +613,11 @@ class TeleopClient extends ChangeNotifier {
           return;
         }
         _pending.remove(pending.id);
+        if (ok && pending.name == 'set_mode' && pending.args['mode'] == 'remote') {
+          // the robot takes the sticks now: send them at once, not with the next state
+          _remoteAnswered = true;
+          if (status == LinkStatus.connected && !state.estop && !_zeroUntilRest) _sendJoy(now);
+        }
         pending.completer.complete(CommandResult(ok, text, data, true));
       case Pong(:final time):
         final rtt = (now.millisecondsSinceEpoch - time).toDouble();

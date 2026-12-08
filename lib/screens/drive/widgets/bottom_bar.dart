@@ -7,6 +7,7 @@ import '../../../widgets/tile.dart';
 import '../../patrol/inspection_look.dart';
 import '../drive_controller.dart';
 import '../drive_layout.dart';
+import 'mode_switch.dart';
 
 /// AUTO / REMOTE on the left, the speed on the right, and in the middle only the tools that
 /// apply now: recording a route (finish, stop point, PTZ pose, tags), a patrol under way (pause
@@ -40,10 +41,12 @@ class BottomBar extends StatelessWidget {
     final paused = state.navPaused;
     final patrolling = !DriveController.idleNav.contains(state.nav) || paused;
     final inspection = inspectionLook(state.inspection);
+    // the robot's own charging program has the robot: no start or resume of a patrol
+    final locked = c.dockLocked;
     Widget tool(
       IconData icon,
       String label,
-      VoidCallback onPressed, {
+      VoidCallback? onPressed, {
       Color? tint,
       bool active = false,
       bool isBusy = false,
@@ -60,6 +63,16 @@ class BottomBar extends StatelessWidget {
     );
 
     final tools = <Widget>[
+      // obstacle avoidance in REMOTE: on, or off after a confirmation (a red banner says so)
+      if (state.remote && has('remote_avoidance'))
+        tool(
+          c.avoidanceOff ? Icons.shield_outlined : Icons.shield_rounded,
+          s.t(c.avoidanceOff ? 'act_avoid_off' : 'act_avoid_on'),
+          () => c.setAvoidance(c.avoidanceOff),
+          tint: c.avoidanceOff ? Palette.stop : Palette.ok,
+          active: c.avoidanceOff,
+          isBusy: busy('remote_avoidance'),
+        ),
       if (recording) ...[
         if (has('record_stop'))
           tool(
@@ -98,7 +111,7 @@ class BottomBar extends StatelessWidget {
           tool(
             paused ? Icons.play_arrow_rounded : Icons.pause_rounded,
             s.t(paused ? 'act_resume' : 'act_pause'),
-            c.navPrimary,
+            paused && locked ? null : c.navPrimary,
             tint: Palette.auto,
             active: !paused,
             isBusy: busy('nav_pause') || busy('nav_resume'),
@@ -139,7 +152,7 @@ class BottomBar extends StatelessWidget {
           tool(
             Icons.play_arrow_rounded,
             s.t('act_start'),
-            c.navPrimary,
+            locked ? null : c.navPrimary,
             tint: Palette.auto,
             isBusy: busy('nav_start'),
           ),
@@ -159,16 +172,22 @@ class BottomBar extends StatelessWidget {
         height: 52,
         padding: const EdgeInsets.symmetric(horizontal: 6),
         decoration: glassBox(s.settings.panelOpacity),
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ...tools,
-              if (tools.isNotEmpty) divider(),
-              tool(Icons.settings_rounded, s.t('act_settings'), onOpenSettings),
-            ],
-          ),
+        // AUTO / REMOTE and the settings stay put; only the tools between them scroll
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ModeSwitch(c: c),
+            divider(),
+            Flexible(
+              child: SingleChildScrollView(
+                key: const ValueKey('bar-tools'),
+                scrollDirection: Axis.horizontal,
+                child: Row(mainAxisSize: MainAxisSize.min, children: tools),
+              ),
+            ),
+            if (tools.isNotEmpty) divider(),
+            tool(Icons.settings_rounded, s.t('act_settings'), onOpenSettings),
+          ],
         ),
       ),
     );

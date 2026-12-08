@@ -61,6 +61,39 @@ void main() {
     expect(robot.requests.length, 2);
   });
 
+  test('video credentials of the robot replace the teleop user', () async {
+    final robot = await FakeRobot.start((request, body) async {
+      request.response
+        ..statusCode = HttpStatus.created
+        ..write('v=0 answer');
+    });
+    addTearDown(robot.close);
+    await Whep(robot.endpoint, 'v1de0', user: 'viewer').offer('v=0 offer');
+    expect(
+      robot.requests.single.$3.value(HttpHeaders.authorizationHeader),
+      'Basic ${base64Encode(utf8.encode('viewer:v1de0'))}',
+    );
+  });
+
+  test('without user and token: no Authorization header on the POST or the DELETE', () async {
+    final robot = await FakeRobot.start((request, body) async {
+      if (request.method == 'POST') {
+        request.response
+          ..statusCode = HttpStatus.created
+          ..headers.set(HttpHeaders.locationHeader, '/camera/whep/0f3c')
+          ..write('v=0 answer');
+      }
+    });
+    addTearDown(robot.close);
+    final whep = Whep(robot.endpoint, '', user: '');
+    expect(await whep.offer('v=0 offer'), 'v=0 answer');
+    await whep.close();
+    expect(robot.requests.map((request) => request.$1).toList(), ['POST', 'DELETE']);
+    for (final (method, _, headers, _) in robot.requests) {
+      expect(headers.value(HttpHeaders.authorizationHeader), isNull, reason: method);
+    }
+  });
+
   test('a wrong token and other refusals are reported', () async {
     var status = HttpStatus.unauthorized;
     final robot = await FakeRobot.start((request, body) async {
@@ -81,6 +114,25 @@ void main() {
             .having((e) => e.unauthorized, 'unauthorized', isFalse)
             .having((e) => e.message, 'message', contains('no stream')),
       ),
+    );
+  });
+
+  test('a refusal without credentials says the robot wants some, not a wrong token', () async {
+    final robot = await FakeRobot.start((request, body) async {
+      request.response.statusCode = HttpStatus.unauthorized;
+    });
+    addTearDown(robot.close);
+    await expectLater(
+      Whep(robot.endpoint, '', user: '').offer('v=0'),
+      throwsA(
+        isA<WhepException>()
+            .having((e) => e.unauthorized, 'unauthorized', isTrue)
+            .having((e) => e.message, 'message', "the robot's video needs credentials"),
+      ),
+    );
+    await expectLater(
+      Whep(robot.endpoint, 'nope').offer('v=0'),
+      throwsA(isA<WhepException>().having((e) => e.message, 'message', 'wrong token')),
     );
   });
 

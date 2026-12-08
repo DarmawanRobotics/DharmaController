@@ -347,6 +347,7 @@ void main() {
     expect(tr('en', 'in_use_by', {'who': 'Retroid'}), 'In use by Retroid');
     expect(tr('id', 'port'), 'Port');
     expect(robotAction('stand_up').label('id'), 'Berdiri');
+    expect(robotAction('control_right').label('id'), 'Ambil kendali');
     expect(robotAction('front_flip').label('en'), 'Front flip');
     expect(robotAction('damp').confirm, isTrue);
     expect(tr('id', 'nav_FOLLOWING'), 'Patroli');

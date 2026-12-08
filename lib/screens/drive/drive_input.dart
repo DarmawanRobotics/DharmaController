@@ -7,14 +7,15 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/app_settings.dart';
 import '../../app/services.dart';
 import '../../input/skydroid_input.dart';
+import '../../input/sticks.dart';
 import '../../net/teleop_client.dart';
 import '../../theme/theme.dart';
 import '../../widgets/toast.dart';
 import 'drive_controller.dart';
 
-/// What the sticks, buttons and keys do while driving: 33 times a second the sticks drive the
-/// robot (or its PTZ camera), and the gamepad's buttons, the keyboard and the G12's keys run
-/// the screen's commands.
+/// What the sticks, buttons and keys do while driving: each stick event drives the robot (or its
+/// PTZ camera) at once, and 50 times a second anyway; the gamepad's buttons, the keyboard and
+/// the G12's keys run the screen's commands.
 class DriveInput {
   DriveInput(this.c);
 
@@ -33,7 +34,11 @@ class DriveInput {
 
   /// Starts reading; [stop] ends it.
   void start() {
-    _loop = Timer.periodic(const Duration(milliseconds: 30), (_) => _drive());
+    _loop = Timer.periodic(const Duration(milliseconds: 20), (_) => _drive());
+    // a new reading goes out from its own event, synchronously: no timer between stick and robot
+    s.skydroid.addListener(_drive);
+    s.gamepad.addListener(_drive);
+    s.sticks.addListener(_drive);
     _buttons = s.gamepad.presses.listen(_onButton);
     _keys = s.skydroid.presses.listen(_onSkydroidKey);
     _levels = s.skydroid.levels.listen(c.setGear);
@@ -45,6 +50,9 @@ class DriveInput {
   /// Ends reading and zeroes the client's velocity, which its tick would otherwise keep sending.
   void stop() {
     _loop?.cancel();
+    s.skydroid.removeListener(_drive);
+    s.gamepad.removeListener(_drive);
+    s.sticks.removeListener(_drive);
     _buttons?.cancel();
     _keys?.cancel();
     _levels?.cancel();
@@ -59,7 +67,8 @@ class DriveInput {
     c.refresh();
   }
 
-  /// 33 Hz from the live sticks (H12, gamepad or touch); the client only sends in REMOTE mode.
+  /// From the live sticks (H12, gamepad or touch), on each of their events and every 20 ms; the
+  /// client only sends in REMOTE mode.
   void _drive() {
     final live = s.skydroid.live;
     if (live != _skydroidLive) _update(() => _skydroidLive = live);
@@ -84,11 +93,12 @@ class DriveInput {
     }
     final limits = client.welcome?.limits ?? const [0.5, 0.3, 1.0];
     final scale = AppSettings.speedScale[s.settings.gear - 1];
+    final (forward, right, turn) = StickFeel.shape(sticks.forward, sticks.right, sticks.turn);
     // stick up = forward (+x), stick right = right (-y), turn right = clockwise (-z)
     client.drive(
-      sticks.forward * limits[0] * scale,
-      -sticks.right * limits[1] * scale,
-      -sticks.turn * limits[2] * scale,
+      forward * limits[0] * scale,
+      -right * limits[1] * scale,
+      -turn * limits[2] * scale,
     );
 
     final pushing = sticks.strongest > 0.4;
@@ -97,11 +107,14 @@ class DriveInput {
         !c.hinted &&
         client.status == LinkStatus.connected &&
         state.seq != 0 && // the robot has said what it is doing (a patrol is not taken over blind)
-        !state.remote &&
+        (!state.remote || state.dockLocked) &&
         !state.estop) {
       c.hinted = true;
       final patrolling = !DriveController.idleNav.contains(state.nav) && !state.navPaused;
-      if (patrolling) {
+      if (state.dockLocked) {
+        // the robot's own charging program has it: the sticks do nothing, say why
+        c.show(Toast(s.t('dock_locked_hint'), color: Palette.caution, icon: Icons.lock_rounded));
+      } else if (patrolling) {
         // a patrol under way keeps the robot: pause it first
         c.show(Toast(s.t('patrol_hint'), color: Palette.auto, icon: Icons.info_outline_rounded));
       } else if (!c.busy.contains('set_mode')) {

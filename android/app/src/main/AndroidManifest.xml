@@ -4,6 +4,8 @@
     <!-- WebRTC video: libwebrtc watches the network interfaces for its ICE candidates -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
+    <!-- a low-latency Wi-Fi lock while a robot is connected (no power save on the link) -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <application
         android:label="Dharma Controller"
