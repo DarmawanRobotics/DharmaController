@@ -458,6 +458,12 @@ void main() {
       'a bag, backpack or suitcase standing alone on the floor',
     );
     await _save(tester, '09_add_type');
+    // a type of its own being changed: deleting it beside the title, away from the answers
+    await tester.tap(find.byKey(const ValueKey('type-cancel')));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text('a dry dirty mark or smear'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await _save(tester, '09b_edit_type');
   });
 
   testWidgets('settings', skip: !_enabled, (tester) async {

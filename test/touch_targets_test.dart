@@ -6,6 +6,7 @@ import 'package:flutter_teleop/screens/connect/widgets/connect_button.dart';
 import 'package:flutter_teleop/screens/drive/drive_screen.dart';
 import 'package:flutter_teleop/screens/drive/widgets/action_rail.dart';
 import 'package:flutter_teleop/screens/drive/widgets/view_buttons.dart';
+import 'package:flutter_teleop/screens/patrol/patrol_screen.dart';
 import 'package:flutter_teleop/screens/routes/routes_screen.dart';
 import 'package:flutter_teleop/screens/settings/settings_screen.dart';
 import 'package:flutter_teleop/theme/theme.dart';
@@ -152,6 +153,27 @@ void main() {
         addTearDown(robot.dispose);
         final services = await servicesFor(tester, robot);
         await showScreen(tester, SettingsScreen(services: services, admin: true));
+        await _meets(tester);
+        semantics.dispose();
+      });
+
+      testWidgets('the patrol page, and a finding type being changed', (tester) async {
+        final semantics = tester.ensureSemantics();
+        screenAt(tester, size);
+        final robot = patrolRobot();
+        addTearDown(robot.dispose);
+        await showScreen(tester, PatrolScreen(client: robot, language: 'id', onRun: robot.run));
+        await tester.pumpAndSettle();
+        await _meets(tester);
+
+        // a type: renaming its words, reporting it, deleting it, adding one
+        final stain = find.byKey(const ValueKey('type-stain'));
+        await tester.scrollUntilVisible(stain, 80, scrollable: find.byType(Scrollable).first);
+        await tester.pumpAndSettle();
+        await _meets(tester);
+        await tester.tap(find.descendant(of: stain, matching: find.text('a dry mark')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('type-delete')), findsOneWidget);
         await _meets(tester);
         semantics.dispose();
       });

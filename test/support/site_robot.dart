@@ -28,6 +28,34 @@ const siteCommands = [
   'nav_stop',
 ];
 
+/// A robot whose inspection and person detection run, with two models and two finding types
+/// (a built-in one reported, another only watched), as the patrol page asks for them.
+SiteRobot patrolRobot() {
+  final robot = SiteRobot()
+    ..offer(['inspection_set', 'inspection_models', 'inspection_categories', 'people_set'])
+    ..answers['inspection_models'] = SiteRobot.ok('', [
+      {'name': 'qwen3-vl:2b-instruct', 'installed': true, 'active': true},
+      {'name': 'moondream:latest', 'installed': true, 'active': false},
+    ])
+    ..answers['inspection_categories'] = SiteRobot.ok('', [
+      {'name': 'trash', 'desc': 'loose items', 'report': true, 'builtin': true},
+      {'name': 'stain', 'desc': 'a dry mark', 'report': false, 'builtin': true},
+    ]);
+  robot.push({
+    'inspection': {
+      'on': true,
+      'state': 'running',
+      'model': 'qwen3-vl:2b-instruct',
+      'interval': 0,
+      'count': 12,
+      'reports': 1,
+      'last': {'cat': 'trash', 'reported': true, 'ms': 1800, 'age': 3},
+    },
+    'people': {'on': true, 'state': 'running', 'count': 3, 'ms': 80, 'backend': 'onnxruntime-cpu'},
+  });
+  return robot;
+}
+
 /// A robot with sites, without a network: it keeps its sites and their routes, answers the site
 /// commands as the Dharma bridge does (docs/protocol-v2.md, "Sites") and remembers what it was
 /// asked. A test sets a canned answer per command ([answers], or per command and site as

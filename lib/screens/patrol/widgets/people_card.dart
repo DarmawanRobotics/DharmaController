@@ -52,6 +52,8 @@ class PeopleCard extends StatelessWidget {
             child: SwitchListTile(
               key: const ValueKey('people-switch'),
               dense: true,
+              // with its hint a glove high (a tile with a subtitle does not keep minTileHeight)
+              minVerticalPadding: Gap.m,
               contentPadding: EdgeInsets.zero,
               title: Text(t('people_switch'), style: Txt.body),
               subtitle: Text(t('people_switch_hint'), style: Txt.small),
