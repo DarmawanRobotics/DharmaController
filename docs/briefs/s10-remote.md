@@ -21,16 +21,19 @@ The robot side (Dharma bridge, mux, s10 driver) is done separately; only use wha
 2. **Fast remote.** Keep protocol v2 on the wire: one UDP datagram per message, no ack, no
    retransmission is already the fastest there is on a LAN (ChaCha20-Poly1305 costs microseconds;
    do not move driving to TCP, WebSocket, QUIC or a WebRTC data channel). Cut the app's own delays:
-   - joystick every 20 ms (50 Hz) while driving, and at once on change (at most every 10 ms);
-     today `_tick` and the resend are 50 ms and the change limit 25 ms (`teleop_client.dart`);
-   - write the datagram synchronously from the stick event (no `await`, no timer in between);
+   - today three samplers sit in series (about 40-60 ms, worst about 100 ms): the Skydroid poll
+     `PERIOD_MS = 50` (`SkydroidSticks.java:40`), the 30 ms drive timer
+     (`lib/screens/drive/drive_input.dart:36`) and the 25 ms change gate / 50 ms `_tick`
+     (`lib/net/teleop_client.dart:76,158`);
+   - send from the stick event itself, synchronously (no `await`, no timer in between); poll the
+     SDK at 20 ms if it answers in time; repeat the joystick every 20 ms (50 Hz) while driving;
    - after `set_mode remote` is answered, send the joystick at once (do not wait for the next state);
    - mark the UDP socket DSCP EF: `RawSocketOption.fromInt(RawSocketOption.levelIPv4, 1 /*IP_TOS*/, 0xB8)`
      (Wi-Fi WMM voice queue);
    - while connected, hold an Android Wi-Fi lock `WIFI_MODE_FULL_LOW_LATENCY` (fallback
      `WIFI_MODE_FULL_HIGH_PERF`) and keep the screen on: Wi-Fi power save can add 100+ ms spikes;
    - e-stop (G12 B button and on screen): send at once, repeat every 20 ms until the robot
-     answers, never behind another pending command.
+     answers (today 250 ms, `teleop_client.dart:501`), never behind another pending command.
 3. **REMOTE/AUTO switch on screen**: a big toggle on the drive screen from `state.mode`, sending
    `set_mode {mode: remote|auto}`; keep START and the stick takeover. Show why the robot does not
    move: `state.field` `stop`/`limited` = "Terhalang", `stale`/`blind` = "Sensor".
