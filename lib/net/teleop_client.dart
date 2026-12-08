@@ -10,6 +10,7 @@ import '../protocol/streams.dart';
 import '../protocol/v2/key.dart';
 import 'joy_stats.dart';
 import 'link_timing.dart';
+import 'steady_clock.dart';
 import 'stop_press.dart';
 import 'wire.dart';
 import 'wire_v1.dart';
@@ -83,10 +84,15 @@ class _Pending {
 /// It speaks in the messages of wire.dart; a [Wire] puts them on the network: protocol v1, or
 /// v2 (sealed, docs/protocol-v2.md) when [connect] is given a key.
 class TeleopClient extends ChangeNotifier {
-  /// [now]: the clock of every timing rule of the link; tests give a fake one.
-  TeleopClient({this._now = DateTime.now});
+  /// [now]: the clock of every timing rule of the link; tests give a fake one. By default a
+  /// [SteadyClock]: a step of the wall clock stalls no STOP resend, keepalive, ping or timeout.
+  TeleopClient({this._now = _steadyNow});
 
   final DateTime Function() _now;
+
+  /// The clock of every client that was given none, started at its first reading.
+  static final _steady = SteadyClock();
+  static DateTime _steadyNow() => _steady.now();
 
   static const _helloConnecting = Duration(milliseconds: 300);
   static const _helloLost = Duration(seconds: 1);
@@ -709,7 +715,9 @@ class TeleopClient extends ChangeNotifier {
         }
         if (now.difference(_lastPing) >= const Duration(seconds: 1)) {
           _lastPing = now;
-          _send(Ping(now.millisecondsSinceEpoch));
+          // the test message carries this handheld's clock, a time of day: the wall clock's (the
+          // pong's round trip reads it too)
+          _send(Ping(DateTime.now().millisecondsSinceEpoch));
         }
         // every tick while driving (half a tick early is on time)
         if (_driving && Due.joy(now, _lastJoy)) _sendJoy(now);
@@ -835,7 +843,8 @@ class TeleopClient extends ChangeNotifier {
         }
         pending.completer.complete(CommandResult(ok, text, data, true));
       case Pong(:final time):
-        final rtt = (now.millisecondsSinceEpoch - time).toDouble();
+        // on the wall clock, as the ping it echoes
+        final rtt = (DateTime.now().millisecondsSinceEpoch - time).toDouble();
         rttMs = rttMs == null ? rtt : rttMs! * 0.7 + rtt * 0.3;
       case Busy(:final who):
         if (status == LinkStatus.connecting || status == LinkStatus.lost) {

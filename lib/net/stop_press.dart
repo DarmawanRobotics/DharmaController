@@ -36,7 +36,8 @@ class StopPress {
   /// The link at the press.
   final LinkStatus link;
 
-  /// When it was pressed.
+  /// When it was pressed. Its times are the client's clock, steady in the app: only their
+  /// differences say something, never the time of day.
   final DateTime at;
 
   /// The id of the press's first E1; null while none went (the link was not live).

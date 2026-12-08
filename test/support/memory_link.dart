@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_teleop/net/link_timing.dart';
+import 'package:flutter_teleop/net/steady_clock.dart';
 import 'package:flutter_teleop/net/teleop_client.dart';
 import 'package:flutter_teleop/protocol/v2/apci.dart';
 import 'package:flutter_teleop/protocol/v2/key.dart';
@@ -26,10 +27,17 @@ typedef Sent = ({Duration at, Map<String, dynamic> message, int? counter, bool l
 ///
 /// [dispose]: the link disposes the client when the test ends; not when a drive controller of the
 /// test does (controllerFor in loop_robot.dart).
+///
+/// The client reads the wall clock: the fake time, moved by [wallStep]. [steady]: it counts time
+/// as the app does instead, on a [SteadyClock] started on that wall clock.
 class MemoryLink {
-  MemoryLink(this.tester, {this.v2 = false, bool dispose = true}) {
+  MemoryLink(this.tester, {this.v2 = false, bool dispose = true, bool steady = false}) {
     final clock = tester.binding.clock;
-    client = TeleopClient(now: clock.now)..debugTransmit = _transmitted;
+    DateTime wall() => clock.now().add(wallStep);
+    final from = clock.now();
+    client = TeleopClient(
+      now: steady ? SteadyClock(wall: wall, elapsed: () => clock.now().difference(from)).now : wall,
+    )..debugTransmit = _transmitted;
     if (v2) _robot = RobotV2(key: parseTeleopKey(_key)!, out: _toClient);
     final print = debugPrint;
     debugPrint = (message, {wrapWidth}) => message != null && message.startsWith('[timing]')
@@ -61,6 +69,10 @@ class MemoryLink {
 
   /// The robot's datagrams do not reach the client.
   bool answersLost = false;
+
+  /// How far the wall clock is off the fake time: a test steps it, as network time or a change
+  /// by hand does. The fake time, and the times of [sent], go on.
+  Duration wallStep = Duration.zero;
 
   int _seq = 0;
   bool _closed = false;
