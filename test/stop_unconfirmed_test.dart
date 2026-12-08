@@ -240,6 +240,37 @@ void main() {
     );
   });
 
+  testWidgets('another robot: the press made for the one before neither shows nor waits there', (
+    tester,
+  ) async {
+    final (link, c) = await notices(tester);
+    await link.up();
+    final press = link.now;
+    c.estop(StopSource.screen);
+    await link.at(press + ms(300));
+    expect(banner, findsOneWidget);
+    final pressed = link.client.unconfirmedStop!;
+
+    // the operator leaves, and connects to another robot
+    link.client.disconnect();
+    await tester.pump();
+    expect(banner, findsOneWidget, reason: 'no other robot yet');
+    await link.up(host: '127.0.0.2');
+    expect(banner, findsNothing);
+    expect(release, findsNothing);
+    // the press settles at once: its second timing line
+    expect(
+      link.timing.last,
+      '[timing] estop press=1 running_ms=- engaged_ms=- state_ms=- e2_ms=- banner=1 released=0',
+    );
+
+    // the other robot's e-stop says nothing about the press made for the first one
+    link.state(estop: true);
+    await link.heard();
+    expect(pressed.stopState, isNull);
+    expect(link.timing.where((line) => line.contains('running_ms=')), hasLength(1));
+  });
+
   testWidgets('the banner stays across a link loss and a reconnect; a new press replaces it', (
     tester,
   ) async {

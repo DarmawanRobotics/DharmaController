@@ -40,6 +40,10 @@ class StopPress {
   /// differences say something, never the time of day.
   final DateTime at;
 
+  /// The robot it was pressed for, as `host:port`. Connecting to another robot ends its banner:
+  /// that robot neither heard the press nor can confirm it.
+  String robot = '';
+
   /// The id of the press's first E1; null while none went (the link was not live).
   int? id;
 

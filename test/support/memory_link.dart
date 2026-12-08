@@ -87,16 +87,16 @@ class MemoryLink {
   /// The joysticks the client sent.
   Iterable<Sent> get joys => sent.where((s) => s.message['t'] == 'joy');
 
-  /// Starts connecting: the hello goes on the first tick.
-  Future<void> connect() async {
-    await client.connect(host: '127.0.0.1', port: 9870, token: '', key: v2 ? _key : '');
+  /// Starts connecting to the robot at [host]: the hello goes on the first tick.
+  Future<void> connect({String host = '127.0.0.1'}) async {
+    await client.connect(host: host, port: 9870, token: '', key: v2 ? _key : '');
     start = tester.binding.clock.now();
   }
 
-  /// Connects, opens the session on the first tick and sends a state in [mode]: in REMOTE the
-  /// sticks drive.
-  Future<void> up({String mode = 'remote'}) async {
-    await connect();
+  /// Connects to the robot at [host], opens the session on the first tick and sends a state in
+  /// [mode]: in REMOTE the sticks drive.
+  Future<void> up({String mode = 'remote', String host = '127.0.0.1'}) async {
+    await connect(host: host);
     await tester.pump(Due.tick);
     expect(client.status, LinkStatus.connected);
     state(mode: mode);

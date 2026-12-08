@@ -214,6 +214,9 @@ class TeleopClient extends ChangeNotifier {
   ///
   /// [key]: the key of protocol v2 as text (64 hex digits). With one the session is sealed and
   /// never falls back to v1; a text that is no key is refused here. Empty: protocol v1.
+  ///
+  /// Connecting to another robot than the one of the last STOP press ends that press's banner
+  /// ([unconfirmedStop]); the same robot again keeps it.
   Future<void> connect({
     required String host,
     required int port,
@@ -221,6 +224,7 @@ class TeleopClient extends ChangeNotifier {
     String key = '',
   }) async {
     disconnect();
+    _pressesFor('$host:$port');
     final attempt = ++_attempt;
     _host = host;
     _port = port;
@@ -472,7 +476,7 @@ class TeleopClient extends ChangeNotifier {
   int _presses = 0;
 
   /// The last STOP press. Leaving the session keeps it: its banner stays across link losses and
-  /// reconnects.
+  /// reconnects. Connecting to another robot drops it ([_pressesFor]).
   StopPress? _lastPress;
 
   /// The copies of the last STOP, at +5 and +10 ms ([StopBurst]).
@@ -486,7 +490,8 @@ class TeleopClient extends ChangeNotifier {
   /// It stays across link losses and reconnects, until the robot confirms the press (late too) or
   /// a state shows the e-stop, the operator's `estop_release` is answered ok, or a new press
   /// replaces it. Only a release asked after the press ends it: a press drops the release that
-  /// still waits for its answer.
+  /// still waits for its answer. Connecting to another robot ends it too: that robot neither
+  /// heard the press nor can confirm it.
   StopPress? get unconfirmedStop {
     final press = _lastPress;
     return press != null && press.bannerUp ? press : null;
@@ -512,8 +517,10 @@ class TeleopClient extends ChangeNotifier {
     final replaced = _lastPress?.bannerUp ?? false;
     final press = _lastPress = StopPress(number: ++_presses, source: source, link: status, at: now);
     final pending = _stopNow(press, toSend);
-    // after the send: a release the operator asked before this press goes no more
+    // after the send: a release the operator asked before this press goes no more, and the press
+    // notes the robot it was for
     _dropReleases();
+    press.robot = '$_host:$_port';
     // after the send: the first timing line, the 2 s until the press settles, and every press the
     // banner if the robot has not confirmed it in 300 ms (at once when nothing could be sent)
     debugPrint(press.pressLine);
@@ -607,6 +614,22 @@ class TeleopClient extends ChangeNotifier {
     for (final press in _settling.keys.toList()) {
       if (!identical(press, last)) mark(press);
       if (!press.open) _settle(press);
+    }
+  }
+
+  /// Connecting to [robot] (`host:port`): the presses made for another robot end here. The last
+  /// one's banner goes (this robot neither heard it nor can confirm it, and the banner's release
+  /// would go to a robot nobody stopped), and each press not settled yet settles now, so this
+  /// robot's state or release marks none of them. Reconnecting to the same robot (retry, resume)
+  /// keeps them.
+  void _pressesFor(String robot) {
+    final last = _lastPress;
+    if (last == null || last.robot == robot) return;
+    _bannerTimer?.cancel();
+    _bannerTimer = null;
+    _lastPress = null;
+    for (final press in _settling.keys.toList()) {
+      if (press.robot != robot) _settle(press);
     }
   }
 
