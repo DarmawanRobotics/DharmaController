@@ -78,8 +78,8 @@ All notable changes to this app are written down here. The format follows
 - Any other robot command named like a gait (`*_gait`, `gait_*`) goes to the gait menu too, with a
   generic glyph (the walk on a row of dots) and its name as the label (`foo_gait` reads "Foo
   gait"), so a gait the robot adds later shows without an app update. It goes out like every
-  robot command, a refusal shows the robot's own words, and it is locked while the robot's own
-  charging program has the robot.
+  robot command: a refusal shows the robot's own words, or the handheld's for a reason the app
+  knows, and it is locked while the robot's own charging program has the robot.
 
 - A gait menu: the robot's gaits and speed gears are behind the rail's Gait button, apart from its
   actions, each with its own drawn glyph (flat, stairs, slope, rough ground, silent, crawl, the
@@ -274,9 +274,9 @@ All notable changes to this app are written down here. The format follows
 
 - The link card's Disconnect and Retry (busy, refused, unreachable) stand one above the other
   when the glove-sized buttons do not fit side by side, instead of running off the card.
-- The bottom bar beside the touch sticks low on the G12's screen ran off its end: with the
-  glove-sized tools the AUTO / REMOTE switch and the settings did not fit. The switch now shrinks
-  as far as needed; where they fit, nothing changes.
+- The bottom bar between the touch sticks, on a screen just wide enough to have them low (about
+  750 dp), ran off its end: with the glove-sized tools the AUTO / REMOTE switch and the settings
+  did not fit. The switch now shrinks as far as needed; where they fit, nothing changes.
 - The link's timing runs on a steady clock (the wall time once, then a stopwatch): setting the
   handheld's clock, by network time or by hand, stalled the STOP resends, the joystick's
   keepalive, the ping, the command timeouts and the lost check until the clock caught up. The
