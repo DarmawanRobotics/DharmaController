@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import '../protocol/messages.dart';
 import '../protocol/streams.dart';
 import '../protocol/v2/key.dart';
+import 'link_timing.dart';
 import 'wire.dart';
 import 'wire_v1.dart';
 import 'wire_v2.dart';
@@ -73,9 +74,6 @@ class _Pending {
 /// It speaks in the messages of wire.dart; a [Wire] puts them on the network: protocol v1, or
 /// v2 (sealed, docs/protocol-v2.md) when [connect] is given a key.
 class TeleopClient extends ChangeNotifier {
-  /// The joystick goes out at least this often while driving (50 Hz), and an unanswered STOP
-  /// as often.
-  static const _tick = Duration(milliseconds: 20);
   static const _helloConnecting = Duration(milliseconds: 300);
   static const _helloLost = Duration(seconds: 1);
   static const _connectTimeout = Duration(seconds: 6);
@@ -84,9 +82,6 @@ class TeleopClient extends ChangeNotifier {
   /// No answer at all; once the robot answered `pending`, slow actions get [_runTimeout].
   static const _commandTimeout = Duration(seconds: 8);
   static const _runTimeout = Duration(seconds: 90);
-
-  /// An unanswered STOP is sent again this often (other commands every 250 ms).
-  static const _estopEvery = Duration(milliseconds: 20);
 
   RawDatagramSocket? _socket;
   InternetAddress? _address;
@@ -159,9 +154,6 @@ class TeleopClient extends ChangeNotifier {
   bool _ptzMoving = false;
   DateTime _lastJoy = DateTime.fromMillisecondsSinceEpoch(0);
 
-  /// The joystick is repeated this often while driving; a change goes out at once.
-  static const _joyEvery = Duration(milliseconds: 20);
-
   /// The robot answered `set_mode remote` and has not sent its state since: the sticks drive at
   /// once instead of waiting for the state that says REMOTE.
   bool _remoteAnswered = false;
@@ -217,7 +209,7 @@ class TeleopClient extends ChangeNotifier {
     _connectStarted = DateTime.now();
     _lastHello = DateTime.fromMillisecondsSinceEpoch(0);
     _timer?.cancel();
-    _timer = Timer.periodic(_tick, _onTick);
+    _timer = Timer.periodic(Due.tick, _onTick);
   }
 
   Future<RawDatagramSocket> _bind() async {
@@ -507,10 +499,8 @@ class TeleopClient extends ChangeNotifier {
           _lastPing = now;
           _send(Ping(now.millisecondsSinceEpoch));
         }
-        // half a tick early is on time: the timer fires a little late, a whole tick later is 30 Hz
-        if (_driving && now.difference(_lastJoy) >= _joyEvery - _tick ~/ 2) {
-          _sendJoy(now);
-        }
+        // every tick while driving (half a tick early is on time)
+        if (_driving && Due.joy(now, _lastJoy)) _sendJoy(now);
         if (_ptzMoving) _sendPtz(); // held: keep it going, the robot stops it when this ends
         _resendCommands(now);
         // a STOP that timed out unanswered: ask again (each try lasts the command timeout)
@@ -534,11 +524,10 @@ class TeleopClient extends ChangeNotifier {
         pending.completer.complete(const CommandResult(false, 'timeout'));
         continue;
       }
-      final every = pending.accepted
-          ? const Duration(seconds: 1)
-          : (pending.name == 'estop' ? _estopEvery : const Duration(milliseconds: 250));
-      // half a tick early is on time (the timer fires a little late): a STOP goes every tick
-      if (now.difference(pending.lastSent) >= every - _tick ~/ 2) _sendCommand(pending);
+      final estop = pending.name == 'estop';
+      if (Due.command(now, pending.lastSent, estop: estop, running: pending.accepted)) {
+        _sendCommand(pending);
+      }
     }
   }
 
