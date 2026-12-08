@@ -264,6 +264,8 @@ class DriveController extends ChangeNotifier {
     final result = await client.command(name, args);
     if (!mounted) return result;
     _update(() => busy.remove(key));
+    // dropped by what came after it (a release by a STOP): the STOP's own toast stays
+    if (result.cancelled) return result;
     if (!result.ok || !quiet) {
       final text = label ?? name;
       show(

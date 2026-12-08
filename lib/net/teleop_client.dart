@@ -42,7 +42,17 @@ enum LinkStatus {
 }
 
 class CommandResult {
-  const CommandResult(this.ok, this.message, [this.data, this.fromRobot = false]);
+  const CommandResult(this.ok, this.message, [this.data, this.fromRobot = false])
+    : cancelled = false;
+
+  /// Dropped here before the robot answered: a STOP pressed while an `estop_release` waits for
+  /// its answer drops the release ([TeleopClient.estop]).
+  const CommandResult.cancelled()
+    : ok = false,
+      message = 'cancelled by STOP',
+      data = null,
+      fromRobot = false,
+      cancelled = true;
 
   final bool ok;
   final String message;
@@ -50,6 +60,10 @@ class CommandResult {
 
   /// The robot sent this answer; false for one made here (timeout, not connected, reset).
   final bool fromRobot;
+
+  /// Dropped before the robot answered ([CommandResult.cancelled]): nothing to tell the operator,
+  /// what dropped it says what happened.
+  final bool cancelled;
 }
 
 /// Runs a command from the UI: tracks it as busy and reports the result (quiet: failures only).
@@ -471,7 +485,8 @@ class TeleopClient extends ChangeNotifier {
   /// when nothing could be sent at the press. The drive screen says to use the robot's own stop.
   /// It stays across link losses and reconnects, until the robot confirms the press (late too) or
   /// a state shows the e-stop, the operator's `estop_release` is answered ok, or a new press
-  /// replaces it.
+  /// replaces it. Only a release asked after the press ends it: a press drops the release that
+  /// still waits for its answer.
   StopPress? get unconfirmedStop {
     final press = _lastPress;
     return press != null && press.bannerUp ? press : null;
@@ -488,12 +503,17 @@ class TeleopClient extends ChangeNotifier {
   /// does not hear the robot), is asked again when the link comes back (a new session or the
   /// telemetry again) or when it timed out while connected, and until the robot reports the stop
   /// (or refuses it) the sticks send nothing but zero.
+  ///
+  /// An `estop_release` that still waits for the robot's answer is dropped: this STOP wins
+  /// ([CommandResult.cancelled]).
   Future<CommandResult> estop({StopSource source = StopSource.screen}) {
     final toSend = Stopwatch()..start(); // the handler called this first
     final now = _now();
     final replaced = _lastPress?.bannerUp ?? false;
     final press = _lastPress = StopPress(number: ++_presses, source: source, link: status, at: now);
     final pending = _stopNow(press, toSend);
+    // after the send: a release the operator asked before this press goes no more
+    _dropReleases();
     // after the send: the first timing line, the 2 s until the press settles, and every press the
     // banner if the robot has not confirmed it in 300 ms (at once when nothing could be sent)
     debugPrint(press.pressLine);
@@ -555,9 +575,24 @@ class TeleopClient extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// The operator's `estop_release` was answered ok: the banner ends.
-  void _released(DateTime now) {
-    _markPresses((press) => press.markReleased(now));
+  /// Drops each `estop_release` the robot has not answered: a STOP pressed after the operator
+  /// asked for it wins. It is not sent again (a late copy would free the robot from this STOP),
+  /// and an answer that still comes finds nothing. Its caller gets [CommandResult.cancelled].
+  void _dropReleases() {
+    final releases = _pending.values.where((pending) => pending.name == 'estop_release').toList();
+    for (final release in releases) {
+      _pending.remove(release.id);
+      release.completer.complete(const CommandResult.cancelled());
+    }
+  }
+
+  /// The operator's `estop_release`, asked at [asked], was answered ok: the banner ends. Only the
+  /// presses made before it was asked count as released: a release never ends a STOP pressed
+  /// after it (that STOP drops the release, [_dropReleases]).
+  void _released(DateTime now, DateTime asked) {
+    _markPresses((press) {
+      if (press.at.isBefore(asked)) press.markReleased(now);
+    });
     notifyListeners();
   }
 
@@ -838,7 +873,7 @@ class TeleopClient extends ChangeNotifier {
           }
           if (press.bannered) notifyListeners();
         }
-        if (ok && pending.name == 'estop_release') _released(now);
+        if (ok && pending.name == 'estop_release') _released(now, pending.started);
         if (ok && pending.name == 'set_mode' && pending.args['mode'] == 'remote') {
           // the robot takes the sticks now: send them at once, not with the next state
           _remoteAnswered = true;

@@ -190,6 +190,56 @@ void main() {
     expect(banner, findsNothing);
   });
 
+  testWidgets('a STOP drops the release asked before it: never sent again, its late answer ends '
+      'nothing, no toast about it', (tester) async {
+    final (link, c) = await notices(tester);
+    await link.up();
+    var press = link.now;
+    c.estop(StopSource.screen);
+    await link.at(press + ms(300));
+    link.answer(lastStop(link), ok: false, message: refused);
+    link.state();
+    await link.heard();
+    expect(release, findsOneWidget);
+
+    // the operator holds release, and the network loses it
+    link.lose = (message) => message['name'] == 'estop_release';
+    final gesture = await tester.startGesture(tester.getCenter(release));
+    await tester.pump();
+    await tester.pump(ms(1000));
+    await gesture.up();
+    final asked = link.sent.lastWhere((sent) => sent.message['name'] == 'estop_release');
+    expect(c.busy, contains('estop_release'));
+
+    // STOP again, before the release went again
+    link.state();
+    await link.at(link.now + ms(100));
+    press = link.now;
+    c.estop(StopSource.key);
+    await tester.pump();
+    expect(c.busy, isNot(contains('estop_release')));
+    expect(c.toast?.text, c.s.t('estop_sent'), reason: 'the dropped release says nothing');
+
+    await link.at(press + ms(300));
+    expect(banner, findsOneWidget);
+    final releasesAfter = [
+      for (final sent in link.sent)
+        if (sent.message['name'] == 'estop_release' && sent.at > press) sent.at,
+    ];
+    expect(releasesAfter, isEmpty, reason: 'it would free the robot from the new STOP');
+
+    // the robot heard the release after all and answers it late: it was asked before the press
+    link.answer(asked.message['id'] as int, ok: true, message: 'e-stop was not engaged');
+    await link.heard();
+    expect(banner, findsOneWidget);
+    expect(link.client.unconfirmedStop?.number, 2);
+    await link.at(press + ms(2000));
+    expect(
+      link.timing.last,
+      '[timing] estop press=2 running_ms=- engaged_ms=- state_ms=- e2_ms=- banner=1 released=0',
+    );
+  });
+
   testWidgets('the banner stays across a link loss and a reconnect; a new press replaces it', (
     tester,
   ) async {
