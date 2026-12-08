@@ -84,14 +84,19 @@ class StatusPill extends StatelessWidget {
       color: Palette.veil.withAlpha(0xE6),
       border: color.withValues(alpha: 0.5),
       radius: Shape.control,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 14, color: color),
-          const SizedBox(width: 6),
+          Icon(icon, size: 18, color: color),
+          const SizedBox(width: Gap.s),
           Flexible(
-            child: Text(text, style: Txt.label, maxLines: 1, overflow: TextOverflow.ellipsis),
+            child: Text(
+              text,
+              style: Txt.label.copyWith(fontSize: 14),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
           ),
         ],
       ),

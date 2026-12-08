@@ -11,10 +11,11 @@ import '../drive_layout.dart';
 import '../mapping_tools.dart';
 import 'mode_switch.dart';
 
-/// AUTO / REMOTE on the left, the speed on the right, and in the middle only the tools that
+/// AUTO / REMOTE on the left, the settings on the right, and in the middle only the tools that
 /// apply now: recording a route (finish, stop point, PTZ pose, tags), a patrol under way (pause
 /// or resume, end), mapping a site (save, finish, cancel), else record, tags, localize, routes
-/// (or sites), start; and the inspection page.
+/// (or sites), start; and the inspection page. With sites the tags and, once the robot is
+/// localized, localizing are in the active site's detail on the sites page, not here.
 class BottomBar extends StatelessWidget {
   const BottomBar({
     super.key,
@@ -34,6 +35,9 @@ class BottomBar extends StatelessWidget {
   Services get s => c.s;
   TeleopClient get client => c.client;
 
+  /// The bar's height: a glove's.
+  static const height = Hit.glove;
+
   /// Everything the bar shows of the robot, as plain values: the drive screen builds the bar
   /// again only when this changes, not for a state that only moved the robot.
   static Object? pick(DriveController c) {
@@ -45,6 +49,7 @@ class BottomBar extends StatelessWidget {
       client.status == LinkStatus.connected && state.seq != 0,
       state.mode,
       state.field,
+      state.localized,
       state.recording,
       state.nav,
       state.dockLocked,
@@ -61,6 +66,8 @@ class BottomBar extends StatelessWidget {
     final welcome = client.welcome;
     bool has(String command) => welcome?.has(command) ?? false;
     bool busy(String command) => c.busy.contains(command);
+    // with sites, the active site's detail has the tags and localizing
+    final sites = has('list_sites');
     final recording = state.recording;
     final paused = state.navPaused;
     final patrolling = !DriveController.idleNav.contains(state.nav) || paused;
@@ -85,8 +92,8 @@ class BottomBar extends StatelessWidget {
       tint: tint,
       active: active,
       busy: isBusy,
-      width: 50,
-      height: 42,
+      width: Hit.glove,
+      height: Hit.min,
       framed: false,
     );
 
@@ -186,22 +193,24 @@ class BottomBar extends StatelessWidget {
             tint: Palette.stop,
             isBusy: busy('record_start'),
           ),
-        if (has('record_tags'))
+        if (has('record_tags') && !sites)
           tool(
             Icons.qr_code_2_rounded,
             s.t('act_tags'),
             () => c.run('record_tags', label: s.t('tags_recorded')),
             isBusy: busy('record_tags'),
           ),
-        if (has('localize'))
+        // not localized: here as well, at hand
+        if (has('localize') && (!sites || !state.localized))
           tool(
             Icons.my_location_rounded,
             s.t('act_localize'),
             () => c.run('localize', label: s.t('localized')),
             isBusy: busy('localize'),
+            key: const ValueKey('bar-localize'),
           ),
         // with sites the page is "Sites & routes"
-        if (has('list_sites'))
+        if (sites)
           tool(Icons.location_city_rounded, s.t('act_sites'), onOpenRoutes)
         else if (has('list_routes') && has('load_route'))
           tool(Icons.route_rounded, s.t('act_routes'), onOpenRoutes),
@@ -220,13 +229,13 @@ class BottomBar extends StatelessWidget {
 
     Widget divider() => Container(
       width: 1,
-      height: 26,
+      height: 32,
       margin: const EdgeInsets.symmetric(horizontal: 6),
       color: Palette.line,
     );
     return Center(
       child: Container(
-        height: 52,
+        height: height,
         padding: const EdgeInsets.symmetric(horizontal: 6),
         decoration: glassBox(s.settings.panelOpacity),
         // AUTO / REMOTE and the settings stay put; only the tools between them scroll

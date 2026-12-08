@@ -2,7 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme/theme.dart';
 
-/// One cell of the status bar: a small-capitals label over its value.
+/// One cell of the status bar: a small-capitals label over its value, in the middle of the
+/// height it is given (a tap anywhere on it shows the details).
 class StatusCell extends StatelessWidget {
   const StatusCell({super.key, required this.label, required this.value, this.onTap});
 
@@ -17,7 +18,12 @@ class StatusCell extends StatelessWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Text(label.toUpperCase(), style: Txt.micro.copyWith(fontSize: 10)),
+          Text(
+            label.toUpperCase(),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Txt.micro.copyWith(fontSize: 11),
+          ),
           const SizedBox(height: 3),
           value,
         ],
@@ -52,7 +58,7 @@ class CellValue extends StatelessWidget {
             text,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: Txt.figure.copyWith(fontSize: 12.5, color: color),
+            style: Txt.figure.copyWith(fontSize: 14, color: color),
           ),
         ),
       ],

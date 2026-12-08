@@ -8,6 +8,7 @@ import '../../net/teleop_client.dart';
 import '../../theme/theme.dart';
 import '../../widgets/build_probe.dart';
 import '../../widgets/camera/camera_view.dart';
+import '../../widgets/confirm_dialog.dart';
 import '../../widgets/map/map_view.dart';
 import '../../widgets/ptz_pad.dart';
 import '../../widgets/select.dart';
@@ -115,26 +116,18 @@ class _DriveScreenState extends State<DriveScreen> {
   Future<void> _openPatrol() =>
       _push(PatrolScreen(client: client, language: s.settings.language, onRun: c.run));
 
-  Future<bool> _confirm(String title, String body, String action) async {
-    final result = await c.cover(
-      () => showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          backgroundColor: Palette.panel,
-          title: Text(title, style: Txt.title),
-          content: Text(body, style: Txt.body),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: Text(s.t('cancel')),
-            ),
-            FilledButton(onPressed: () => Navigator.of(context).pop(true), child: Text(action)),
-          ],
-        ),
-      ),
-    );
-    return result ?? false;
-  }
+  /// Asks before a command (dock, undock, obstacle avoidance off, leaving): Batal on the left,
+  /// the action on the right, both a glove's height. The STOP never asks.
+  Future<bool> _confirm(String title, String body, String action) => c.cover(
+    () => confirmAction(
+      context,
+      title: title,
+      body: body,
+      action: action,
+      cancel: s.t('cancel'),
+      actionKey: const ValueKey('drive-confirm'),
+    ),
+  );
 
   Future<void> _leave() async {
     final ok = await _confirm(s.t('leave'), s.t('leave_body'), s.t('disconnect'));
@@ -197,7 +190,8 @@ class _DriveScreenState extends State<DriveScreen> {
     const stickEdge = DriveLayout.railWidth + 6;
     final sticksLow =
         c.touchSticks &&
-        size.height - 28 - stick >= viewTop + insetHeight + 6 + 36 && // the view buttons end there
+        // the view buttons end there
+        size.height - 28 - stick >= viewTop + insetHeight + 6 + ViewButtons.heightFor(side) &&
         size.width - 2 * (stickEdge + stick + 8) >= 300;
     final stickBottom = sticksLow ? 28.0 : DriveLayout.bottomHeight + 34;
     final stickLeft = sticksLow ? stickEdge : side + 18;
@@ -382,12 +376,13 @@ class _DriveScreenState extends State<DriveScreen> {
           ),
         ),
 
+        // a finger's height; its plate leaves the edge of the views below free
         Positioned(
           key: const ValueKey('top'),
           left: 8,
           right: 8,
-          top: 6,
-          height: 40,
+          top: 2,
+          height: Hit.min,
           child: ListenableBuilder(
             listenable: _top,
             builder: (context, _) => StatusBar(c: c),
@@ -410,7 +405,7 @@ class _DriveScreenState extends State<DriveScreen> {
           left: besideSticks,
           right: besideSticks,
           bottom: 6,
-          height: 52,
+          height: BottomBar.height,
           child: ListenableBuilder(
             listenable: _bottom,
             builder: (context, _) => BottomBar(

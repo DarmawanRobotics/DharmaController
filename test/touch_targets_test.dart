@@ -1,0 +1,83 @@
+import 'dart:io';
+
+import 'package:flutter_teleop/robots/robots.dart';
+import 'package:flutter_teleop/screens/drive/drive_screen.dart';
+import 'package:flutter_teleop/screens/drive/widgets/action_rail.dart';
+import 'package:flutter_teleop/screens/drive/widgets/view_buttons.dart';
+import 'package:flutter_teleop/theme/theme.dart';
+import 'package:flutter_teleop/widgets/tile.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'support/screens.dart';
+import 'support/site_robot.dart';
+import 'support/tap_targets.dart';
+
+/// What the robot says on these screens.
+const _state = <String, Object?>{
+  'mode': 'remote',
+  'nav': 'NAV_INACTIVE',
+  'field': 'clear',
+  'battery': {'pct': 78.0, 'v': 50.2},
+  'health': {'ok': true, 'issues': [], 'cpu': 31.0, 'ram': 47.0},
+  'net': {'online': true, 'ms': 42.0},
+};
+
+/// Every target on the screen is 48 x 48 dp or more, apart from what [allowed] finds; and
+/// nothing on it overflows.
+Future<void> _meets(WidgetTester tester, {Finder? allowed}) async {
+  expect(tester.takeException(), isNull);
+  await expectLater(tester, meetsGuideline(TapTargets(allowed: allowed)));
+}
+
+final _railTiles = find.descendant(of: find.byType(ActionRail), matching: find.byType(Tile));
+final _viewButtons = find.descendant(of: find.byType(ViewButtons), matching: find.byType(InkWell));
+
+void main() {
+  setUpAll(() => setRobots(File('assets/robots.json').readAsStringSync()));
+
+  for (final MapEntry(key: name, value: size) in screenSizes.entries) {
+    group('at $name', () {
+      testWidgets('the drive screen, an S10 with sites and one camera', (tester) async {
+        final semantics = tester.ensureSemantics();
+        screenAt(tester, size);
+        final robot = SiteRobot();
+        addTearDown(robot.dispose);
+        connect(robot, s10Welcome());
+        robot.push(_state);
+        final services = await servicesFor(tester, robot, prefs: {'controller': 'retroid'});
+        await showScreen(tester, DriveScreen(services: services));
+
+        // A Retroid is 375 dp high and its small view 180 wide: the rail's tiles share what STOP
+        // leaves (all in view, no scrolling) and the four view buttons share the small view's
+        // width. Each keeps a size of its own, checked here; on the G12 all are 48 and more.
+        final retroid = size.width / 2 < 700;
+        if (retroid) {
+          final rail = tester.getRect(find.byType(ActionRail));
+          for (final tile in _railTiles.evaluate()) {
+            final rect = tester.getRect(find.byWidget(tile.widget));
+            expect(rect.height, greaterThanOrEqualTo(30));
+            expect(rect.width, Hit.glove);
+            expect(rail.intersect(rect), rect, reason: 'a tile scrolled out of the rail');
+          }
+          for (final button in _viewButtons.evaluate()) {
+            final rect = tester.getRect(find.byWidget(button.widget));
+            expect(rect.height, greaterThanOrEqualTo(40));
+            expect(rect.width, greaterThanOrEqualTo(40));
+          }
+        }
+        await _meets(
+          tester,
+          allowed: retroid
+              ? find.byWidgetPredicate(
+                  (w) =>
+                      _railTiles.evaluate().any((e) => e.widget == w) ||
+                      _viewButtons.evaluate().any((e) => e.widget == w),
+                )
+              : null,
+        );
+        semantics.dispose();
+      });
+    });
+  }
+}
