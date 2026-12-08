@@ -132,6 +132,12 @@ const jpegRobot = {
   'cameras': ['front', 'rear', 'thermal'],
 };
 
+/// Another robot, with cameras of its own, and WebRTC for its default camera only.
+const otherRobot = {
+  'cameras': ['visible', 'thermal'],
+  'video': {'host': '10.21.33.104', 'port': 8889, 'path': 'visible', 'auth': 'none'},
+};
+
 /// The lines printed during the test (the video's timing lines).
 final printed = <String>[];
 
@@ -419,5 +425,53 @@ void main() {
         expect(memory.asked, [('hello', false, false, ''), selection]);
       });
     }
+  });
+
+  group('a robot switch', () {
+    /// [memory]'s client on the first robot, where the operator picks its rear camera; then the
+    /// session ends and the client connects to [otherRobot]. What the robot heard from then on.
+    Future<List<(String, bool, bool, String)>> switchRobots(
+      WidgetTester tester,
+      MemoryRobot memory,
+      DriveController controller,
+    ) async {
+      await memory.connect(tester);
+      memory.welcome(robot);
+      controller.pickCamera('rear');
+      expect(memory.asked.last.$4, 'rear');
+      memory.client.disconnect();
+
+      memory.asked.clear();
+      await memory.connect(tester);
+      memory.welcome(otherRobot);
+      return List.of(memory.asked);
+    }
+
+    testWidgets('a camera the robot does not have: its first one, over its WebRTC', (tester) async {
+      final memory = MemoryRobot(tester);
+      final video = FakeVideo(tester);
+      final controller = await drive(tester, memory.client, video);
+
+      // the hello still names the camera of the robot before; the selection after the welcome
+      // names this robot's first one, which its WebRTC carries
+      expect(await switchRobots(tester, memory, controller), [
+        ('hello', false, false, 'rear'),
+        ('streams', false, true, 'visible'),
+      ]);
+      expect(controller.offer.camera?.id, 'visible');
+      expect(video.link, VideoLink.connecting);
+    });
+
+    testWidgets('the first camera goes out also when no stream changes', (tester) async {
+      final memory = MemoryRobot(tester);
+      final controller = await drive(tester, memory.client, FakeVideo(tester));
+      // the camera off: neither JPEG frames nor WebRTC before or after the welcome
+      await tester.runAsync(() => controller.s.settings.update(video: false));
+
+      expect(await switchRobots(tester, memory, controller), [
+        ('hello', false, false, 'rear'),
+        ('streams', false, false, 'visible'),
+      ]);
+    });
   });
 }

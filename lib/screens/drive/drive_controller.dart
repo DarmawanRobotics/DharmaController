@@ -216,11 +216,16 @@ class DriveController extends ChangeNotifier {
   static void syncStreamsOf(Services s) {
     final settings = s.settings;
     final client = s.client;
-    // the first camera before any choice, so the robot streams the default one
+    // the first camera before any choice, so the robot streams the default one; also instead of
+    // a camera this robot does not have (one picked on the robot before), which would get neither
+    // WebRTC nor JPEG frames of its own. The robot hears of it even when no stream changes.
     final cameras = RobotOffer(s).cameras;
-    if (client.cameraName.isEmpty && cameras.isNotEmpty && client.isLive) {
-      client.cameraName = cameras.first.id;
-    }
+    final renamed =
+        cameras.isNotEmpty && client.isLive && !cameras.any((c) => c.id == client.cameraName);
+    if (renamed) client.cameraName = cameras.first.id;
+    (bool, bool, bool, double) asked() =>
+        (client.cameraEnabled, client.videoEnabled, client.lidarEnabled, client.cameraFps);
+    final before = asked();
     // WebRTC carries each camera the robot names a path for (else its default camera only); the
     // others come as JPEG frames
     final onDefault = cameras.isEmpty || client.cameraName == cameras.first.id;
@@ -256,6 +261,10 @@ class DriveController extends ChangeNotifier {
         lidar: settings.lidar,
         fps: settings.cameraFps,
       );
+    } else if (renamed && asked() == before) {
+      // no stream changed, here nor in the video's listeners meanwhile (the video starting calls
+      // this again): the same streams go out with the camera
+      client.setStreams();
     }
   }
 
