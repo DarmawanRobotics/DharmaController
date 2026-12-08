@@ -1,9 +1,20 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
+import 'package:flutter/services.dart';
+import 'package:flutter_teleop/input/skydroid_input.dart';
 import 'package:flutter_teleop/net/teleop_client.dart';
+import 'package:flutter_teleop/screens/drive/drive_input.dart';
+import 'package:flutter_teleop/screens/drive/widgets/action_rail.dart';
+import 'package:flutter_teleop/theme/theme.dart';
+import 'package:flutter_teleop/widgets/estop_button.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'support/loop_robot.dart' show controllerFor;
+import 'support/memory_link.dart';
 
 /// A robot on the loopback that answers hello and records what the handheld sends.
 class FakeRobot {
@@ -49,6 +60,33 @@ Future<void> until(bool Function() done) async {
   while (!done()) {
     if (DateTime.now().isAfter(end)) fail('timed out');
     await Future<void>.delayed(const Duration(milliseconds: 10));
+  }
+}
+
+/// The time of the press [phase] before a tick of [link] (0: just before it), at least one tick
+/// from now.
+Duration pressBefore(MemoryLink link, int phase) {
+  final tick = Duration(milliseconds: (link.now.inMilliseconds ~/ 20 + 2) * 20);
+  return tick - (phase == 0 ? const Duration(microseconds: 1) : Duration(milliseconds: phase));
+}
+
+/// The STOP commands of [link] from [press] on, in whole milliseconds after it.
+List<int> stopsAfter(MemoryLink link, Duration press, {int within = 50}) => [
+  for (final stop in link.stops)
+    if (stop.at >= press && stop.at - press < Duration(milliseconds: within))
+      (stop.at - press).inMilliseconds,
+];
+
+/// A client that only notes what pressed STOP.
+class PressClient extends TeleopClient {
+  PressClient(this.log);
+
+  final List<String> log;
+
+  @override
+  Future<CommandResult> estop({StopSource source = StopSource.screen}) {
+    log.add('estop ${source.name}');
+    return Future.value(const CommandResult(true, 'e-stop engaged', null, true));
   }
 }
 
@@ -182,5 +220,155 @@ void main() {
 
     robot.received.clear();
     await until(() => robot.of('cmd').any((m) => m['name'] == 'estop'));
+  });
+
+  testWidgets('STOP at every tick phase: 0, 5 and 10 ms, then two ticks; one id, five counters', (
+    tester,
+  ) async {
+    for (var phase = 0; phase < 20; phase++) {
+      final link = MemoryLink(tester, v2: true);
+      await link.up();
+      final press = pressBefore(link, phase);
+      await link.at(press);
+      unawaited(link.client.estop());
+      await link.at(press + const Duration(milliseconds: 60));
+
+      // the first tick 10 ms or more after the first send, and the one after it
+      final t1 = phase >= 10 ? phase : phase + 20;
+      expect(stopsAfter(link, press), [0, 5, 10, t1, t1 + 20], reason: 'phase $phase');
+      final stops = [
+        for (final stop in link.stops)
+          if (stop.at >= press && stop.at - press < const Duration(milliseconds: 50)) stop,
+      ];
+      expect(stops.map((s) => s.message['id']).toSet(), hasLength(1), reason: 'one id');
+      expect(stops.map((s) => s.counter).toSet(), hasLength(5), reason: 'five counters');
+      // a zero joystick right before the send at 0 and each copy
+      for (final ms in [0, 5, 10]) {
+        final at = press + Duration(milliseconds: ms);
+        final zeroFirst = [
+          for (var i = 1; i < link.sent.length; i++)
+            if (link.sent[i].at == at &&
+                link.sent[i].message['name'] == 'estop' &&
+                link.sent[i - 1].at == at &&
+                link.sent[i - 1].message['t'] == 'joy' &&
+                link.sent[i - 1].message['vx'] == 0 &&
+                link.sent[i - 1].message['vy'] == 0 &&
+                link.sent[i - 1].message['wz'] == 0)
+              i,
+        ];
+        expect(zeroFirst, isNotEmpty, reason: 'phase $phase, $ms ms');
+      }
+      link.close();
+    }
+  });
+
+  testWidgets('no copy once the robot answered the STOP: running or ended', (tester) async {
+    for (final (ok, after, sends) in [
+      (null, 2, [0]),
+      (null, 7, [0, 5]),
+      (true, 2, [0]),
+      (true, 7, [0, 5]),
+    ]) {
+      final link = MemoryLink(tester);
+      await link.up();
+      final press = pressBefore(link, 15);
+      await link.at(press);
+      unawaited(link.client.estop());
+      final id = link.stops.last.message['id'] as int;
+      await link.at(press + Duration(milliseconds: after));
+      link.answer(id, ok: ok, message: ok == true ? 'e-stop engaged' : '');
+      await link.at(press + const Duration(milliseconds: 100));
+      expect(stopsAfter(link, press, within: 100), sends, reason: '$ok after $after ms');
+      link.close();
+    }
+  });
+
+  testWidgets('with the first k sends of a STOP lost, the (k+1)-th arrives first', (tester) async {
+    for (var k = 0; k <= 4; k++) {
+      final link = MemoryLink(tester);
+      await link.up();
+      var lost = 0;
+      link.lose = (m) => m['name'] == 'estop' && lost++ < k;
+      final press = pressBefore(link, 7);
+      await link.at(press);
+      unawaited(link.client.estop());
+      await link.at(press + const Duration(milliseconds: 50));
+
+      const schedule = [0, 5, 10, 27, 47];
+      expect(stopsAfter(link, press), schedule);
+      final stops = link.stops.where((s) => s.at >= press).toList();
+      final first = stops.indexWhere((s) => !s.lost);
+      expect(first, k);
+      expect((stops[first].at - press).inMilliseconds, schedule[k]);
+      link.close();
+    }
+  });
+
+  testWidgets('100 STOPs at random phases with 30% lost: at least 98 arrive within 50 ms', (
+    tester,
+  ) async {
+    final random = Random(17);
+    final link = MemoryLink(tester);
+    await link.up();
+    link.lose = (_) => random.nextDouble() < 0.3;
+    var arrived = 0;
+    for (var i = 0; i < 100; i++) {
+      link.state(); // the telemetry keeps the link up
+      await link.at(link.now + Duration(microseconds: random.nextInt(20000)));
+      final press = link.now;
+      unawaited(link.client.estop());
+      await link.at(press + const Duration(milliseconds: 60));
+      final stops = link.stops.where((s) => s.at >= press).toList();
+      expect(stopsAfter(link, press), hasLength(5), reason: 'press $i');
+      if (stops.any((s) => !s.lost && s.at - press <= const Duration(milliseconds: 50))) {
+        arrived++;
+      }
+      // ends the press: the robot heard a later resend
+      link.answer(stops.first.message['id'] as int, ok: true, message: 'e-stop engaged');
+    }
+    expect(arrived, greaterThanOrEqualTo(98));
+  });
+
+  testWidgets('STOP goes out before the haptic and the toast; one haptic, each trigger named', (
+    tester,
+  ) async {
+    final log = <String>[];
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'HapticFeedback.vibrate') log.add('haptic');
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    final c = await controllerFor(tester, PressClient(log));
+    final input = DriveInput(c)..start();
+    addTearDown(input.stop);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(),
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(width: 70, height: 400, child: ActionRail(c: c)),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.byType(EStopButton));
+    await tester.pump();
+    expect(log, ['estop screen', 'haptic']);
+    expect(c.toast?.text, c.s.t('estop_sent'));
+
+    log.clear();
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    expect(log, ['estop keyboard', 'haptic']);
+
+    log.clear();
+    final b = SkydroidInput.keyChannels[SkydroidKey.b]!;
+    c.s.skydroid.onEvent([
+      for (var channel = 1; channel <= 10; channel++) channel == b ? 1950 : 1500,
+    ]);
+    await tester.pump();
+    expect(log, ['estop key', 'haptic']);
   });
 }

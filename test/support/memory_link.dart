@@ -1,0 +1,127 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:flutter_teleop/net/link_timing.dart';
+import 'package:flutter_teleop/net/teleop_client.dart';
+import 'package:flutter_teleop/protocol/v2/apci.dart';
+import 'package:flutter_teleop/protocol/v2/key.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'robot_v2.dart';
+
+/// A datagram the client sent: when (from [MemoryLink.start]), what it said (as the v1 message
+/// it would be), its v2 counter, and whether the network lost it.
+typedef Sent = ({Duration at, Map<String, dynamic> message, int? counter, bool lost});
+
+/// The client on the test's fake time with the robot in memory, for the timing tests.
+///
+/// Every datagram the client sends is kept with the fake time it went at, and reaches the robot
+/// at once unless [lose] loses it. What the robot sends reaches the client right after, as a
+/// microtask (the network takes no time), unless [answersLost]. Protocol v1, whose datagrams the
+/// test can read before it loses them; or v2 through [RobotV2], without losses.
+class MemoryLink {
+  MemoryLink(this.tester, {this.v2 = false}) {
+    final clock = tester.binding.clock;
+    client = TeleopClient(now: clock.now)..debugTransmit = _transmitted;
+    if (v2) _robot = RobotV2(key: parseTeleopKey(_key)!, out: _toClient);
+    addTearDown(close);
+  }
+
+  static const _key = '5c1e0b1f6d0a4c27a3f1e98d2b74c6509e8f7a6b5c4d3e2f1a0b9c8d7e6f5a4b';
+
+  final WidgetTester tester;
+  final bool v2;
+  late final TeleopClient client;
+  RobotV2? _robot;
+
+  /// When the client's tick timer started: its ticks come at whole multiples of 20 ms from here.
+  late final DateTime start;
+
+  /// What the client sent, in order.
+  final sent = <Sent>[];
+
+  /// Loses a datagram of the client while this says so (v1).
+  bool Function(Map<String, dynamic> message)? lose;
+
+  /// The robot's datagrams do not reach the client.
+  bool answersLost = false;
+
+  int _seq = 0;
+  bool _closed = false;
+
+  /// The fake time now, from [start].
+  Duration get now => tester.binding.clock.now().difference(start);
+
+  /// The STOP commands (E1) the client sent.
+  Iterable<Sent> get stops =>
+      sent.where((s) => s.message['t'] == 'cmd' && s.message['name'] == 'estop');
+
+  /// The joysticks the client sent.
+  Iterable<Sent> get joys => sent.where((s) => s.message['t'] == 'joy');
+
+  /// Connects, opens the session on the first tick and sends a state in [mode]: in REMOTE the
+  /// sticks drive.
+  Future<void> up({String mode = 'remote'}) async {
+    await client.connect(host: '127.0.0.1', port: 9870, token: '', key: v2 ? _key : '');
+    start = tester.binding.clock.now();
+    await tester.pump(Due.tick);
+    expect(client.status, LinkStatus.connected);
+    state(mode: mode);
+    await tester.pump();
+  }
+
+  /// Lets the fake time run to [time] from [start]; every timer due by then fires in order.
+  Future<void> at(Duration time) => tester.pump(time - now);
+
+  /// The robot's state.
+  void state({String mode = 'remote', bool estop = false}) {
+    final robot = _robot;
+    if (robot != null) return robot.state(estop: estop);
+    _say({'t': 'state', 'seq': ++_seq, 'mode': mode, 'estop': estop});
+  }
+
+  /// The robot's answer to the command [id]: [ok] null says it runs it, else how it ended.
+  void answer(int id, {required bool? ok, String message = ''}) {
+    final robot = _robot;
+    if (robot != null) return robot.answer(id, ok: ok, message: message);
+    _say({'t': 'ack', 'id': id, 'ok': ok, 'msg': message});
+  }
+
+  void close() {
+    if (_closed) return;
+    _closed = true;
+    client.dispose();
+  }
+
+  void _transmitted(Uint8List datagram) {
+    final at = now;
+    final robot = _robot;
+    if (robot != null) {
+      assert(lose == null, 'v2 loses nothing: the robot reads what it takes');
+      final message = robot.take(datagram);
+      if (message != null) {
+        sent.add((at: at, message: message, counter: Apci.parse(datagram)!.counter, lost: false));
+      }
+      return;
+    }
+    final message = jsonDecode(utf8.decode(datagram)) as Map<String, dynamic>;
+    final lost = lose?.call(message) ?? false;
+    sent.add((at: at, message: message, counter: null, lost: lost));
+    if (!lost && message['t'] == 'hello') {
+      _say({
+        't': 'welcome',
+        'commands': ['estop', 'estop_release', 'set_mode'],
+      });
+    }
+  }
+
+  void _say(Map<String, Object?> message) => _toClient(utf8.encode(jsonEncode(message)));
+
+  void _toClient(Uint8List datagram) {
+    if (answersLost) return;
+    scheduleMicrotask(() {
+      if (!_closed) client.debugReceive(datagram);
+    });
+  }
+}

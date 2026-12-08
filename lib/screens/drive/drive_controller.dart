@@ -282,10 +282,13 @@ class DriveController extends ChangeNotifier {
     run('trip_reset', label: s.t('trip_reset'));
   }
 
-  void estop() {
+  /// STOP from the screen, a key, a gamepad or a keyboard ([source]): the stop goes out first,
+  /// then the haptic and the toast.
+  void estop(StopSource source) {
+    final result = client.estop(source: source);
     HapticFeedback.heavyImpact();
     show(Toast(s.t('estop_sent'), color: Palette.stop, icon: Icons.pan_tool_rounded));
-    client.estop().then((result) {
+    result.then((result) {
       if (mounted && !result.ok) {
         show(Toast('E-stop: ${result.message}', color: Palette.stop, icon: Icons.error_rounded));
       }

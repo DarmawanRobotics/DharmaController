@@ -40,3 +40,20 @@ abstract final class Due {
     required bool running,
   }) => at(now, lastSent, running ? runningEvery : (estop ? estopEvery : commandEvery));
 }
+
+/// The STOP burst (E1): a zero joystick and the `estop` command at once, then both again at +5
+/// and +10 ms, the same command id in a new datagram each time (v2: under a new counter).
+///
+/// The copies leave the tick's resends alone: those count from the first send, so they go on the
+/// first tick at least 10 ms after it, then on every tick until the robot says it runs the STOP,
+/// then every second until it ended. With φ the time from the press to the next tick, sends go at
+/// 0, 5, 10, t1 and t1 + 20 ms, where t1 = φ when φ ≥ 10 ms and φ + 20 otherwise: five before
+/// 50 ms for every phase. Copies that moved the resends' start would leave four by 40 ms.
+abstract final class StopBurst {
+  /// When the copies go, after the first send.
+  static const copies = [Duration(milliseconds: 5), Duration(milliseconds: 10)];
+
+  /// Whether a copy goes: not once the robot answered the command (it runs it, or it ended), nor
+  /// while the link is not live. A newer STOP cancels the copies of the one before.
+  static bool copy({required bool answered, required bool live}) => !answered && live;
+}

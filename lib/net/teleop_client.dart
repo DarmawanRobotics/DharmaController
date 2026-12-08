@@ -9,9 +9,12 @@ import '../protocol/messages.dart';
 import '../protocol/streams.dart';
 import '../protocol/v2/key.dart';
 import 'link_timing.dart';
+import 'stop_press.dart';
 import 'wire.dart';
 import 'wire_v1.dart';
 import 'wire_v2.dart';
+
+export 'stop_press.dart' show StopPress, StopSource;
 
 enum LinkStatus {
   /// Not connected and not trying.
@@ -56,13 +59,15 @@ typedef RunCommand = Future<CommandResult> Function(
 });
 
 class _Pending {
-  _Pending(this.id, this.name, this.args);
+  _Pending(this.id, this.name, this.args, this.started);
 
   final int id;
   final String name;
   final Map<String, Object?> args;
   final completer = Completer<CommandResult>();
-  final started = DateTime.now();
+  final DateTime started;
+
+  /// The first send, then each resend of the tick (the copies of a STOP leave it alone).
   DateTime lastSent = DateTime.fromMillisecondsSinceEpoch(0);
 
   /// The robot answered `ok: null`: it is running the command.
@@ -74,6 +79,11 @@ class _Pending {
 /// It speaks in the messages of wire.dart; a [Wire] puts them on the network: protocol v1, or
 /// v2 (sealed, docs/protocol-v2.md) when [connect] is given a key.
 class TeleopClient extends ChangeNotifier {
+  /// [now]: the clock of every timing rule of the link; tests give a fake one.
+  TeleopClient({this._now = DateTime.now});
+
+  final DateTime Function() _now;
+
   static const _helloConnecting = Duration(milliseconds: 300);
   static const _helloLost = Duration(seconds: 1);
   static const _connectTimeout = Duration(seconds: 6);
@@ -98,7 +108,7 @@ class TeleopClient extends ChangeNotifier {
   int _attempt = 0;
   Future<RawDatagramSocket>? _binding;
 
-  DateTime _connectStarted = DateTime.now();
+  DateTime _connectStarted = DateTime.fromMillisecondsSinceEpoch(0);
   DateTime _lastHello = DateTime.fromMillisecondsSinceEpoch(0);
   DateTime _lastPing = DateTime.fromMillisecondsSinceEpoch(0);
   DateTime _lastState = DateTime.fromMillisecondsSinceEpoch(0);
@@ -198,7 +208,8 @@ class TeleopClient extends ChangeNotifier {
     _setStatus(LinkStatus.connecting);
     try {
       final address = await _resolve(host);
-      final socket = await (_binding ??= _bind());
+      // a robot in memory (tests) needs no socket
+      final socket = debugTransmit == null ? await (_binding ??= _bind()) : null;
       if (attempt != _attempt || status != LinkStatus.connecting) return; // superseded
       _address = address;
       _socket = socket;
@@ -206,7 +217,7 @@ class TeleopClient extends ChangeNotifier {
       if (attempt == _attempt) _setStatus(LinkStatus.unreachable, detail: error.message);
       return;
     }
-    _connectStarted = DateTime.now();
+    _connectStarted = _now();
     _lastHello = DateTime.fromMillisecondsSinceEpoch(0);
     _timer?.cancel();
     _timer = Timer.periodic(Due.tick, _onTick);
@@ -282,6 +293,7 @@ class TeleopClient extends ChangeNotifier {
     _attempt++;
     _timer?.cancel();
     _timer = null;
+    _cancelStopCopies();
     _failPending('disconnected');
     _estopWanted = false;
     _zeroUntilRest = false;
@@ -340,12 +352,14 @@ class TeleopClient extends ChangeNotifier {
     _vy = vy;
     _wz = wz;
     if (!changed || status != LinkStatus.connected || !_driving) return;
-    _sendJoy(DateTime.now());
+    _sendJoy(_now());
   }
 
-  void _sendJoy(DateTime now) {
+  /// Every joystick goes out here, and the keepalive counts from it; [zero]: zero, whatever the
+  /// sticks say.
+  void _sendJoy(DateTime now, {bool zero = false}) {
     _lastJoy = now;
-    _send(Joy(_vx, _vy, _wz));
+    _send(zero ? const Joy(0, 0, 0) : Joy(_vx, _vy, _wz));
   }
 
   /// Moves the pan-tilt-zoom camera: each -1..1 (right, up, in); zeros stop it.
@@ -364,41 +378,87 @@ class TeleopClient extends ChangeNotifier {
 
   /// Runs a named command and completes with the robot's acknowledgement.
   Future<CommandResult> command(String name, [Map<String, Object?> args = const {}]) =>
-      _command(name, args, whileLost: false);
+      _start(name, args)?.completer.future ?? Future.value(_notConnected);
 
-  /// [whileLost]: also sent while the robot's telemetry is missing (it may still hear us).
-  Future<CommandResult> _command(
-    String name,
-    Map<String, Object?> args, {
-    required bool whileLost,
-  }) {
-    if (status != LinkStatus.connected && !(whileLost && status == LinkStatus.lost)) {
-      return Future.value(const CommandResult(false, 'not connected'));
-    }
-    final pending = _Pending(_nextId++, name, args);
+  static const _notConnected = CommandResult(false, 'not connected');
+
+  /// Sends a command and keeps it until the robot answers; null when the link cannot take it.
+  /// [whileLost]: also while the robot's telemetry is missing (it may still hear us).
+  _Pending? _start(String name, Map<String, Object?> args, {bool whileLost = false}) {
+    if (status != LinkStatus.connected && !(whileLost && status == LinkStatus.lost)) return null;
+    final pending = _Pending(_nextId++, name, args, _now());
     _pending[pending.id] = pending;
     _sendCommand(pending);
-    return pending.completer.future;
+    return pending;
   }
 
   Future<CommandResult> setMode(String mode) => command('set_mode', {'mode': mode});
 
-  /// Latches the software e-stop on the robot (only zero velocity reaches it).
+  /// The STOP presses of this app run.
+  int _presses = 0;
+
+  /// The last STOP press.
+  StopPress? _lastPress;
+
+  /// The copies of the last STOP, at +5 and +10 ms ([StopBurst]).
+  final _stopCopies = <Timer>[];
+
+  /// Latches the software e-stop on the robot (only zero velocity reaches it); [source]: what
+  /// pressed STOP, for the timing log.
+  ///
+  /// The stop goes out from the caller's own event, before anything else: a zero joystick and the
+  /// `estop` command at once, both again at +5 and +10 ms while the robot has not answered, then
+  /// the command on every tick until the robot says it runs it ([StopBurst]).
   ///
   /// It goes out also while the link reads lost (the robot may hear the handheld when the handheld
   /// does not hear the robot), is asked again when the link comes back (a new session or the
   /// telemetry again) or when it timed out while connected, and until the robot reports the stop
   /// (or refuses it) the sticks send nothing but zero.
-  Future<CommandResult> estop() {
+  Future<CommandResult> estop({StopSource source = StopSource.screen}) {
+    final press = _lastPress = StopPress(
+      number: ++_presses,
+      source: source,
+      link: status,
+      at: _now(),
+    );
+    return _sendStop(press);
+  }
+
+  /// The STOP for [press] (the last one when it is asked again): the sticks to zero, a zero
+  /// joystick and the `estop` command at once, then the copies.
+  Future<CommandResult> _sendStop(StopPress? press) {
     _estopWanted = true;
     _remoteAnswered = false;
     drive(0, 0, 0);
-    if (isLive) _send(const Joy(0, 0, 0));
-    return _command('estop', const {}, whileLost: true).then((result) {
+    if (isLive) _sendJoy(_now(), zero: true);
+    _cancelStopCopies(); // a newer STOP: the copies of the one before stop
+    final pending = _start('estop', const {}, whileLost: true);
+    if (pending == null) return Future.value(_notConnected);
+    if (press != null) press.id ??= pending.id;
+    for (final after in StopBurst.copies) {
+      _stopCopies.add(Timer(after, () => _copyStop(pending)));
+    }
+    return pending.completer.future.then((result) {
       // only an answer of the robot settles it; a timeout or a reset waits for the link
       if (result.fromRobot) _estopWanted = false;
       return result;
     });
+  }
+
+  /// A copy of the STOP [pending]: a zero joystick, then the same command in a new datagram. It
+  /// does not move [_Pending.lastSent], so the tick's resends keep counting from the first send.
+  void _copyStop(_Pending pending) {
+    final answered = pending.accepted || !identical(_pending[pending.id], pending);
+    if (!StopBurst.copy(answered: answered, live: isLive)) return;
+    _sendJoy(_now(), zero: true);
+    _send(Command(pending.id, pending.name, pending.args));
+  }
+
+  void _cancelStopCopies() {
+    for (final copy in _stopCopies) {
+      copy.cancel();
+    }
+    _stopCopies.clear();
   }
 
   bool get _estopPending => _pending.values.any((pending) => pending.name == 'estop');
@@ -444,15 +504,30 @@ class TeleopClient extends ChangeNotifier {
   }
 
   void _send(ToRobot message) {
-    if (_socket == null || _address == null) return;
+    if (_address == null) return; // no session yet, or it was left
     _wire?.send(message);
   }
 
+  /// Tests: each datagram goes here instead of to a socket, and connecting binds none, so a robot
+  /// in memory can take them; it answers through [debugReceive].
+  @visibleForTesting
+  void Function(Uint8List datagram)? debugTransmit;
+
+  /// Tests: a datagram of the robot, as if the socket had received it.
+  @visibleForTesting
+  void debugReceive(Uint8List datagram) => _onDatagram(datagram);
+
   /// One datagram of the wire, to the robot.
   void _transmit(Uint8List datagram) {
-    final socket = _socket;
     final address = _address;
-    if (socket == null || address == null) return;
+    if (address == null) return;
+    final memory = debugTransmit;
+    if (memory != null) {
+      memory(datagram);
+      return;
+    }
+    final socket = _socket;
+    if (socket == null) return;
     try {
       socket.send(datagram, address, _port);
     } on SocketException {
@@ -461,12 +536,12 @@ class TeleopClient extends ChangeNotifier {
   }
 
   void _sendHello() {
-    _lastHello = DateTime.now();
+    _lastHello = _now();
     _send(Hello(name: handheldName, streams: _streams()));
   }
 
   void _sendCommand(_Pending pending) {
-    pending.lastSent = DateTime.now();
+    pending.lastSent = _now();
     _send(Command(pending.id, pending.name, pending.args));
   }
 
@@ -478,7 +553,7 @@ class TeleopClient extends ChangeNotifier {
   }
 
   void _onTick(Timer timer) {
-    final now = DateTime.now();
+    final now = _now();
     switch (status) {
       case LinkStatus.connecting:
         if (now.difference(_lastHello) >= _helloConnecting) _sendHello();
@@ -504,7 +579,7 @@ class TeleopClient extends ChangeNotifier {
         if (_ptzMoving) _sendPtz(); // held: keep it going, the robot stops it when this ends
         _resendCommands(now);
         // a STOP that timed out unanswered: ask again (each try lasts the command timeout)
-        if (_estopWanted && !_estopPending) unawaited(estop());
+        if (_estopWanted && !_estopPending) unawaited(_sendStop(_lastPress));
       case LinkStatus.idle:
       case LinkStatus.denied:
       case LinkStatus.busy:
@@ -554,7 +629,7 @@ class TeleopClient extends ChangeNotifier {
   }
 
   void _onMessage(FromRobot message) {
-    final now = DateTime.now();
+    final now = _now();
     switch (message) {
       case Welcomed(:final fields):
         welcome = Welcome.fromJson(fields);
@@ -565,7 +640,8 @@ class TeleopClient extends ChangeNotifier {
           _reassembler.reset();
           _lastSeq = 0;
           _setStatus(LinkStatus.connected);
-          if (_estopWanted) unawaited(estop()); // pressed while the link was down: ask again
+          // pressed while the link was down: ask again
+          if (_estopWanted) unawaited(_sendStop(_lastPress));
         } else {
           notifyListeners();
         }
@@ -590,7 +666,7 @@ class TeleopClient extends ChangeNotifier {
         if (status == LinkStatus.lost) {
           _setStatus(LinkStatus.connected);
           // pressed while the link was down and not settled: ask again
-          if (_estopWanted && !_estopPending) unawaited(estop());
+          if (_estopWanted && !_estopPending) unawaited(_sendStop(_lastPress));
         } else {
           notifyListeners();
         }
@@ -654,7 +730,7 @@ class TeleopClient extends ChangeNotifier {
       case streamLidar:
         if (lidarEnabled) {
           final points = decodePoints(frame.payload);
-          final now = DateTime.now();
+          final now = _now();
           final last = _lastScan;
           if (last != null) {
             final gap = now.difference(last).inMicroseconds / 1e6;

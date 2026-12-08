@@ -127,7 +127,7 @@ class DriveInput {
 
   void _onButton(GamepadButton button) {
     if (button == GamepadButton.b) {
-      c.estop(); // STOP works from every page
+      c.estop(StopSource.gamepad); // STOP works from every page
       return;
     }
     if (c.covers > 0) return; // settings, routes or a dialog is open
@@ -158,7 +158,7 @@ class DriveInput {
     if (event is! KeyDownEvent) return false;
     final key = event.logicalKey;
     if (key == LogicalKeyboardKey.space) {
-      c.estop();
+      c.estop(StopSource.keyboard);
       return true;
     }
     if (c.covers > 0) return false;
@@ -182,7 +182,7 @@ class DriveInput {
   /// (the E switch sets it too).
   void _onSkydroidKey(SkydroidKey key) {
     if (key == SkydroidKey.b) {
-      c.estop();
+      c.estop(StopSource.key);
       return;
     }
     if (c.covers > 0) return;
