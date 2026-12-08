@@ -8,7 +8,7 @@ class WhepException implements Exception {
 
   final String message;
 
-  /// The robot rejected the token.
+  /// The robot rejected the token, or wanted one and got none.
   final bool unauthorized;
 
   @override
@@ -40,9 +40,12 @@ class Whep {
   /// The session on the robot (the answer's Location), to DELETE when done.
   Uri? session;
 
+  /// No credentials at all: the robot's MediaMTX needs none.
+  bool get _anonymous => user.isEmpty && token.isEmpty;
+
   /// Basic auth on [request], or no `Authorization` header at all without credentials.
   void _authorize(HttpClientRequest request) {
-    if (user.isEmpty && token.isEmpty) return;
+    if (_anonymous) return;
     final credentials = base64Encode(utf8.encode('$user:$token'));
     request.headers.set(HttpHeaders.authorizationHeader, 'Basic $credentials');
   }
@@ -73,7 +76,11 @@ class Whep {
     final response = await request.close();
     final text = await utf8.decodeStream(response);
     if (response.statusCode == HttpStatus.unauthorized) {
-      throw const WhepException('wrong token', unauthorized: true);
+      // without credentials no token can be wrong: the robot said its video needs none
+      throw WhepException(
+        _anonymous ? "the robot's video needs credentials" : 'wrong token',
+        unauthorized: true,
+      );
     }
     if (response.statusCode != HttpStatus.created && response.statusCode != HttpStatus.ok) {
       throw WhepException('HTTP ${response.statusCode}${_reason(text)}');

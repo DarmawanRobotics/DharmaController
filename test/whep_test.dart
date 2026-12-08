@@ -117,6 +117,25 @@ void main() {
     );
   });
 
+  test('a refusal without credentials says the robot wants some, not a wrong token', () async {
+    final robot = await FakeRobot.start((request, body) async {
+      request.response.statusCode = HttpStatus.unauthorized;
+    });
+    addTearDown(robot.close);
+    await expectLater(
+      Whep(robot.endpoint, '', user: '').offer('v=0'),
+      throwsA(
+        isA<WhepException>()
+            .having((e) => e.unauthorized, 'unauthorized', isTrue)
+            .having((e) => e.message, 'message', "the robot's video needs credentials"),
+      ),
+    );
+    await expectLater(
+      Whep(robot.endpoint, 'nope').offer('v=0'),
+      throwsA(isA<WhepException>().having((e) => e.message, 'message', 'wrong token')),
+    );
+  });
+
   test('a robot without MediaMTX or one that never answers fails in time', () async {
     final closed = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     final port = closed.port;
