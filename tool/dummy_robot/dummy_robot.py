@@ -10,6 +10,10 @@ Put the laptop and the handheld on the same network (a phone's hotspot is fine):
 the dummy by itself and connects. It walks around a simulated hall: drive it in REMOTE, record a
 route, start a patrol in AUTO. Telemetry and a 5-layer lidar scan at 10 Hz, camera JPEGs at the
 rate the app asks, the loaded route, inspection, people, battery and the trip meter.
+
+In REMOTE its protective field keeps it back from the wall ahead; `remote_avoidance` turns that
+off (the state's field reads `off`) until the session ends. The robot's own commands come by
+their bare name or inside `robot_command`, as the Dharma bridge takes them.
 """
 
 from __future__ import annotations
@@ -64,7 +68,7 @@ STACK_COMMANDS = [
     "set_mode", "estop", "estop_release", "nav_start", "nav_stop", "nav_pause", "nav_resume",
     "record_start", "record_stop", "mark_stop", "load_route", "get_route", "list_routes",
     "localize", "record_tags", "inspection_set", "inspection_models", "inspection_categories",
-    "people_set", "nav_speed", "trip_reset",
+    "people_set", "nav_speed", "trip_reset", "robot_command", "remote_avoidance",
 ]
 
 # ---------------------------------------------------------------------------- the world
@@ -245,6 +249,7 @@ class DummyRobot:
         self.jx = self.jy = self.jz = 0.0
         self.joy_at = 0.0
         self.mode, self.estop = "auto", False
+        self.avoidance = True  # obstacle avoidance in REMOTE: off for a session by remote_avoidance
         self.nav, self.nav_msg = "NAV_INACTIVE", ""
         self.lap = self.target = 0
         self.dwell_left = 0.0
@@ -348,6 +353,7 @@ class DummyRobot:
                        "serial": f"{self.kind.upper()}-2026-{abs(hash(self.kind)) % 9000 + 1000}",
                        "version": "dharma 3.0 (dummy)"}, addr, channel)
             if fresh:
+                self.avoidance = True  # a new session starts with obstacle avoidance on
                 self.send_route(v2.REQUEST)
             return
         if not same or s.channel is not channel:
@@ -372,6 +378,7 @@ class DummyRobot:
     def drop_session(self) -> None:
         s, self.session = self.session, None
         self.jx = self.jy = self.jz = 0.0
+        self.avoidance = True  # obstacle avoidance comes back on when the session ends
         if s and s.channel is not None:
             self.link.drop(s.channel)
 
@@ -442,6 +449,12 @@ class DummyRobot:
                 return answer(False, "unknown mode")
             self.mode = args["mode"]
             answer(True)
+        elif name == "remote_avoidance":
+            if not isinstance(args.get("on"), bool):
+                return answer(False, "remote_avoidance needs args.on, true or false")
+            self.avoidance = args["on"]
+            word = "on" if self.avoidance else "off"
+            answer(True, f"remote obstacle avoidance {word}", {"on": self.avoidance})
         elif name == "estop":
             self.estop = True
             if self.nav != "NAV_INACTIVE":
@@ -546,6 +559,15 @@ class DummyRobot:
             self.ptz_poses.append({"x": self.x, "y": self.y, "pan": self.ptz_pan,
                                    "tilt": self.ptz_tilt, "zoom": self.ptz_zoom})
             answer(True, f"pose {len(self.ptz_poses)}")
+        elif name == "robot_command":
+            # one of the robot's own actions inside it, as the Dharma bridge takes them: it runs as
+            # by its bare name; the bridge's words when the name is missing or not the robot's
+            action = args.get("name")
+            if not isinstance(action, str) or not action:
+                return answer(False, "robot_command needs args.name")
+            if action not in self.actions:
+                return answer(False, f"not a robot command: {action}")
+            later(0.9, "")
         elif name in self.actions:
             later(0.9, "")  # the robot's own actions take a moment
         else:
@@ -568,6 +590,14 @@ class DummyRobot:
 
     # ------------------------------------------------------------------ motion
 
+    def protective_field(self) -> str:
+        """The protective field, from the nearest wall straight ahead: `stop` under 0.6 m,
+        `limited` under 1.2 m, else `clear`; `off` in REMOTE while obstacle avoidance is off."""
+        if self.mode == "remote" and not self.avoidance:
+            return "off"
+        ahead = nearest(ray_hits(self.x, self.y, np.array([self.yaw])), 0.2)[0]
+        return "stop" if ahead < 0.6 else ("limited" if ahead < 1.2 else "clear")
+
     def step(self, dt: float, now: float) -> None:
         cx = cy = cz = 0.0
         if self.estop:
@@ -575,6 +605,11 @@ class DummyRobot:
         elif self.mode == "remote":
             if now - self.joy_at < 0.5:
                 cx, cy, cz = self.jx, self.jy, self.jz
+                # its protective field holds it back from the wall ahead: forward at a creep
+                # (0.3 m/s) where the field is limited, not at all where it stops; backing off,
+                # sideways and turning stay free. Off (avoidance off in REMOTE): only the walls
+                # themselves stop it
+                cx = min(cx, {"stop": 0.0, "limited": 0.3}.get(self.protective_field(), cx))
         elif self.nav in ("JOINING", "FOLLOWING", "APPROACHING"):
             cx, cy, cz = self.follow()
         elif self.nav == "DWELLING":
@@ -644,7 +679,6 @@ class DummyRobot:
     def state(self) -> dict:
         now = time.time()
         speed = math.hypot(self.vx, self.vy)
-        ahead = nearest(ray_hits(self.x, self.y, np.array([self.yaw])), 0.2)[0]
         sec = int(now)
         people = (1 + sec % 3) if self.people_on and (sec // 10) % 2 == 0 else 0
         self.seq += 1
@@ -666,7 +700,7 @@ class DummyRobot:
                        "cpu": 28 + 10 * math.sin(now / 4), "gpu": 40 + 15 * math.sin(now / 2.5),
                        "ram": 47, "ram_used": 7.3, "ram_total": 15.3, "temp": 52 + 4 * math.sin(now / 9)},
             "estop": self.estop,
-            "field": "stop" if ahead < 0.6 else ("limited" if ahead < 1.2 else "clear"),
+            "field": self.protective_field(),
             "tags": [[3, 0.42, 0.36, 0.55, 0.37, 0.55, 0.55, 0.42, 0.54]] if sec % 20 < 6 else [],
             "inspection": {
                 "on": self.inspection_on, "state": "running" if self.inspection_on else "off",
