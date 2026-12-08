@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import '../protocol/messages.dart';
 import '../protocol/streams.dart';
 import '../protocol/v2/key.dart';
+import 'joy_stats.dart';
 import 'link_timing.dart';
 import 'stop_press.dart';
 import 'wire.dart';
@@ -167,6 +168,9 @@ class TeleopClient extends ChangeNotifier {
   bool _ptzMoving = false;
   DateTime _lastJoy = DateTime.fromMillisecondsSinceEpoch(0);
 
+  /// The joystick's cadence for the timing log, every 10 s.
+  final _joyStats = JoyStats();
+
   /// The robot answered `set_mode remote` and has not sent its state since: the sticks drive at
   /// once instead of waiting for the state that says REMOTE.
   bool _remoteAnswered = false;
@@ -292,6 +296,7 @@ class TeleopClient extends ChangeNotifier {
       _sendJoy(_now(), zero: true);
       _send(const Bye());
     }
+    _joyStats.reset();
     _wire = null;
     _attempt++;
     _timer?.cancel();
@@ -324,7 +329,11 @@ class TeleopClient extends ChangeNotifier {
   @override
   void dispose() {
     disconnect();
-    _bannerTimer?.cancel(); // it outlives a session: the banner stays across reconnects
+    // they outlive a session: the banner stays across reconnects, a press settles 2 s after it
+    _bannerTimer?.cancel();
+    for (final timer in _settling.values) {
+      timer.cancel();
+    }
     _socket?.close();
     cameraFrame.dispose();
     lidarPoints.dispose();
@@ -392,6 +401,7 @@ class TeleopClient extends ChangeNotifier {
     _cancelTrailingJoy();
     _lastJoy = now;
     _send(zero ? const Joy(0, 0, 0) : Joy(_vx, _vy, _wz));
+    _joyStats.add(now);
   }
 
   /// Tests: when the last joystick went.
@@ -465,13 +475,15 @@ class TeleopClient extends ChangeNotifier {
   /// telemetry again) or when it timed out while connected, and until the robot reports the stop
   /// (or refuses it) the sticks send nothing but zero.
   Future<CommandResult> estop({StopSource source = StopSource.screen}) {
+    final toSend = Stopwatch()..start(); // the handler called this first
     final now = _now();
     final replaced = _lastPress?.bannerUp ?? false;
     final press = _lastPress = StopPress(number: ++_presses, source: source, link: status, at: now);
-    final (pending, sent) = _stopNow(press);
-    press.sent = sent;
-    // every press: the banner if the robot has not confirmed it in 300 ms, at once when nothing
-    // could be sent
+    final pending = _stopNow(press, toSend);
+    // after the send: the first timing line, the 2 s until the press settles, and every press the
+    // banner if the robot has not confirmed it in 300 ms (at once when nothing could be sent)
+    debugPrint(press.pressLine);
+    _settling[press] = Timer(StopPress.settleWithin, () => _settle(press));
     press.bannered = press.showsBanner(now);
     _bannerTimer?.cancel();
     _bannerTimer = Timer(StopPress.confirmWithin, () => _checkBanner(press));
@@ -480,12 +492,12 @@ class TeleopClient extends ChangeNotifier {
   }
 
   /// The STOP asked again for the last press: a new session, the telemetry back, a timeout.
-  Future<CommandResult> _stopAgain() => _stopBurst(_stopNow(_lastPress).$1);
+  Future<CommandResult> _stopAgain() => _stopBurst(_stopNow(_lastPress));
 
   /// The first sends of a STOP for [press]: the sticks to zero, a zero joystick and the `estop`
-  /// command. Returns the command (null when the link cannot take it), and whether it reached the
-  /// socket.
-  (_Pending?, bool) _stopNow(StopPress? press) {
+  /// command; null when the link cannot take it. At the press ([toSend] runs from its handler) the
+  /// press learns whether the command reached the socket, and how long that took.
+  _Pending? _stopNow(StopPress? press, [Stopwatch? toSend]) {
     _estopWanted = true;
     _remoteAnswered = false;
     drive(0, 0, 0);
@@ -493,11 +505,17 @@ class TeleopClient extends ChangeNotifier {
     _cancelStopCopies(); // a newer STOP: the copies of the one before stop
     final datagrams = _datagrams;
     final pending = _start('estop', const {}, whileLost: true);
-    if (pending != null && press != null) {
+    final sent = _datagrams > datagrams;
+    if (press == null) return pending;
+    if (toSend != null) {
+      press.sent = sent;
+      if (sent) press.toSendUs = toSend.elapsedMicroseconds;
+    }
+    if (pending != null) {
       pending.press = press;
       press.id ??= pending.id;
     }
-    return (pending, _datagrams > datagrams);
+    return pending;
   }
 
   /// The copies of the STOP [pending] ([StopBurst]); completes with the robot's answer.
@@ -522,10 +540,30 @@ class TeleopClient extends ChangeNotifier {
 
   /// The operator's `estop_release` was answered ok: the banner ends.
   void _released(DateTime now) {
-    final press = _lastPress;
-    if (press == null || press.released != null) return;
-    press.markReleased(now);
+    _markPresses((press) => press.markReleased(now));
     notifyListeners();
+  }
+
+  /// The presses whose second timing line has not gone out yet, each with its 2 s timer.
+  final _settling = <StopPress, Timer>{};
+
+  /// [mark] on the last press (its banner) and on each press not settled yet; each that is
+  /// confirmed or released now settles.
+  void _markPresses(void Function(StopPress press) mark) {
+    final last = _lastPress;
+    if (last != null) mark(last);
+    for (final press in _settling.keys.toList()) {
+      if (!identical(press, last)) mark(press);
+      if (!press.open) _settle(press);
+    }
+  }
+
+  /// [press] settled: confirmed, released, or 2 s after it. Its second timing line goes out once.
+  void _settle(StopPress press) {
+    final timer = _settling.remove(press);
+    if (timer == null) return;
+    timer.cancel();
+    debugPrint(press.settleLine);
   }
 
   /// A copy of the STOP [pending]: a zero joystick, then the same command in a new datagram. It
@@ -641,6 +679,10 @@ class TeleopClient extends ChangeNotifier {
 
   void _onTick(Timer timer) {
     final now = _now();
+    // the timing log: no joystick gap spans a pause on purpose; the 10 s summary
+    if (status != LinkStatus.connected || !_driving) _joyStats.rest();
+    final joys = _joyStats.summary(now);
+    if (joys != null) debugPrint(joys);
     switch (status) {
       case LinkStatus.connecting:
         if (now.difference(_lastHello) >= _helloConnecting) _sendHello();
@@ -743,7 +785,7 @@ class TeleopClient extends ChangeNotifier {
           _estopWanted = false; // the robot holds the stop itself now
           _zeroUntilRest = true; // and the tick resends no speed kept from before it
           _vx = _vy = _wz = 0;
-          _lastPress?.markStopState(now); // it confirms the last press
+          _markPresses((press) => press.markStopState(now)); // it confirms the presses
         }
         if (next.dockLocked) {
           // the robot's own docking program has it: nothing kept from before goes out after it
@@ -771,6 +813,7 @@ class TeleopClient extends ChangeNotifier {
         if (press != null) {
           if (ok) {
             press.markEngaged(now);
+            _settle(press);
           } else {
             press.refusal = text; // the banner says why
           }

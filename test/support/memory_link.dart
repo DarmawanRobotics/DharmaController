@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_teleop/net/link_timing.dart';
 import 'package:flutter_teleop/net/teleop_client.dart';
 import 'package:flutter_teleop/protocol/v2/apci.dart';
@@ -21,6 +22,8 @@ typedef Sent = ({Duration at, Map<String, dynamic> message, int? counter, bool l
 /// microtask (the network takes no time), unless [answersLost]. Protocol v1, whose datagrams the
 /// test can read before it loses them; or v2 through [RobotV2], without losses.
 ///
+/// The `[timing]` lines of the client's timing log go to [timing], not to the console.
+///
 /// [dispose]: the link disposes the client when the test ends; not when a drive controller of the
 /// test does (controllerFor in loop_robot.dart).
 class MemoryLink {
@@ -28,6 +31,11 @@ class MemoryLink {
     final clock = tester.binding.clock;
     client = TeleopClient(now: clock.now)..debugTransmit = _transmitted;
     if (v2) _robot = RobotV2(key: parseTeleopKey(_key)!, out: _toClient);
+    final print = debugPrint;
+    debugPrint = (message, {wrapWidth}) => message != null && message.startsWith('[timing]')
+        ? timing.add(message)
+        : print(message, wrapWidth: wrapWidth);
+    addTearDown(() => debugPrint = print);
     if (dispose) addTearDown(close);
   }
 
@@ -44,6 +52,9 @@ class MemoryLink {
 
   /// What the client sent, in order.
   final sent = <Sent>[];
+
+  /// The lines of the client's timing log, in order.
+  final timing = <String>[];
 
   /// Loses a datagram of the client while this says so (v1).
   bool Function(Map<String, dynamic> message)? lose;

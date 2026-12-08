@@ -17,12 +17,17 @@ enum StopSource {
 }
 
 /// One press of STOP: what pressed it, the link then, the `estop` command (E1) that went for it,
-/// and what the robot answered, by explicit times. The "STOP not confirmed" banner follows it.
+/// and what the robot answered, by explicit times. The "STOP not confirmed" banner follows it, and
+/// it makes the two `[timing] estop` lines of the timing log.
 class StopPress {
   StopPress({required this.number, required this.source, required this.link, required this.at});
 
   /// The banner shows when the press is not confirmed this long after it.
   static const confirmWithin = Duration(milliseconds: 300);
+
+  /// The press settles when it is confirmed or released, or this long after it: then its second
+  /// timing line goes out, and an event after it is not in the line.
+  static const settleWithin = Duration(seconds: 2);
 
   /// The press's number in this app run, from 1.
   final int number;
@@ -39,6 +44,10 @@ class StopPress {
 
   /// Its E1 reached the socket at the press.
   bool sent = false;
+
+  /// From the press's handler to the return of the socket send of its E1, in microseconds; null
+  /// when nothing could be sent at the press.
+  int? toSendUs;
 
   /// When the robot said it runs the stop (it asked the mux to stop), when it said the stop is
   /// engaged (the positive termination), when a state showed the e-stop, and when the operator's
@@ -76,4 +85,22 @@ class StopPress {
   void markStopState(DateTime now) => stopState ??= now;
 
   void markReleased(DateTime now) => released ??= now;
+
+  /// The first timing line, at the press after its send.
+  String get pressLine =>
+      '[timing] estop press=$number id=${id ?? '-'} src=${source.name} link=${link.name} '
+      'to_send_us=${toSendUs ?? '-'}';
+
+  /// The second timing line, when the press settles: each time in ms from the press, `-` when the
+  /// event did not come within 2 s. This build has no E2: `e2_ms` is always `-`.
+  String get settleLine =>
+      '[timing] estop press=$number running_ms=${_ms(running)} engaged_ms=${_ms(engaged)} '
+      'state_ms=${_ms(stopState)} e2_ms=- banner=${bannered ? 1 : 0} '
+      'released=${_ms(released) == '-' ? 0 : 1}';
+
+  String _ms(DateTime? event) {
+    if (event == null) return '-';
+    final after = event.difference(at);
+    return after > settleWithin ? '-' : '${after.inMilliseconds}';
+  }
 }
