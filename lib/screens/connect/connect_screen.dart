@@ -11,6 +11,7 @@ import '../../theme/theme.dart';
 import '../../widgets/build_probe.dart';
 import '../../widgets/pin_pad.dart';
 import '../../widgets/select.dart';
+import '../drive/drive_controller.dart';
 import '../drive/drive_screen.dart';
 import '../settings/settings_screen.dart';
 import 'widgets/connect_backdrop.dart';
@@ -164,9 +165,11 @@ class _ConnectScreenState extends State<ConnectScreen> with SingleTickerProvider
     final settings = s.settings;
     final (host, _) = _whereIs(_robot);
     if (settings.robot.id != _robot.id) settings.update(robot: _robot.id);
+    // no JPEG frames in the hello: the robot's welcome says whether WebRTC carries the camera, and
+    // the streams are asked for then (_onClient)
     final client = s.client
       ..handheldName = settings.handheldName
-      ..setStreams(camera: settings.video, lidar: settings.lidar, fps: settings.cameraFps);
+      ..setStreams(camera: false, lidar: settings.lidar, fps: settings.cameraFps);
     setState(() {
       _auto = true;
       _target = host;
@@ -196,6 +199,9 @@ class _ConnectScreenState extends State<ConnectScreen> with SingleTickerProvider
         // connected again under the drive screen (after busy or unreachable): it is already there
         if (_driving) return;
         _driving = true;
+        // the streams for this robot's welcome at once (a robot without WebRTC: its JPEG frames),
+        // not after the drive screen's first frame
+        DriveController.syncStreamsOf(s);
         Navigator.of(context)
             .push(
               PageRouteBuilder<void>(

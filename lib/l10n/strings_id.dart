@@ -25,6 +25,7 @@ const stringsId = <String, String>{
   'estop_release': 'Tahan untuk lepas',
   'estop_sent': 'E-stop dikirim',
   'estop_released': 'E-stop dilepas',
+  'estop_unconfirmed': 'STOP BELUM TERKONFIRMASI - pakai stop darurat di robot',
   'auto_hint': 'Mode AUTO: pilih REMOTE untuk mengemudi',
   'remote_nav_hint': 'Mode REMOTE: pilih AUTO agar robot jalan sendiri',
   'link_lost': 'Sinyal hilang, menyambung ulang…',

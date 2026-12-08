@@ -63,6 +63,9 @@ class MainActivity : FlutterActivity(), GamepadsCompatibleActivity {
                 "available" -> result.success(SkydroidSticks.available())
                 "device" -> result.success(SkydroidSticks.device())
                 "model" -> result.success("${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}")
+                // how fast the SDK answered since the last ask; empty without the SDK. Safe before
+                // the sticks start and after they stop: made on first use, they start nothing
+                "sdkStats" -> result.success(sticks.stats())
                 else -> result.notImplemented()
             }
         }

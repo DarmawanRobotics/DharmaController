@@ -12,10 +12,14 @@ import 'package:flutter_test/flutter_test.dart';
 /// A robot on the loopback that speaks protocol v2 (docs/protocol-v2.md) and records what the
 /// handheld says, as the v1 messages the same things would be.
 class RobotV2 {
-  RobotV2({required this.key, this.password = ''});
+  RobotV2({required this.key, this.password = '', this.out});
 
   final Uint8List key;
   final String password;
+
+  /// A robot in memory instead of on the loopback: what it sends goes here, what the handheld
+  /// sends comes in through [take]. No socket then.
+  final void Function(Uint8List datagram)? out;
 
   late final RawDatagramSocket socket;
 
@@ -61,7 +65,16 @@ class RobotV2 {
     });
   }
 
-  void _send(Uint8List datagram) => socket.send(datagram, _peer!, _peerPort);
+  void _send(Uint8List datagram) {
+    final memory = out;
+    memory != null ? memory(datagram) : socket.send(datagram, _peer!, _peerPort);
+  }
+
+  /// In memory: one datagram of the handheld. Returns what it said, when it was understood.
+  Map<String, dynamic>? take(Uint8List data) {
+    datagrams.add(data);
+    return _onDatagram(data);
+  }
 
   /// Sends raw bytes: a recorded datagram again, or one that was changed.
   void sendRaw(Uint8List datagram) => _send(datagram);
@@ -73,29 +86,31 @@ class RobotV2 {
       ..clear();
   }
 
-  void _onDatagram(Uint8List data) {
+  /// What the handheld said in [data], when it was understood.
+  Map<String, dynamic>? _onDatagram(Uint8List data) {
     final apci = Apci.parse(data);
-    if (apci == null) return;
+    if (apci == null) return null;
     if (apci.isFunction(UFunction.startAct)) {
       requests.add(apci);
       if (!deaf) _handshake(apci, data);
-      return;
+      return null;
     }
     final live = _channel;
     final channel = live != null && live.session == apci.session
         ? live
         : _waiting[apci.session]?.$1;
     final body = channel?.open(apci, data);
-    if (channel == null || body == null) return;
+    if (channel == null || body == null) return null;
     if (apci.isFunction(UFunction.stopAct)) {
-      received.add({'t': 'bye'});
+      final bye = <String, dynamic>{'t': 'bye'};
+      received.add(bye);
       if (identical(channel, _channel)) _channel = null;
-      return;
+      return bye;
     }
     final asdu = Asdu.parse(body);
-    if (asdu == null || asdu.cause != Cause.activation) return;
+    if (asdu == null || asdu.cause != Cause.activation) return null;
     final message = _read(asdu);
-    if (message == null) return;
+    if (message == null) return null;
     if (asdu.type == TypeId.sessionOpen) {
       received.add(message);
       _open(channel, message);
@@ -104,7 +119,10 @@ class RobotV2 {
       if (asdu.type == TypeId.test) {
         say(TypeId.test, Cause.confirmation, asdu.element);
       }
+    } else {
+      return null;
     }
+    return message;
   }
 
   void _handshake(Apci apci, Uint8List data) {

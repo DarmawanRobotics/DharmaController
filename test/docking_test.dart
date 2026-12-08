@@ -9,6 +9,7 @@ import 'package:flutter_teleop/robots/robots.dart';
 import 'package:flutter_teleop/screens/drive/widgets/action_drawer.dart';
 import 'package:flutter_teleop/screens/drive/widgets/bottom_bar.dart';
 import 'package:flutter_teleop/screens/drive/widgets/docking_banner.dart';
+import 'package:flutter_teleop/screens/drive/widgets/gait_menu.dart';
 import 'package:flutter_teleop/screens/drive/widgets/mode_switch.dart';
 import 'package:flutter_teleop/theme/theme.dart';
 import 'package:flutter_teleop/widgets/tile.dart';
@@ -159,6 +160,59 @@ void main() {
     expect(client.asked.last.$1, 'set_mode');
     await c.runAction(robotAction('stand_up'));
     expect(client.asked.last.$2, {'name': 'stand_up'});
+  });
+
+  testWidgets('locked: every gait in the menu is off, the vendor\'s and unknown ones too', (
+    tester,
+  ) async {
+    final client = CommandClient()..status = LinkStatus.connected;
+    final c = await controllerFor(tester, client);
+    client.welcome = Welcome.fromJson({
+      'robot': 's10',
+      'commands': ['robot_command', 'dock_start'],
+      'robot_commands': [
+        'stand_up',
+        'flat_gait',
+        'stairs_gait',
+        'basic_gait',
+        'stairs_regular_gait',
+        'high_obstacle_gait',
+        'foo_gait',
+        'gait_bar',
+      ],
+    });
+    Future<void> menu() => tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(),
+        home: Scaffold(
+          body: SizedBox(width: 300, height: 600, child: GaitMenu(c: c)),
+        ),
+      ),
+    );
+    VoidCallback? pressed(String name) =>
+        tester.widget<Tile>(find.byKey(ValueKey('gait-$name'))).onPressed;
+    final gaits = c.offer.gaits.map((a) => a.name).toList();
+    expect(gaits, hasLength(7));
+
+    client.state = docking('program');
+    await menu();
+    expect(find.text(c.s.t('gait_locked')), findsOneWidget);
+    for (final name in gaits) {
+      expect(pressed(name), isNull, reason: name);
+      expect(c.waits(robotAction(name)), isTrue, reason: name);
+      await c.runAction(robotAction(name));
+    }
+    expect(client.asked, isEmpty);
+    expect(c.toast?.text, startsWith('Robot di program cas'));
+
+    // free again: each goes
+    client.state = docking('idle', seq: 2);
+    await menu();
+    for (final name in gaits) {
+      expect(pressed(name), isNotNull, reason: name);
+    }
+    await c.runAction(robotAction('gait_bar'));
+    expect(client.asked.single.$2, {'name': 'gait_bar'});
   });
 
   testWidgets('Dock, Undock and Cancel each ask first', (tester) async {

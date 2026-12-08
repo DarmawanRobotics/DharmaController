@@ -12,7 +12,9 @@
     "actions.basic: on the right rail at once (never dock or undock); actions.more: behind 'More', in groups.",
     "  An action is a robot command name; a known one has its icon and label in the app",
     "  (lib/robots/robot_actions.dart), any other can carry its own: {name, id, en, confirm}.",
-    "  Commands the robot offers that are not listed here go to 'More' too."
+    "  Commands the robot offers that are not listed here go to 'More' too. Gaits and speed gears",
+    "  go to the gait menu instead, wherever they come from: the known ones, and any command named",
+    "  like a gait (it ends in _gait or starts with gait_)."
   ],
   "robots": [
     {

@@ -29,9 +29,14 @@ class SkydroidInput extends ChangeNotifier {
   /// The three-position switch E (channel 7): the speed level.
   static const levelChannel = 7;
 
+  /// How often the SDK's answer times are logged while the sticks are read: the `[timing] sdk`
+  /// line, a 10 s summary.
+  static const sdkTimingEvery = Duration(seconds: 10);
+
   final MethodChannel _methods;
   final EventChannel _events;
   StreamSubscription<Object?>? _subscription;
+  Timer? _sdkTiming; // runs while _subscription reads the sticks
   final _presses = StreamController<SkydroidKey>.broadcast();
   final _levels = StreamController<int>.broadcast();
   DateTime _last = DateTime.fromMillisecondsSinceEpoch(0);
@@ -111,6 +116,38 @@ class SkydroidInput extends ChangeNotifier {
             notifyListeners();
           },
         );
+    // one poller from the first subscription on, also when it is replaced (forced)
+    _sdkTiming ??= Timer.periodic(sdkTimingEvery, (_) => unawaited(_logSdkTiming()));
+  }
+
+  /// Logs how fast the SDK answered since the last ask (SkydroidSticks.stats() on the Android
+  /// side). Quiet without an Android side, and for the empty answer of a build without the SDK.
+  Future<void> _logSdkTiming() async {
+    final Map<String, Object?>? stats;
+    try {
+      stats = await _methods.invokeMapMethod<String, Object?>('sdkStats');
+    } on PlatformException {
+      return;
+    } on MissingPluginException {
+      return; // tests, desktop: no Android side
+    }
+    final line = _sdkTimingLine(stats);
+    if (line != null) debugPrint(line);
+  }
+
+  /// The `[timing] sdk` line of one window: n answers, their 50th, 95th and 99th percentile and
+  /// the slowest in ms, and the turns the poller skipped while an answer was still coming. Null
+  /// for no window (no answer, or the empty one of a build without the SDK).
+  static String? _sdkTimingLine(Map<String, Object?>? stats) {
+    if (stats == null || stats.isEmpty) return null;
+    num value(String key) => switch (stats[key]) {
+      final num n => n,
+      _ => 0,
+    };
+    String ms(String key) => value(key).toStringAsFixed(1);
+    return '[timing] sdk 10s n=${value('n').toInt()} p50_ms=${ms('p50_ms')} '
+        'p95_ms=${ms('p95_ms')} p99_ms=${ms('p99_ms')} max_ms=${ms('max_ms')} '
+        'skipped=${value('skipped').toInt()}';
   }
 
   /// One event of the Android side: the channel values, or the link state as text.
@@ -154,6 +191,7 @@ class SkydroidInput extends ChangeNotifier {
 
   @override
   void dispose() {
+    _sdkTiming?.cancel();
     _subscription?.cancel();
     _presses.close();
     _levels.close();

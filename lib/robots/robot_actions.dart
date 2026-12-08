@@ -139,6 +139,30 @@ const _known = <RobotAction>[
   RobotAction('dock', Icons.ev_station_rounded, 'Dock bawaan', 'Own dock', confirm: true),
   RobotAction('undock', Icons.logout_rounded, 'Undock bawaan', 'Own undock', confirm: true),
   RobotAction('emergency_stop', Icons.dangerous_rounded, 'Stop motor', 'Motor stop', confirm: true),
+  // the vendor's own gaits, which the drivers offer once a test shows the robot keeps obeying
+  // Dharma in them: its regular walk (S10 and M20), its regular stairs gait (S10), its high
+  // obstacle gait (M20 S)
+  RobotAction(
+    'basic_gait',
+    Icons.directions_walk_rounded,
+    'Gait dasar',
+    'Basic gait',
+    gait: Gait.basic,
+  ),
+  RobotAction(
+    'stairs_regular_gait',
+    Icons.stairs_rounded,
+    'Gait tangga reguler',
+    'Regular stairs gait',
+    gait: Gait.regularStairs,
+  ),
+  RobotAction(
+    'high_obstacle_gait',
+    Icons.fence_rounded,
+    'Gait rintangan tinggi',
+    'High obstacle gait',
+    gait: Gait.highObstacle,
+  ),
 ];
 
 /// Robot commands that take the robot out of navigation mode: asked first, never on the rail.
@@ -146,11 +170,14 @@ const leavesNavigation = {'dock', 'undock'};
 
 final _byName = {for (final action in _known) action.name: action};
 
-/// The catalog entry of a command, or a generic one built from its name.
+/// The catalog entry of a command, or a generic one built from its name. A name that ends in
+/// `_gait` or starts with `gait_` is a gait the app does not know yet: it gets the generic gait
+/// glyph, so it goes to the gait menu like the known ones, without an app update.
 RobotAction robotAction(String name) {
   final known = _byName[name];
   if (known != null) return known;
   final words = name.replaceAll('_', ' ').trim();
   final label = words.isEmpty ? name : words[0].toUpperCase() + words.substring(1);
-  return RobotAction(name, Icons.bolt_rounded, label, label);
+  final gait = name.endsWith('_gait') || name.startsWith('gait_');
+  return RobotAction(name, Icons.bolt_rounded, label, label, gait: gait ? Gait.other : null);
 }

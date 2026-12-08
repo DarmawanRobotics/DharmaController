@@ -8,9 +8,15 @@ import 'package:flutter/foundation.dart';
 import '../protocol/messages.dart';
 import '../protocol/streams.dart';
 import '../protocol/v2/key.dart';
+import 'joy_stats.dart';
+import 'link_timing.dart';
+import 'steady_clock.dart';
+import 'stop_press.dart';
 import 'wire.dart';
 import 'wire_v1.dart';
 import 'wire_v2.dart';
+
+export 'stop_press.dart' show StopPress, StopSource;
 
 enum LinkStatus {
   /// Not connected and not trying.
@@ -36,7 +42,17 @@ enum LinkStatus {
 }
 
 class CommandResult {
-  const CommandResult(this.ok, this.message, [this.data, this.fromRobot = false]);
+  const CommandResult(this.ok, this.message, [this.data, this.fromRobot = false])
+    : cancelled = false;
+
+  /// Dropped here before the robot answered: a STOP pressed while an `estop_release` waits for
+  /// its answer drops the release ([TeleopClient.estop]).
+  const CommandResult.cancelled()
+    : ok = false,
+      message = 'cancelled by STOP',
+      data = null,
+      fromRobot = false,
+      cancelled = true;
 
   final bool ok;
   final String message;
@@ -44,6 +60,10 @@ class CommandResult {
 
   /// The robot sent this answer; false for one made here (timeout, not connected, reset).
   final bool fromRobot;
+
+  /// Dropped before the robot answered ([CommandResult.cancelled]): nothing to tell the operator,
+  /// what dropped it says what happened.
+  final bool cancelled;
 }
 
 /// Runs a command from the UI: tracks it as busy and reports the result (quiet: failures only).
@@ -55,17 +75,22 @@ typedef RunCommand = Future<CommandResult> Function(
 });
 
 class _Pending {
-  _Pending(this.id, this.name, this.args);
+  _Pending(this.id, this.name, this.args, this.started);
 
   final int id;
   final String name;
   final Map<String, Object?> args;
   final completer = Completer<CommandResult>();
-  final started = DateTime.now();
+  final DateTime started;
+
+  /// The first send, then each resend of the tick (the copies of a STOP leave it alone).
   DateTime lastSent = DateTime.fromMillisecondsSinceEpoch(0);
 
   /// The robot answered `ok: null`: it is running the command.
   bool accepted = false;
+
+  /// The STOP press an `estop` goes for.
+  StopPress? press;
 }
 
 /// UDP client of one robot: session, telemetry, commands, joystick and streams.
@@ -73,9 +98,18 @@ class _Pending {
 /// It speaks in the messages of wire.dart; a [Wire] puts them on the network: protocol v1, or
 /// v2 (sealed, docs/protocol-v2.md) when [connect] is given a key.
 class TeleopClient extends ChangeNotifier {
-  /// The joystick goes out at least this often while driving (50 Hz), and an unanswered STOP
-  /// as often.
-  static const _tick = Duration(milliseconds: 20);
+  /// [now]: the clock of every timing rule of the link; tests give a fake one. By default a
+  /// [SteadyClock]: a step of the wall clock stalls no STOP resend, keepalive, ping or timeout.
+  TeleopClient({this._now = _steadyNow});
+
+  final DateTime Function() _now;
+
+  /// The clock of every client that was given none, started at its first reading. A test swaps
+  /// it for one on its own time, to drive a client through this default.
+  @visibleForTesting
+  static SteadyClock debugSteady = SteadyClock();
+  static DateTime _steadyNow() => debugSteady.now();
+
   static const _helloConnecting = Duration(milliseconds: 300);
   static const _helloLost = Duration(seconds: 1);
   static const _connectTimeout = Duration(seconds: 6);
@@ -84,9 +118,6 @@ class TeleopClient extends ChangeNotifier {
   /// No answer at all; once the robot answered `pending`, slow actions get [_runTimeout].
   static const _commandTimeout = Duration(seconds: 8);
   static const _runTimeout = Duration(seconds: 90);
-
-  /// An unanswered STOP is sent again this often (other commands every 250 ms).
-  static const _estopEvery = Duration(milliseconds: 20);
 
   RawDatagramSocket? _socket;
   InternetAddress? _address;
@@ -103,11 +134,17 @@ class TeleopClient extends ChangeNotifier {
   int _attempt = 0;
   Future<RawDatagramSocket>? _binding;
 
-  DateTime _connectStarted = DateTime.now();
+  DateTime _connectStarted = DateTime.fromMillisecondsSinceEpoch(0);
   DateTime _lastHello = DateTime.fromMillisecondsSinceEpoch(0);
   DateTime _lastPing = DateTime.fromMillisecondsSinceEpoch(0);
   DateTime _lastState = DateTime.fromMillisecondsSinceEpoch(0);
   int _lastSeq = 0;
+
+  /// When the streams were last asked for (a hello or a stream selection), and when the last
+  /// camera frame of this session came: the selection goes again while the camera frames it asks
+  /// for stay away ([StreamsAgain]).
+  DateTime _lastStreams = DateTime.fromMillisecondsSinceEpoch(0);
+  DateTime? _lastCameraFrame;
 
   LinkStatus status = LinkStatus.idle;
 
@@ -159,8 +196,8 @@ class TeleopClient extends ChangeNotifier {
   bool _ptzMoving = false;
   DateTime _lastJoy = DateTime.fromMillisecondsSinceEpoch(0);
 
-  /// The joystick is repeated this often while driving; a change goes out at once.
-  static const _joyEvery = Duration(milliseconds: 20);
+  /// The joystick's cadence for the timing log, every 10 s.
+  final _joyStats = JoyStats();
 
   /// The robot answered `set_mode remote` and has not sent its state since: the sticks drive at
   /// once instead of waiting for the state that says REMOTE.
@@ -185,6 +222,9 @@ class TeleopClient extends ChangeNotifier {
   ///
   /// [key]: the key of protocol v2 as text (64 hex digits). With one the session is sealed and
   /// never falls back to v1; a text that is no key is refused here. Empty: protocol v1.
+  ///
+  /// Connecting to another robot than the one of the last STOP press ends that press's banner
+  /// ([unconfirmedStop]); the same robot again keeps it.
   Future<void> connect({
     required String host,
     required int port,
@@ -192,6 +232,7 @@ class TeleopClient extends ChangeNotifier {
     String key = '',
   }) async {
     disconnect();
+    _pressesFor('$host:$port');
     final attempt = ++_attempt;
     _host = host;
     _port = port;
@@ -206,7 +247,8 @@ class TeleopClient extends ChangeNotifier {
     _setStatus(LinkStatus.connecting);
     try {
       final address = await _resolve(host);
-      final socket = await (_binding ??= _bind());
+      // a robot in memory (tests) needs no socket
+      final socket = debugTransmit == null ? await (_binding ??= _bind()) : null;
       if (attempt != _attempt || status != LinkStatus.connecting) return; // superseded
       _address = address;
       _socket = socket;
@@ -214,10 +256,10 @@ class TeleopClient extends ChangeNotifier {
       if (attempt == _attempt) _setStatus(LinkStatus.unreachable, detail: error.message);
       return;
     }
-    _connectStarted = DateTime.now();
+    _connectStarted = _now();
     _lastHello = DateTime.fromMillisecondsSinceEpoch(0);
     _timer?.cancel();
-    _timer = Timer.periodic(_tick, _onTick);
+    _timer = Timer.periodic(Due.tick, _onTick);
   }
 
   Future<RawDatagramSocket> _bind() async {
@@ -283,13 +325,16 @@ class TeleopClient extends ChangeNotifier {
   /// Leaves the session; the robot zeroes the remote velocity at once.
   void disconnect() {
     if (isLive) {
-      _send(const Joy(0, 0, 0));
+      _sendJoy(_now(), zero: true);
       _send(const Bye());
     }
+    _joyStats.reset();
     _wire = null;
     _attempt++;
     _timer?.cancel();
     _timer = null;
+    _cancelStopCopies();
+    _cancelTrailingJoy();
     _failPending('disconnected');
     _estopWanted = false;
     _zeroUntilRest = false;
@@ -308,6 +353,7 @@ class TeleopClient extends ChangeNotifier {
     lidarCount = 0;
     lidarHz = 0;
     _lastScan = null;
+    _lastCameraFrame = null;
     routePoints.value = const [];
     _address = null; // late datagrams of this robot are ignored from now on
     _setStatus(LinkStatus.idle);
@@ -316,6 +362,11 @@ class TeleopClient extends ChangeNotifier {
   @override
   void dispose() {
     disconnect();
+    // they outlive a session: the banner stays across reconnects, a press settles 2 s after it
+    _bannerTimer?.cancel();
+    for (final timer in _settling.values) {
+      timer.cancel();
+    }
     _socket?.close();
     cameraFrame.dispose();
     lidarPoints.dispose();
@@ -330,8 +381,11 @@ class TeleopClient extends ChangeNotifier {
   /// After a STOP (wanted or held by the robot) the sticks send zero until they rest once.
   bool _zeroUntilRest = false;
 
-  /// Joystick velocity in m/s and rad/s; sent at once when it changes, from the caller's own
-  /// event (no timer in between), and every 20 ms anyway while the robot is in REMOTE mode.
+  /// Joystick velocity in m/s and rad/s; sent when it changes, from the caller's own event, and
+  /// every 20 ms anyway while the robot is in REMOTE mode.
+  ///
+  /// A change goes at once when the last joystick went 10 ms ago or more, else when the 10 ms end,
+  /// with the sticks of then ([JoyLimit]); zero goes at once.
   ///
   /// While a STOP is wanted or held, and after it until the sticks rest once, only zero is kept:
   /// a stick still pushed when the stop is released does not drive the robot. The same while the
@@ -348,13 +402,52 @@ class TeleopClient extends ChangeNotifier {
     _vy = vy;
     _wz = wz;
     if (!changed || status != LinkStatus.connected || !_driving) return;
-    _sendJoy(DateTime.now());
+    final now = _now();
+    final wait = JoyLimit.wait(now, _lastJoy, zero: vx == 0 && vy == 0 && wz == 0);
+    if (wait == Duration.zero) {
+      _sendJoy(now);
+    } else {
+      _trailingJoy ??= Timer(JoyLimit.forTimer(wait), _sendTrailingJoy);
+    }
   }
 
-  void _sendJoy(DateTime now) {
-    _lastJoy = now;
-    _send(Joy(_vx, _vy, _wz));
+  /// The change that waits for the 10 ms since the last joystick to end ([JoyLimit]).
+  Timer? _trailingJoy;
+
+  /// The sticks as they are when the 10 ms end; nothing when the link or the driving ended
+  /// meanwhile (a STOP in between has sent zero already). A timer that fired before the end, by
+  /// this client's clock, waits for the rest of it.
+  void _sendTrailingJoy() {
+    _trailingJoy = null;
+    if (status != LinkStatus.connected || !_driving) return;
+    final now = _now();
+    final wait = JoyLimit.wait(now, _lastJoy, zero: false);
+    if (wait == Duration.zero) {
+      _sendJoy(now);
+    } else {
+      _trailingJoy = Timer(JoyLimit.forTimer(wait), _sendTrailingJoy);
+    }
   }
+
+  void _cancelTrailingJoy() {
+    _trailingJoy?.cancel();
+    _trailingJoy = null;
+  }
+
+  /// Every joystick goes out here: a change, the trailing change, the keepalive, the one after
+  /// `set_mode remote`, the zeros of a STOP and of leaving. The keepalive and the 10 ms limit
+  /// count from it, and it ends a change that waits: this one is newer. [zero]: zero, whatever
+  /// the sticks say.
+  void _sendJoy(DateTime now, {bool zero = false}) {
+    _cancelTrailingJoy();
+    _lastJoy = now;
+    _send(zero ? const Joy(0, 0, 0) : Joy(_vx, _vy, _wz));
+    _joyStats.add(now);
+  }
+
+  /// Tests: when the last joystick went.
+  @visibleForTesting
+  DateTime get debugLastJoy => _lastJoy;
 
   /// Moves the pan-tilt-zoom camera: each -1..1 (right, up, in); zeros stop it.
   void ptz(double pan, double tilt, double zoom) {
@@ -372,41 +465,205 @@ class TeleopClient extends ChangeNotifier {
 
   /// Runs a named command and completes with the robot's acknowledgement.
   Future<CommandResult> command(String name, [Map<String, Object?> args = const {}]) =>
-      _command(name, args, whileLost: false);
+      _start(name, args)?.completer.future ?? Future.value(_notConnected);
 
-  /// [whileLost]: also sent while the robot's telemetry is missing (it may still hear us).
-  Future<CommandResult> _command(
-    String name,
-    Map<String, Object?> args, {
-    required bool whileLost,
-  }) {
-    if (status != LinkStatus.connected && !(whileLost && status == LinkStatus.lost)) {
-      return Future.value(const CommandResult(false, 'not connected'));
-    }
-    final pending = _Pending(_nextId++, name, args);
+  static const _notConnected = CommandResult(false, 'not connected');
+
+  /// Sends a command and keeps it until the robot answers; null when the link cannot take it.
+  /// [whileLost]: also while the robot's telemetry is missing (it may still hear us).
+  _Pending? _start(String name, Map<String, Object?> args, {bool whileLost = false}) {
+    if (status != LinkStatus.connected && !(whileLost && status == LinkStatus.lost)) return null;
+    final pending = _Pending(_nextId++, name, args, _now());
     _pending[pending.id] = pending;
     _sendCommand(pending);
-    return pending.completer.future;
+    return pending;
   }
 
   Future<CommandResult> setMode(String mode) => command('set_mode', {'mode': mode});
 
-  /// Latches the software e-stop on the robot (only zero velocity reaches it).
+  /// The STOP presses of this app run.
+  int _presses = 0;
+
+  /// The last STOP press. Leaving the session keeps it: its banner stays across link losses and
+  /// reconnects. Connecting to another robot drops it ([_pressesFor]).
+  StopPress? _lastPress;
+
+  /// The copies of the last STOP, at +5 and +10 ms ([StopBurst]).
+  final _stopCopies = <Timer>[];
+
+  /// 300 ms after the last press: the banner when the robot has not confirmed it.
+  Timer? _bannerTimer;
+
+  /// The last STOP press while the robot has not confirmed it: from 300 ms after it, or at once
+  /// when nothing could be sent at the press. The drive screen says to use the robot's own stop.
+  /// It stays across link losses and reconnects, until the robot confirms the press (late too) or
+  /// a state shows the e-stop, the operator's `estop_release` is answered ok, or a new press
+  /// replaces it. Only a release asked after the press ends it: a press drops the release that
+  /// still waits for its answer. Connecting to another robot ends it too: that robot neither
+  /// heard the press nor can confirm it.
+  StopPress? get unconfirmedStop {
+    final press = _lastPress;
+    return press != null && press.bannerUp ? press : null;
+  }
+
+  /// Latches the software e-stop on the robot (only zero velocity reaches it); [source]: what
+  /// pressed STOP, for the timing log.
+  ///
+  /// The stop goes out from the caller's own event, before anything else: a zero joystick and the
+  /// `estop` command at once, both again at +5 and +10 ms while the robot has not answered, then
+  /// the command on every tick until the robot says it runs it ([StopBurst]).
   ///
   /// It goes out also while the link reads lost (the robot may hear the handheld when the handheld
   /// does not hear the robot), is asked again when the link comes back (a new session or the
   /// telemetry again) or when it timed out while connected, and until the robot reports the stop
   /// (or refuses it) the sticks send nothing but zero.
-  Future<CommandResult> estop() {
+  ///
+  /// An `estop_release` that still waits for the robot's answer is dropped: this STOP wins
+  /// ([CommandResult.cancelled]).
+  Future<CommandResult> estop({StopSource source = StopSource.screen}) {
+    final toSend = Stopwatch()..start(); // the handler called this first
+    final now = _now();
+    final replaced = _lastPress?.bannerUp ?? false;
+    final press = _lastPress = StopPress(number: ++_presses, source: source, link: status, at: now);
+    final pending = _stopNow(press, toSend);
+    // after the send: a release the operator asked before this press goes no more, and the press
+    // notes the robot it was for
+    _dropReleases();
+    press.robot = '$_host:$_port';
+    // after the send: the first timing line, the 2 s until the press settles, and every press the
+    // banner if the robot has not confirmed it in 300 ms (at once when nothing could be sent)
+    debugPrint(press.pressLine);
+    _settling[press] = Timer(StopPress.settleWithin, () => _settle(press));
+    press.bannered = press.showsBanner(now);
+    _bannerTimer?.cancel();
+    _bannerTimer = Timer(StopPress.confirmWithin, () => _checkBanner(press));
+    if (press.bannered || replaced) notifyListeners();
+    return _stopBurst(pending);
+  }
+
+  /// The STOP asked again for the last press: a new session, the telemetry back, a timeout.
+  Future<CommandResult> _stopAgain() => _stopBurst(_stopNow(_lastPress));
+
+  /// The first sends of a STOP for [press]: the sticks to zero, a zero joystick and the `estop`
+  /// command; null when the link cannot take it. At the press ([toSend] runs from its handler) the
+  /// press learns whether the command reached the socket, and how long that took.
+  _Pending? _stopNow(StopPress? press, [Stopwatch? toSend]) {
     _estopWanted = true;
     _remoteAnswered = false;
     drive(0, 0, 0);
-    if (isLive) _send(const Joy(0, 0, 0));
-    return _command('estop', const {}, whileLost: true).then((result) {
+    if (isLive) _sendJoy(_now(), zero: true);
+    _cancelStopCopies(); // a newer STOP: the copies of the one before stop
+    final datagrams = _datagrams;
+    final pending = _start('estop', const {}, whileLost: true);
+    final sent = _datagrams > datagrams;
+    if (press == null) return pending;
+    if (toSend != null) {
+      press.sent = sent;
+      if (sent) press.toSendUs = toSend.elapsedMicroseconds;
+    }
+    if (pending != null) {
+      pending.press = press;
+      press.id ??= pending.id;
+    }
+    return pending;
+  }
+
+  /// The copies of the STOP [pending] ([StopBurst]); completes with the robot's answer.
+  Future<CommandResult> _stopBurst(_Pending? pending) {
+    if (pending == null) return Future.value(_notConnected);
+    for (final after in StopBurst.copies) {
+      _stopCopies.add(Timer(after, () => _copyStop(pending)));
+    }
+    return pending.completer.future.then((result) {
       // only an answer of the robot settles it; a timeout or a reset waits for the link
       if (result.fromRobot) _estopWanted = false;
       return result;
     });
+  }
+
+  /// 300 ms after [press]: the banner when the robot has not confirmed it. Judged at the timer's
+  /// own time, the press plus 300 ms: the timer fired, so they are over, whatever a clock that
+  /// was set back meanwhile says. Nothing asks again later.
+  void _checkBanner(StopPress press) {
+    final due = press.at.add(StopPress.confirmWithin);
+    if (!identical(press, _lastPress) || press.bannered || !press.showsBanner(due)) return;
+    press.bannered = true;
+    notifyListeners();
+  }
+
+  /// Drops each `estop_release` the robot has not answered: a STOP pressed after the operator
+  /// asked for it wins. It is not sent again (a late copy would free the robot from this STOP),
+  /// and an answer that still comes finds nothing. Its caller gets [CommandResult.cancelled].
+  void _dropReleases() {
+    final releases = _pending.values.where((pending) => pending.name == 'estop_release').toList();
+    for (final release in releases) {
+      _pending.remove(release.id);
+      release.completer.complete(const CommandResult.cancelled());
+    }
+  }
+
+  /// The operator's `estop_release`, asked at [asked], was answered ok: the banner ends. Only the
+  /// presses made before it was asked count as released: a release never ends a STOP pressed
+  /// after it (that STOP drops the release, [_dropReleases]).
+  void _released(DateTime now, DateTime asked) {
+    _markPresses((press) {
+      if (press.at.isBefore(asked)) press.markReleased(now);
+    });
+    notifyListeners();
+  }
+
+  /// The presses whose second timing line has not gone out yet, each with its 2 s timer.
+  final _settling = <StopPress, Timer>{};
+
+  /// [mark] on the last press (its banner) and on each press not settled yet; each that is
+  /// confirmed or released now settles.
+  void _markPresses(void Function(StopPress press) mark) {
+    final last = _lastPress;
+    if (last != null) mark(last);
+    for (final press in _settling.keys.toList()) {
+      if (!identical(press, last)) mark(press);
+      if (!press.open) _settle(press);
+    }
+  }
+
+  /// Connecting to [robot] (`host:port`): the presses made for another robot end here. The last
+  /// one's banner goes (this robot neither heard it nor can confirm it, and the banner's release
+  /// would go to a robot nobody stopped), and each press not settled yet settles now, so this
+  /// robot's state or release marks none of them. Reconnecting to the same robot (retry, resume)
+  /// keeps them.
+  void _pressesFor(String robot) {
+    final last = _lastPress;
+    if (last == null || last.robot == robot) return;
+    _bannerTimer?.cancel();
+    _bannerTimer = null;
+    _lastPress = null;
+    for (final press in _settling.keys.toList()) {
+      if (press.robot != robot) _settle(press);
+    }
+  }
+
+  /// [press] settled: confirmed, released, or 2 s after it. Its second timing line goes out once.
+  void _settle(StopPress press) {
+    final timer = _settling.remove(press);
+    if (timer == null) return;
+    timer.cancel();
+    debugPrint(press.settleLine);
+  }
+
+  /// A copy of the STOP [pending]: a zero joystick, then the same command in a new datagram. It
+  /// does not move [_Pending.lastSent], so the tick's resends keep counting from the first send.
+  void _copyStop(_Pending pending) {
+    final answered = pending.accepted || !identical(_pending[pending.id], pending);
+    if (!StopBurst.copy(answered: answered, live: isLive)) return;
+    _sendJoy(_now(), zero: true);
+    _send(Command(pending.id, pending.name, pending.args));
+  }
+
+  void _cancelStopCopies() {
+    for (final copy in _stopCopies) {
+      copy.cancel();
+    }
+    _stopCopies.clear();
   }
 
   bool get _estopPending => _pending.values.any((pending) => pending.name == 'estop');
@@ -423,7 +680,7 @@ class TeleopClient extends ChangeNotifier {
     this.cameraName = cameraName ?? this.cameraName;
     if (!cameraEnabled) cameraFrame.value = null;
     if (!lidarEnabled) lidarPoints.value = null;
-    if (isLive) _send(StreamsWanted(_streams()));
+    if (isLive) _sendStreams(_now());
     notifyListeners();
   }
 
@@ -452,29 +709,54 @@ class TeleopClient extends ChangeNotifier {
   }
 
   void _send(ToRobot message) {
-    if (_socket == null || _address == null) return;
+    if (_address == null) return; // no session yet, or it was left
     _wire?.send(message);
   }
 
+  /// Tests: each datagram goes here instead of to a socket, and connecting binds none, so a robot
+  /// in memory can take them; it answers through [debugReceive].
+  @visibleForTesting
+  void Function(Uint8List datagram)? debugTransmit;
+
+  /// Tests: a datagram of the robot, as if the socket had received it.
+  @visibleForTesting
+  void debugReceive(Uint8List datagram) => _onDatagram(datagram);
+
+  /// The datagrams the socket took: a STOP knows from it whether anything went at the press.
+  int _datagrams = 0;
+
   /// One datagram of the wire, to the robot.
   void _transmit(Uint8List datagram) {
-    final socket = _socket;
     final address = _address;
-    if (socket == null || address == null) return;
+    if (address == null) return;
+    final memory = debugTransmit;
+    if (memory != null) {
+      memory(datagram);
+      _datagrams++;
+      return;
+    }
+    final socket = _socket;
+    if (socket == null) return;
     try {
-      socket.send(datagram, address, _port);
+      if (socket.send(datagram, address, _port) > 0) _datagrams++;
     } on SocketException {
       // Wi-Fi gone: the link check reports it, the next tick tries again.
     }
   }
 
   void _sendHello() {
-    _lastHello = DateTime.now();
+    _lastHello = _lastStreams = _now(); // the hello asks for the streams too
     _send(Hello(name: handheldName, streams: _streams()));
   }
 
+  /// The stream selection (48), never confirmed: [StreamsAgain] sends it again when needed.
+  void _sendStreams(DateTime now) {
+    _lastStreams = now;
+    _send(StreamsWanted(_streams()));
+  }
+
   void _sendCommand(_Pending pending) {
-    pending.lastSent = DateTime.now();
+    pending.lastSent = _now();
     _send(Command(pending.id, pending.name, pending.args));
   }
 
@@ -486,7 +768,11 @@ class TeleopClient extends ChangeNotifier {
   }
 
   void _onTick(Timer timer) {
-    final now = DateTime.now();
+    final now = _now();
+    // the timing log: no joystick gap spans a pause on purpose; the 10 s summary
+    if (status != LinkStatus.connected || !_driving) _joyStats.rest();
+    final joys = _joyStats.summary(now);
+    if (joys != null) debugPrint(joys);
     switch (status) {
       case LinkStatus.connecting:
         if (now.difference(_lastHello) >= _helloConnecting) _sendHello();
@@ -505,16 +791,25 @@ class TeleopClient extends ChangeNotifier {
         }
         if (now.difference(_lastPing) >= const Duration(seconds: 1)) {
           _lastPing = now;
-          _send(Ping(now.millisecondsSinceEpoch));
+          // the test message carries this handheld's clock, a time of day: the wall clock's (the
+          // pong's round trip reads it too)
+          _send(Ping(DateTime.now().millisecondsSinceEpoch));
         }
-        // half a tick early is on time: the timer fires a little late, a whole tick later is 30 Hz
-        if (_driving && now.difference(_lastJoy) >= _joyEvery - _tick ~/ 2) {
-          _sendJoy(now);
-        }
+        // every tick while driving (half a tick early is on time)
+        if (_driving && Due.joy(now, _lastJoy)) _sendJoy(now);
         if (_ptzMoving) _sendPtz(); // held: keep it going, the robot stops it when this ends
         _resendCommands(now);
+        // the camera frames asked for stay away: the selection that asked may have been lost
+        if (StreamsAgain.due(
+          now,
+          camera: cameraEnabled,
+          lastAsk: _lastStreams,
+          lastFrame: _lastCameraFrame,
+        )) {
+          _sendStreams(now);
+        }
         // a STOP that timed out unanswered: ask again (each try lasts the command timeout)
-        if (_estopWanted && !_estopPending) unawaited(estop());
+        if (_estopWanted && !_estopPending) unawaited(_stopAgain());
       case LinkStatus.idle:
       case LinkStatus.denied:
       case LinkStatus.busy:
@@ -534,11 +829,10 @@ class TeleopClient extends ChangeNotifier {
         pending.completer.complete(const CommandResult(false, 'timeout'));
         continue;
       }
-      final every = pending.accepted
-          ? const Duration(seconds: 1)
-          : (pending.name == 'estop' ? _estopEvery : const Duration(milliseconds: 250));
-      // half a tick early is on time (the timer fires a little late): a STOP goes every tick
-      if (now.difference(pending.lastSent) >= every - _tick ~/ 2) _sendCommand(pending);
+      final estop = pending.name == 'estop';
+      if (Due.command(now, pending.lastSent, estop: estop, running: pending.accepted)) {
+        _sendCommand(pending);
+      }
     }
   }
 
@@ -565,7 +859,7 @@ class TeleopClient extends ChangeNotifier {
   }
 
   void _onMessage(FromRobot message) {
-    final now = DateTime.now();
+    final now = _now();
     switch (message) {
       case Welcomed(:final fields):
         welcome = Welcome.fromJson(fields);
@@ -575,8 +869,10 @@ class TeleopClient extends ChangeNotifier {
           _failPending(_reset);
           _reassembler.reset();
           _lastSeq = 0;
+          _lastCameraFrame = null;
           _setStatus(LinkStatus.connected);
-          if (_estopWanted) unawaited(estop()); // pressed while the link was down: ask again
+          // pressed while the link was down: ask again
+          if (_estopWanted) unawaited(_stopAgain());
         } else {
           notifyListeners();
         }
@@ -591,6 +887,7 @@ class TeleopClient extends ChangeNotifier {
           _estopWanted = false; // the robot holds the stop itself now
           _zeroUntilRest = true; // and the tick resends no speed kept from before it
           _vx = _vy = _wz = 0;
+          _markPresses((press) => press.markStopState(now)); // it confirms the presses
         }
         if (next.dockLocked) {
           // the robot's own docking program has it: nothing kept from before goes out after it
@@ -601,18 +898,30 @@ class TeleopClient extends ChangeNotifier {
         if (status == LinkStatus.lost) {
           _setStatus(LinkStatus.connected);
           // pressed while the link was down and not settled: ask again
-          if (_estopWanted && !_estopPending) unawaited(estop());
+          if (_estopWanted && !_estopPending) unawaited(_stopAgain());
         } else {
           notifyListeners();
         }
       case CommandAnswer(:final id, :final ok, message: final text, :final data):
         final pending = _pending[id];
         if (pending == null) return;
+        final press = pending.press;
         if (ok == null) {
           pending.accepted = true;
+          press?.markRunning(now); // asked the mux to stop: not a confirmation
           return;
         }
         _pending.remove(pending.id);
+        if (press != null) {
+          if (ok) {
+            press.markEngaged(now);
+            _settle(press);
+          } else {
+            press.refusal = text; // the banner says why
+          }
+          if (press.bannered) notifyListeners();
+        }
+        if (ok && pending.name == 'estop_release') _released(now, pending.started);
         if (ok && pending.name == 'set_mode' && pending.args['mode'] == 'remote') {
           // the robot takes the sticks now: send them at once, not with the next state
           _remoteAnswered = true;
@@ -620,7 +929,8 @@ class TeleopClient extends ChangeNotifier {
         }
         pending.completer.complete(CommandResult(ok, text, data, true));
       case Pong(:final time):
-        final rtt = (now.millisecondsSinceEpoch - time).toDouble();
+        // on the wall clock, as the ping it echoes
+        final rtt = (DateTime.now().millisecondsSinceEpoch - time).toDouble();
         rttMs = rttMs == null ? rtt : rttMs! * 0.7 + rtt * 0.3;
       case Busy(:final who):
         if (status == LinkStatus.connecting || status == LinkStatus.lost) {
@@ -661,11 +971,12 @@ class TeleopClient extends ChangeNotifier {
   void _onFrame(StreamFrame frame) {
     switch (frame.stream) {
       case streamCamera:
+        _lastCameraFrame = _now();
         if (cameraEnabled) cameraFrame.value = frame.payload;
       case streamLidar:
         if (lidarEnabled) {
           final points = decodePoints(frame.payload);
-          final now = DateTime.now();
+          final now = _now();
           final last = _lastScan;
           if (last != null) {
             final gap = now.difference(last).inMicroseconds / 1e6;

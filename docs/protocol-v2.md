@@ -214,12 +214,27 @@ repeated until answered. Confirmation (7): `{"id": ...}`, the robot is running i
 (10): `{"id": ..., "msg": "...", "data": ...}`, positive when it worked. A quick command is
 answered with the termination alone. The robot remembers its answers by id for the session and
 repeats the answer when the command arrives again. The handheld repeats an unanswered command
-every 250 ms, an emergency stop (`estop`) every 20 ms and ahead of any other.
+every 250 ms, and one the robot is running every second until its termination.
+
+An emergency stop (`estop`) goes out ahead of any other command. A zero joystick and the stop go
+at once; while the robot has not answered, both go again at +5 and +10 ms (the same id in new
+datagrams, under new counters); then the stop goes on every 20 ms tick until the robot runs it,
+then every second until its termination. That is five sends in the first 50 ms, whatever the
+tick's phase. A stop not settled is asked again when the link comes back (a new session, or the
+state again). The handheld counts a stop as engaged only by its positive termination
+(`e-stop engaged`) or a state with `"estop": true`; the confirmation (7) alone is not enough.
+Without either 300 ms after the press, or at once when nothing could be sent, it says the STOP
+is not confirmed and offers the release (`estop_release`) while the link is up and the state
+shows no e-stop. A stop drops an `estop_release` the robot has not answered yet: it is not
+repeated after the stop, and a late answer to it releases nothing on the handheld's side.
 
 - **Robot driver commands.** When the welcome's `commands` has `robot_command`, the handheld
   sends a command of the robot's driver (one of `robot_commands`) inside it:
   `{"name": "robot_command", "args": {"name": "<driver command>"}}`. Otherwise it sends the
-  driver command by its bare name. A Dharma bridge takes both.
+  driver command by its bare name. A Dharma bridge takes both. A driver command whose name ends
+  in `_gait` or starts with `gait_` is a gait: the handheld lists it in its gait menu, apart from
+  the other actions, labelled by its name when it does not know it (`foo_gait` reads "Foo gait"),
+  so a gait a driver adds later shows without an update of the handheld.
 - **Obstacle avoidance in REMOTE.** When the welcome's `commands` has `remote_avoidance`,
   `{"name": "remote_avoidance", "args": {"on": false}}` turns the robot's obstacle avoidance off
   for driving in REMOTE (`"on": true` turns it on again); the answer says so, e.g.
@@ -386,14 +401,30 @@ handheld measures the round trip with it, once a second, and the robot knows the
 there.
 
 **Joystick (45), pan-tilt-zoom (46), stream selection (48)** are not confirmed. The joystick is
-sent every 20 ms (50 Hz) while driving and at once when it changes, and at once when the robot
-has answered `set_mode remote` (before its state says REMOTE); the robot stops when it has not
-heard it for a moment, as in v1. While the WebRTC video plays, the stream selection asks for no
-JPEG camera frames (`"camera": false`); they come only while WebRTC starts or after it failed.
+sent on every 20 ms tick while driving (50 Hz; half a tick early counts as on time, as the timer
+fires a little late), at once when the robot has answered `set_mode remote` (before its state
+says REMOTE), and when it changes: at once when the last joystick went 10 ms ago or more, else
+when the 10 ms end, with the sticks as they are then. So at most one joystick goes per 10 ms, a
+change is late by less than 10 ms and never lost, and a zero always goes at once. The robot
+stops when it has not heard it for a moment, as in v1.
+
+The stream selection asks for the JPEG camera frames (`"camera": true`) only where WebRTC shows
+nothing: for a camera without WebRTC (no valid `video` in the welcome, or no path for the
+camera); after a WebRTC attempt failed or its picture stalled, until a frame plays again (also
+while the next attempt connects); and once an attempt has gone 2 s without a first frame. While
+WebRTC plays, and in the first 2 s of an attempt that follows no failure, it asks for none
+(`"camera": false`). The session open asks for none: only the welcome tells whether WebRTC can
+show the camera. Right after the welcome a stream selection asks for them where needed, so a
+camera without WebRTC gets `"camera": true` at once; a hello repeated while the link is lost
+carries the session's streams. The selection names one of the robot's `cameras`: its first when
+the one named before (on another robot) is not among them. The robot confirms no selection, so
+while the camera frames are asked for and none came for 2 s since the last ask, the handheld
+sends the same selection again; a robot takes it as nothing new.
 
 The handheld marks its datagrams DSCP EF (TOS byte `0xB8`), so Wi-Fi sends them in its voice
-queue (WMM). Driving stays one UDP datagram per message, unacknowledged: there is nothing faster
-on a LAN.
+queue (WMM). A robot may mark its replies EF as well; the segments (types 2-4: camera frames,
+lidar scans, the route) stay best effort, and so does the WebRTC video. Driving stays one UDP
+datagram per message, unacknowledged: there is nothing faster on a LAN.
 
 ## 6. Segments
 

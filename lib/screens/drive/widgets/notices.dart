@@ -10,12 +10,15 @@ import '../drive_controller.dart';
 import 'avoidance_banner.dart';
 import 'docking_banner.dart';
 import 'estop_banner.dart';
+import 'link_overlay.dart';
 import 'mode_switch.dart';
 import 'status_pill.dart';
+import 'stop_banner.dart';
 
 /// The camera choice (when the camera is the big view), the recording or patrol state, the
-/// docking, the e-stop, obstacle avoidance off, why the robot does not move as asked, a missing
-/// controller and the last message.
+/// docking, the e-stop or a STOP the robot has not confirmed (one banner at a time), obstacle
+/// avoidance off, why the robot does not move as asked, a missing controller and the last
+/// message.
 class Notices extends StatelessWidget {
   const Notices({super.key, required this.c, required this.mapMain});
 
@@ -90,7 +93,18 @@ class Notices extends StatelessWidget {
             padding: const EdgeInsets.only(bottom: 8),
             child: DockingBanner(c: c),
           ),
-        if (client.state.estop)
+        // STOP pressed and not confirmed: always, as the e-stop banner, and instead of it. A state
+        // with the e-stop from before the press does not confirm the press, and the two banners
+        // would contradict each other; a state after the press confirms it, and the e-stop banner
+        // takes over. Where the link overlay blurs the screen, the overlay shows it.
+        if (client.unconfirmedStop case final press?) ...[
+          if (!LinkOverlay.blurs(client.status))
+            Padding(
+              key: const ValueKey('stop-unconfirmed'),
+              padding: const EdgeInsets.only(bottom: 8),
+              child: StopBanner(c: c, press: press),
+            ),
+        ] else if (client.state.estop)
           Padding(
             key: const ValueKey('estop'),
             padding: const EdgeInsets.only(bottom: 8),

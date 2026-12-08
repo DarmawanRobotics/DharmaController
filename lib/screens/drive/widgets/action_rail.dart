@@ -48,7 +48,11 @@ class ActionRail extends StatelessWidget {
           return Column(
             children: [
               const SizedBox(height: pad),
-              EStopButton(engaged: client.state.estop, onPressed: c.estop, size: stop),
+              EStopButton(
+                engaged: client.state.estop,
+                onPressed: () => c.estop(StopSource.screen),
+                size: stop,
+              ),
               const SizedBox(height: 8),
               Expanded(
                 child: SingleChildScrollView(

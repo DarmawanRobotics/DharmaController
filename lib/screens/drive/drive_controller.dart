@@ -218,14 +218,28 @@ class DriveController extends ChangeNotifier {
   }
 
   /// Streams for the settings (here or on the settings page) and the link. The camera comes over
-  /// WebRTC when the robot offers it, as JPEG frames until that plays and whenever it fails.
-  void syncStreams() {
+  /// WebRTC when the robot offers it for this camera, and as JPEG frames only where WebRTC shows
+  /// nothing: a camera it cannot play, and its gaps ([WebRtcVideo.needsJpeg]: after a failure
+  /// until a frame plays again, and once an attempt has gone 2 s without one). The JPEG frames
+  /// cost the robot an encoder and the bridge the sealing of every frame.
+  void syncStreams() => syncStreamsOf(s);
+
+  /// [syncStreams] for the session of [s], with or without a drive screen: the start screen asks
+  /// for the streams at the robot's welcome, so a robot without WebRTC gets the JPEG frames at
+  /// once, not after the drive screen's first frame.
+  static void syncStreamsOf(Services s) {
     final settings = s.settings;
-    // the first camera before any choice, so the robot streams the default one
-    final cameras = offer.cameras;
-    if (client.cameraName.isEmpty && cameras.isNotEmpty && client.isLive) {
-      client.cameraName = cameras.first.id;
-    }
+    final client = s.client;
+    // the first camera before any choice, so the robot streams the default one; also instead of
+    // a camera this robot does not have (one picked on the robot before), which would get neither
+    // WebRTC nor JPEG frames of its own. The robot hears of it even when no stream changes.
+    final cameras = RobotOffer(s).cameras;
+    final renamed =
+        cameras.isNotEmpty && client.isLive && !cameras.any((c) => c.id == client.cameraName);
+    if (renamed) client.cameraName = cameras.first.id;
+    (bool, bool, bool, double) asked() =>
+        (client.cameraEnabled, client.videoEnabled, client.lidarEnabled, client.cameraFps);
+    final before = asked();
     // WebRTC carries each camera the robot names a path for (else its default camera only); the
     // others come as JPEG frames
     final onDefault = cameras.isEmpty || client.cameraName == cameras.first.id;
@@ -244,9 +258,12 @@ class DriveController extends ChangeNotifier {
     if (target == null) {
       s.video.want(null, '');
     } else {
-      s.video.want(target.endpoint, target.token, user: target.user);
+      s.video.want(target.endpoint, target.token, user: target.user, camera: client.cameraName);
     }
-    final jpeg = settings.video && s.video.renderer == null; // what the camera view can show
+    // none before the robot's welcome says whether WebRTC carries the camera: the hello of a
+    // session (a retry and a resume too) asks for none, the selection after the welcome for those
+    // needed; the hellos while the link is lost keep what the session asked for
+    final jpeg = settings.video && client.isLive && (target == null || s.video.needsJpeg);
     final webrtc = target != null;
     if (client.cameraEnabled != jpeg ||
         client.videoEnabled != webrtc ||
@@ -258,6 +275,10 @@ class DriveController extends ChangeNotifier {
         lidar: settings.lidar,
         fps: settings.cameraFps,
       );
+    } else if (renamed && asked() == before) {
+      // no stream changed, here nor in the video's listeners meanwhile (the video starting calls
+      // this again): the same streams go out with the camera
+      client.setStreams();
     }
   }
 
@@ -275,6 +296,8 @@ class DriveController extends ChangeNotifier {
     final result = await client.command(name, args);
     if (!mounted) return result;
     _update(() => busy.remove(key));
+    // dropped by what came after it (a release by a STOP): the STOP's own toast stays
+    if (result.cancelled) return result;
     if (!result.ok || !quiet) {
       final text = label ?? name;
       show(
@@ -296,10 +319,13 @@ class DriveController extends ChangeNotifier {
     run('trip_reset', label: s.t('trip_reset'));
   }
 
-  void estop() {
+  /// STOP from the screen, a key, a gamepad or a keyboard ([source]): the stop goes out first,
+  /// then the haptic and the toast.
+  void estop(StopSource source) {
+    final result = client.estop(source: source);
     HapticFeedback.heavyImpact();
     show(Toast(s.t('estop_sent'), color: Palette.stop, icon: Icons.pan_tool_rounded));
-    client.estop().then((result) {
+    result.then((result) {
       if (mounted && !result.ok) {
         show(Toast('E-stop: ${result.message}', color: Palette.stop, icon: Icons.error_rounded));
       }
@@ -382,10 +408,17 @@ class DriveController extends ChangeNotifier {
     });
   }
 
+  /// Switches to camera [id]. The robot hears of it once, with the streams the new camera needs:
+  /// none of its JPEG frames while its WebRTC may still play in time.
   void pickCamera(String id) {
     if (id == client.cameraName) return;
-    client.setStreams(cameraName: id);
+    (bool, bool, bool, double) asked() =>
+        (client.cameraEnabled, client.videoEnabled, client.lidarEnabled, client.cameraFps);
+    final before = asked();
+    client.cameraName = id; // goes out with the streams syncStreams asks for
     syncStreams();
+    // no stream changed, so syncStreams sent nothing: the same ones go out with the new camera
+    if (asked() == before) client.setStreams();
   }
 
   /// Takes the PTZ camera's pose into the route being recorded, at the robot's place now.
