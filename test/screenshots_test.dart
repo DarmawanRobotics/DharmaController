@@ -422,6 +422,28 @@ void main() {
   });
 
   testWidgets(
+    'main screen: the S10\'s gait menu once its driver offers the vendor\'s regular gaits',
+    skip: !_enabled,
+    (tester) async {
+      final services = await _services(
+        tester,
+        welcome: {
+          ..._s10Welcome,
+          'robot_commands': [
+            ...(_s10Welcome['robot_commands'] as List),
+            'basic_gait',
+            'stairs_regular_gait',
+          ],
+        },
+      );
+      services.client.state = RobotState.fromJson(_state(mode: 'remote', nav: 'NAV_INACTIVE'));
+      await _show(tester, DriveScreen(services: services));
+      await _openGaits(tester);
+      await _save(tester, '16_s10_regular_gaits');
+    },
+  );
+
+  testWidgets(
     'main screen: the S10 on its charging program, charging and advanced open',
     skip: !_enabled,
     (tester) async {
