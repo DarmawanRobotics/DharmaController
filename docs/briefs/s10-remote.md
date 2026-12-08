@@ -64,6 +64,24 @@ The robot side (Dharma bridge, mux, s10 driver) is done separately; only use wha
    Answer ok `renamed <file> to <new file>` with `data: {"file": "<new file>"}`; refused for a
    bad name, a name already taken, an unknown file, or a route recording or being driven. Then
    send `list_routes` again.
+9. **Charging from a charging point** (Dharma docking, every robot), only when `welcome.commands`
+   has `dock_start`:
+   - Site/routes screen, "Set charging point here": `{"name": "mark_dock", "args": {}}`. The
+     operator first parks the robot just in front of the dock, facing it; the bridge stores the
+     robot's pose in the active site. Answer ok `charging point set` with
+     `data: {"x", "y", "yaw"}`; refused when not localized or no site loaded. Confirm first.
+   - Drive screen, a charging menu (not the main rail), each with a confirm:
+     "Dock" `{"name": "dock_start", "args": {}}`: the robot drives to the charging point (normal
+     safety), turns to its heading, then starts the robot's own charging program (S10: the
+     vendor auto-charge) and leaves it alone. "Undock" `{"name": "dock_stop", "args": {}}`: the
+     robot's own program leaves the dock and Dharma waits until it is done. "Batal"
+     `{"name": "dock_cancel", "args": {}}`.
+   - Show `state.docking` = `{"state", "message", "charging"}`; state is one of `idle`, `going`
+     (to the charging point), `aligning`, `program` (the robot's own docking/charging program
+     runs; Dharma does not interfere), `docked`, `undocking`, `failed`. A banner with the
+     message while not `idle`; during `program` and `undocking` send no drive commands (sticks
+     and mode switch off, the e-stop stays).
+   - Move the raw `robot_command` `dock`/`undock` to an advanced menu.
 
 ## Build and check
 
