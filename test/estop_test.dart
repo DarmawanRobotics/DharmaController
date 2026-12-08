@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/services.dart';
+import 'package:flutter_teleop/input/gamepad_input.dart';
 import 'package:flutter_teleop/input/skydroid_input.dart';
 import 'package:flutter_teleop/net/teleop_client.dart';
 import 'package:flutter_teleop/screens/drive/drive_input.dart';
@@ -11,6 +12,7 @@ import 'package:flutter_teleop/screens/drive/widgets/action_rail.dart';
 import 'package:flutter_teleop/theme/theme.dart';
 import 'package:flutter_teleop/widgets/estop_button.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gamepads/gamepads.dart' show GamepadButton;
 import 'package:material_ui/material_ui.dart';
 
 import 'support/loop_robot.dart' show controllerFor;
@@ -88,6 +90,14 @@ class PressClient extends TeleopClient {
     log.add('estop ${source.name}');
     return Future.value(const CommandResult(true, 'e-stop engaged', null, true));
   }
+}
+
+/// A gamepad whose button presses the test makes.
+class PadInput extends GamepadInput {
+  final pad = StreamController<GamepadButton>.broadcast();
+
+  @override
+  Stream<GamepadButton> get presses => pad.stream;
 }
 
 void main() {
@@ -360,7 +370,9 @@ void main() {
       return null;
     });
     addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
-    final c = await controllerFor(tester, PressClient(log));
+    final gamepad = PadInput();
+    addTearDown(gamepad.pad.close);
+    final c = await controllerFor(tester, PressClient(log), gamepad: gamepad);
     // a toast when a new one goes up: the controller notifies again while one shows
     Object? shown;
     c.addListener(() {
@@ -400,5 +412,11 @@ void main() {
     ]);
     await tester.pump();
     expect(log, ['estop key', 'haptic', 'toast']);
+
+    // gamepad B, through the drive input as a pad's press comes (a microtask later)
+    log.clear();
+    gamepad.pad.add(GamepadButton.b);
+    await tester.pump();
+    expect(log, ['estop gamepad', 'haptic', 'toast']);
   });
 }
