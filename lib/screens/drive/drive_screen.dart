@@ -18,6 +18,7 @@ import 'drive_input.dart';
 import 'drive_layout.dart';
 import 'widgets/action_drawer.dart';
 import 'widgets/action_rail.dart';
+import 'widgets/gait_menu.dart';
 import 'widgets/bottom_bar.dart';
 import 'widgets/camera_badges.dart';
 import 'widgets/info_strip.dart';
@@ -173,6 +174,8 @@ class _DriveScreenState extends State<DriveScreen> {
       onZoom: c.setCameraZoom,
       label: mapMain ? camera?.label(s.settings.language) : null,
       badges: mapMain ? cameraBadges(c, compact: true) : [?videoBadge(c)],
+      // the big picture: over the bottom bar and the line of figures above it
+      badgeInset: mapMain ? 8 : DriveLayout.bottomHeight + 28,
     );
     final map = MapView(
       viewport: c.viewport,
@@ -300,6 +303,25 @@ class _DriveScreenState extends State<DriveScreen> {
           right: DriveLayout.railWidth + 4,
           top: viewTop,
           child: Notices(c: c, mapMain: mapMain),
+        ),
+
+        // the robot's gaits behind "Gait", sliding out of the rail like the actions
+        AnimatedPositioned(
+          key: const ValueKey('gaits'),
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          top: viewTop,
+          bottom: DriveLayout.bottomHeight,
+          right: c.gaitsOpen ? DriveLayout.railWidth : -320,
+          width: 300,
+          child: IgnorePointer(
+            ignoring: !c.gaitsOpen,
+            child: AnimatedOpacity(
+              duration: const Duration(milliseconds: 160),
+              opacity: c.gaitsOpen ? 1 : 0,
+              child: GaitMenu(c: c),
+            ),
+          ),
         ),
 
         // the robot's actions behind "More", sliding out of the rail

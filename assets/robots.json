@@ -88,9 +88,9 @@
         { "id": "ptz", "label": { "id": "PTZ", "en": "PTZ" }, "ptz": true, "dual": true }
       ],
       "actions": {
-        "basic": ["stand_up", "sit_down", "flat_gait", "control_right"],
+        "basic": ["stand_up", "sit_down", "control_right"],
         "more": [
-          { "group": "gait", "items": ["stairs_gait"] },
+          { "group": "gait", "items": ["flat_gait", "stairs_gait"] },
           { "group": "system", "items": ["emergency_stop"] },
           { "group": "charge", "items": ["dock", "undock"] }
         ]

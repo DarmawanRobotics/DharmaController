@@ -507,7 +507,8 @@ class TeleopClient extends ChangeNotifier {
           _lastPing = now;
           _send(Ping(now.millisecondsSinceEpoch));
         }
-        if (_driving && now.difference(_lastJoy) >= _joyEvery) {
+        // half a tick early is on time: the timer fires a little late, a whole tick later is 30 Hz
+        if (_driving && now.difference(_lastJoy) >= _joyEvery - _tick ~/ 2) {
           _sendJoy(now);
         }
         if (_ptzMoving) _sendPtz(); // held: keep it going, the robot stops it when this ends
@@ -536,7 +537,8 @@ class TeleopClient extends ChangeNotifier {
       final every = pending.accepted
           ? const Duration(seconds: 1)
           : (pending.name == 'estop' ? _estopEvery : const Duration(milliseconds: 250));
-      if (now.difference(pending.lastSent) >= every) _sendCommand(pending);
+      // half a tick early is on time (the timer fires a little late): a STOP goes every tick
+      if (now.difference(pending.lastSent) >= every - _tick ~/ 2) _sendCommand(pending);
     }
   }
 

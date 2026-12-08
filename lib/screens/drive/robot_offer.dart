@@ -39,15 +39,35 @@ class RobotOffer {
     return offered.isEmpty || offered.contains(name);
   }
 
-  /// The four on the rail; dock and undock never (they leave navigation mode).
+  /// The profile's basic actions it offers, but no gait (they have a menu of their own) and
+  /// neither dock nor undock (they leave navigation mode).
   List<RobotAction> get basicActions => [
     for (final ref in profile.basic)
       if (offers(ref.name) && !_offRail(ref.name)) actionOf(ref),
-  ];
+  ].where((action) => action.gait == null).toList();
+
+  /// The ones on the rail: four, or three beside the gait menu.
+  List<RobotAction> get railActions => basicActions.take(gaits.isEmpty ? 4 : 3).toList();
+
+  /// Its gaits and speed gears, in the profile's order and then the robot's own: one menu of
+  /// their own, apart from the actions.
+  List<RobotAction> get gaits {
+    final seen = <String>{};
+    return [
+      for (final ref in profile.basic) ?_offered(ref),
+      for (final group in profile.more)
+        for (final ref in group.items) ?_offered(ref),
+      for (final name in client.welcome?.robotCommands ?? const <String>[]) robotAction(name),
+    ].where((action) => action.gait != null && seen.add(action.name)).toList();
+  }
+
+  RobotAction? _offered(ActionRef ref) => offers(ref.name) ? actionOf(ref) : null;
 
   static bool _offRail(String name) => leavesNavigation.contains(name);
 
-  /// The rest, in their groups; what the robot offers beyond its profile goes to "other".
+  /// The rest, in their groups, without the gaits; what the robot offers beyond its profile goes
+  /// to "other". When the robot offers Dharma's docking (`dock_start`), its own charging commands
+  /// (the group "charge") are the advanced way: the group "advanced".
   List<(String, List<RobotAction>)> get moreActions {
     final profile = this.profile;
     final listed = {
@@ -56,20 +76,21 @@ class RobotOffer {
       for (final group in profile.more)
         for (final ref in group.items) ref.name,
     };
+    final docking = client.welcome?.has('dock_start') ?? false;
     final groups = <(String, List<RobotAction>)>[
       for (final group in profile.more)
         (
-          group.id,
+          docking && group.id == 'charge' ? 'advanced' : group.id,
           [
             for (final ref in group.items)
               if (offers(ref.name)) actionOf(ref),
-          ],
+          ].where((action) => action.gait == null).toList(),
         ),
     ];
     final others = [
       for (final name in client.welcome?.robotCommands ?? const <String>[])
         if (!listed.contains(name)) robotAction(name),
-    ];
+    ].where((action) => action.gait == null).toList();
     return [
       for (final group in groups)
         if (group.$2.isNotEmpty) group,

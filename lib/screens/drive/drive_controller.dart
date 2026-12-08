@@ -64,6 +64,15 @@ class DriveController extends ChangeNotifier {
   /// The drawer with every action of the robot is open.
   bool actionsOpen = false;
 
+  /// Its advanced part (the robot's own raw commands) is open.
+  bool advancedOpen = false;
+
+  /// The gait menu (the robot's gaits and speed gears, apart from its actions) is open.
+  bool gaitsOpen = false;
+
+  /// The gait last switched to from this screen (the robot does not report its gait).
+  String? lastGait;
+
   /// How far the big camera picture is pinched in (1: whole).
   double cameraZoom = 1;
 
@@ -98,10 +107,29 @@ class DriveController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Opens or closes the drawer with every action of the robot.
-  void toggleActions() => _update(() => actionsOpen = !actionsOpen);
+  /// Opens or closes the drawer with every action of the robot (the gait menu closes).
+  void toggleActions() => _update(() {
+    actionsOpen = !actionsOpen;
+    gaitsOpen = false;
+    if (!actionsOpen) advancedOpen = false;
+  });
 
-  void closeActions() => _update(() => actionsOpen = false);
+  void closeActions() => _update(() {
+    actionsOpen = false;
+    advancedOpen = false;
+  });
+
+  /// Opens or closes the drawer's advanced part.
+  void toggleAdvanced() => _update(() => advancedOpen = !advancedOpen);
+
+  /// Opens or closes the gait menu (the actions drawer closes).
+  void toggleGaits() => _update(() {
+    gaitsOpen = !gaitsOpen;
+    actionsOpen = false;
+    advancedOpen = false;
+  });
+
+  void closeGaits() => _update(() => gaitsOpen = false);
 
   /// The big camera picture was pinched to [scale].
   void setCameraZoom(double scale) {
@@ -274,9 +302,7 @@ class DriveController extends ChangeNotifier {
   /// Whether [action] waits while the robot's own docking program has the robot: standing up,
   /// sitting down, the gaits and taking control.
   static bool movesRobot(RobotAction action) =>
-      _motion.contains(action.name) ||
-      action.name.contains('gait') ||
-      const {'crawl_forward', 'slow_speed', 'normal_speed', 'fast_speed'}.contains(action.name);
+      _motion.contains(action.name) || action.gait != null || action.name.contains('gait');
 
   /// Says why a command waits: the robot's own docking program has the robot.
   void _sayDockLocked() =>
@@ -412,11 +438,11 @@ class DriveController extends ChangeNotifier {
       );
       if (!ok || !mounted) return;
     }
-    if (client.welcome?.has('robot_command') ?? false) {
-      await run('robot_command', args: {'name': action.name}, label: label, busyAs: action.name);
-    } else {
-      await run(action.name, label: label);
-    }
+    final result = client.welcome?.has('robot_command') ?? false
+        ? await run('robot_command', args: {'name': action.name}, label: label, busyAs: action.name)
+        : await run(action.name, label: label);
+    // the gait menu lights the gait switched to last
+    if (result.ok && action.gait != null && mounted) _update(() => lastGait = action.name);
   }
 
   /// The robot offers charging from the site's charging point.

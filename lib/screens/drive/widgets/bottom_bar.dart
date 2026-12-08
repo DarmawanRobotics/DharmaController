@@ -170,18 +170,22 @@ class BottomBar extends StatelessWidget {
         height: 52,
         padding: const EdgeInsets.symmetric(horizontal: 6),
         decoration: glassBox(s.settings.panelOpacity),
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ModeSwitch(c: c),
-              divider(),
-              ...tools,
-              if (tools.isNotEmpty) divider(),
-              tool(Icons.settings_rounded, s.t('act_settings'), onOpenSettings),
-            ],
-          ),
+        // AUTO / REMOTE and the settings stay put; only the tools between them scroll
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ModeSwitch(c: c),
+            divider(),
+            Flexible(
+              child: SingleChildScrollView(
+                key: const ValueKey('bar-tools'),
+                scrollDirection: Axis.horizontal,
+                child: Row(mainAxisSize: MainAxisSize.min, children: tools),
+              ),
+            ),
+            if (tools.isNotEmpty) divider(),
+            tool(Icons.settings_rounded, s.t('act_settings'), onOpenSettings),
+          ],
         ),
       ),
     );

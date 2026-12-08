@@ -25,8 +25,11 @@ Drive it, see through its cameras, teach it a route and let it patrol.
 
 ## What it does
 
-- **Drive.** Left stick drives and strafes, right stick turns. Three speed levels, and the
-  robot's own actions (stand up, sit down, gaits) one tap away.
+- **Drive.** Left stick drives and strafes, right stick turns, with an expo curve for fine
+  control. Three speed levels, the robot's own actions (stand up, sit down) one tap away, and its
+  gaits in a menu of their own.
+- **Charge.** On a robot with Dharma's docking: set the site's charging point, then Dock, Undock
+  or Cancel from the drive screen; while the robot's own charging program runs only STOP works.
 - **Stop.** A software e-stop on every page. It is released only by holding a button.
 - **See.** Live camera over WebRTC, about 0.1 s behind, with AprilTags and people boxed on
   the picture. Pan, tilt and zoom on robots with a PTZ camera.

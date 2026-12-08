@@ -13,7 +13,8 @@ void main() {
     for (final robot in robots) {
       expect(robot.host, matches(RegExp(r'^\d+\.\d+\.\d+\.\d+$')), reason: robot.id);
       expect(robot.cameras, isNotEmpty, reason: robot.id);
-      expect(robot.basic, hasLength(4), reason: '${robot.id}: four actions on the rail');
+      // four on the rail, or three beside the gait menu (the S10's gaits are all in it)
+      expect(robot.basic.length, inInclusiveRange(3, 4), reason: '${robot.id}: the rail');
       final all = [...robot.basic, for (final g in robot.more) ...g.items];
       final names = all.map((a) => a.name).toList();
       expect(names.toSet(), hasLength(names.length), reason: '${robot.id}: an action twice');

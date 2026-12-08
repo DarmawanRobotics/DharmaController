@@ -164,9 +164,15 @@ void main() {
         video: WebRtcVideo(),
       ),
     );
-    expect(offer.basicActions.firstWhere((a) => a.name == 'flat_gait').gait, Gait.flat);
-    final (_, gaits) = offer.moreActions.firstWhere((group) => group.$1 == 'gait');
-    expect(gaits.single.gait, Gait.stairs);
+    // the gaits have a menu of their own: in it, in order, and nowhere among the actions
+    expect(offer.gaits.map((a) => (a.name, a.gait)), [
+      ('flat_gait', Gait.flat),
+      ('stairs_gait', Gait.stairs),
+    ]);
+    expect(offer.basicActions.where((a) => a.gait != null), isEmpty);
+    expect([
+      for (final (_, actions) in offer.moreActions) ...actions.where((a) => a.gait != null),
+    ], isEmpty);
 
     final relabelled = offer.actionOf(const ActionRef('stairs_gait', labelEn: 'Stairs, slow'));
     expect((relabelled.label('en'), relabelled.gait), ('Stairs, slow', Gait.stairs));

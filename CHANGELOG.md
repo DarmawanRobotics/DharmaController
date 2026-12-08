@@ -8,6 +8,11 @@ All notable changes to this app are written down here. The format follows
 
 ### Added
 
+- A gait menu: the robot's gaits and speed gears are behind the rail's Gait button, apart from its
+  actions, each with its own drawn glyph (flat, stairs, slope, rough ground, silent, crawl, the
+  three speed gears); the one switched to last is lit, and the rail's button shows it. The actions
+  drawer has no gaits any more. With a gait menu the rail keeps three basic actions (the fourth is
+  in the drawer).
 - The robot computer's memory in the info strip: `RAM 47%`, or `RAM 7.3/7.6 GB` when the robot
   sends only gigabytes (`state.health`: `ram`, `ram_used`, `ram_total`). The line turns to the
   caution colour when the CPU or the RAM reaches 90 % (or the hottest zone 80 °C, as before).
@@ -34,9 +39,10 @@ All notable changes to this app are written down here. The format follows
   they only showed on the drive screen under it.
 
 - A big AUTO / REMOTE switch on the drive screen, from the robot's `state.mode`, sending
-  `set_mode`; START, the H12's A key, M on a keyboard and the stick takeover still work. Beside it
-  why the robot does not move: "Terhalang" (Blocked) when its protective field reads `stop` or
-  `limited`, "Sensor" when it reads `stale` or `blind`.
+  `set_mode`; START, the H12's A key, M on a keyboard and the stick takeover still work. In REMOTE
+  a chip over the picture says why the robot does not move as asked: "Terhalang" (Blocked) when
+  its protective field reads `stop`, "Diperlambat" (Slowed) for `limited`, "Sensor" for `stale` or
+  `blind`.
 - Obstacle avoidance in REMOTE can be turned off and on from the drive screen, when the robot
   offers `remote_avoidance` (`{"on": false}` / `{"on": true}`). Turning it off asks first ("the
   robot does not stop for obstacles in Remote mode; the e-stop and the speed limits stay on").
@@ -45,8 +51,9 @@ All notable changes to this app are written down here. The format follows
 - The camera badge says how the picture comes: WebRTC, or JPEG (while WebRTC starts or after it
   failed).
 - The S10 driver's commands have their labels: `flat_gait` (Gait datar), `stairs_gait` (Gait
-  tangga), `dock` (Ke dock), `undock` (Keluar dock). The S10 rail shows Berdiri, Duduk, Gait datar
-  and Ambil kendali; the stairs gait, the motor stop and the dock are behind More.
+  tangga), `dock` (Dock bawaan), `undock` (Undock bawaan). The S10 rail shows Berdiri, Duduk,
+  Ambil kendali and the gait menu; the motor stop and the charging are behind More, the robot's
+  own dock and undock under Advanced.
 - While a robot is connected the app holds an Android Wi-Fi lock (`WIFI_MODE_FULL_LOW_LATENCY`,
   else `WIFI_MODE_FULL_HIGH_PERF`), so Wi-Fi power save cannot hold a datagram back; the screen
   stays on as before. The app asks for the `WAKE_LOCK` permission for it.
@@ -103,6 +110,14 @@ All notable changes to this app are written down here. The format follows
 
 ### Fixed
 
+- The joystick repeats at 50 Hz and an unanswered STOP goes out every 20 ms, as meant: half a tick
+  early now counts as on time (the timer fires a little late, so they went every other tick, about
+  30 Hz).
+- The bottom bar keeps AUTO / REMOTE and Settings in view; only the tools between them scroll (on
+  the Retroid the switch pushed Settings out).
+- Why the robot does not move (Terhalang, Diperlambat, Sensor) shows over the picture in REMOTE,
+  so the bar's buttons no longer jump when the protective field changes.
+- The camera badge (WebRTC / JPEG) sits above the bottom bar, not under it.
 - A STOP is no longer dropped when the robot does not answer it in time. Only an answer of the
   robot (or its report of the stop) settles the STOP; until then the sticks send nothing but zero,
   and the STOP goes out again: when the telemetry comes back, not only when a new session starts,

@@ -22,6 +22,7 @@ import 'package:flutter_teleop/protocol/messages.dart';
 import 'package:flutter_teleop/robots/robots.dart';
 import 'package:flutter_teleop/screens/connect/connect_screen.dart';
 import 'package:flutter_teleop/screens/drive/drive_screen.dart';
+import 'package:flutter_teleop/screens/drive/widgets/action_drawer.dart';
 import 'package:flutter_teleop/screens/patrol/patrol_screen.dart';
 import 'package:flutter_teleop/screens/routes/routes_screen.dart';
 import 'package:flutter_teleop/screens/settings/settings_screen.dart';
@@ -268,13 +269,32 @@ Future<void> _save(WidgetTester tester, String name) async {
 
 /// Taps More on the rail, lets the drawer with every action slide out and scrolls it to its
 /// gaits.
-Future<void> _openActions(WidgetTester tester) async {
+Future<void> _openActions(WidgetTester tester, {bool advanced = false}) async {
   await tester.tap(find.text('MORE'));
   // the slide starts on the next frame
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 400));
-  await Scrollable.ensureVisible(tester.element(find.text('GAIT & SPEED')));
+  if (advanced) {
+    // the drawer's list builds what it shows: scroll down to the folded part, open it
+    final advancedTitle = find.byKey(const ValueKey('drawer-advanced'));
+    final list = find.descendant(of: find.byType(ActionDrawer), matching: find.byType(Scrollable));
+    await tester.scrollUntilVisible(advancedTitle, 80, scrollable: list);
+    await tester.tap(advancedTitle);
+    await tester.pump();
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('drawer-dock_start')),
+      -80,
+      scrollable: list,
+    );
+    await tester.drag(list, const Offset(0, -60));
+    await tester.pump();
+  }
+}
+
+Future<void> _openGaits(WidgetTester tester) async {
+  await tester.tap(find.byKey(const ValueKey('rail-gaits')));
   await tester.pump();
+  await tester.pump(const Duration(milliseconds: 400));
 }
 
 void main() {
@@ -390,6 +410,31 @@ void main() {
     await _show(tester, DriveScreen(services: services));
     await _save(tester, '12_s10_avoidance_off');
   });
+
+  testWidgets('main screen: the S10\'s gait menu', skip: !_enabled, (tester) async {
+    final services = await _services(tester, welcome: _s10Welcome);
+    services.client.state = RobotState.fromJson(
+      _state(mode: 'remote', nav: 'NAV_INACTIVE', field: 'limited'),
+    );
+    await _show(tester, DriveScreen(services: services));
+    await _openGaits(tester);
+    await _save(tester, '14_s10_gaits');
+  });
+
+  testWidgets(
+    'main screen: the S10 on its charging program, charging and advanced open',
+    skip: !_enabled,
+    (tester) async {
+      final services = await _services(tester, welcome: _s10Welcome);
+      services.client.state = RobotState.fromJson({
+        ..._state(mode: 'auto', nav: 'NAV_INACTIVE'),
+        'docking': {'state': 'program', 'message': 'auto-charge running', 'charging': true},
+      });
+      await _show(tester, DriveScreen(services: services));
+      await _openActions(tester, advanced: true);
+      await _save(tester, '15_s10_docking');
+    },
+  );
 
   testWidgets('main screen: the L1W with every action open', skip: !_enabled, (tester) async {
     final services = await _services(tester, welcome: {..._l1wWelcome, 'robot': 'l1w'});

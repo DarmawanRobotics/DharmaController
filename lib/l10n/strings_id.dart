@@ -365,6 +365,12 @@ const stringsId = <String, String>{
   'stop_dwell_value': 'Lama di titik stop: {s} dtk',
   'patrol_hint': 'Patroli sedang jalan: jeda dulu untuk menyetir',
   'group_charge': 'Pengisian daya',
+  'gait_menu': 'Gait',
+  'gait_menu_title': 'Pilih gait',
+  'gait_locked': 'Robot di program cas: gait dikunci sampai selesai',
+  'group_advanced': 'Lanjutan',
+  'advanced_hint':
+      'Perintah bawaan robot, tanpa titik cas Dharma. Robot keluar dari mode navigasi.',
   'section_system': 'Sistem',
   'section_about': 'Tentang',
   'about_app': 'Aplikasi',

@@ -136,8 +136,8 @@ const _known = <RobotAction>[
     gait: Gait.flat,
   ),
   RobotAction('stairs_gait', Icons.stairs_rounded, 'Gait tangga', 'Stairs gait', gait: Gait.stairs),
-  RobotAction('dock', Icons.ev_station_rounded, 'Ke dock', 'Dock', confirm: true),
-  RobotAction('undock', Icons.logout_rounded, 'Keluar dock', 'Undock', confirm: true),
+  RobotAction('dock', Icons.ev_station_rounded, 'Dock bawaan', 'Own dock', confirm: true),
+  RobotAction('undock', Icons.logout_rounded, 'Undock bawaan', 'Own undock', confirm: true),
   RobotAction('emergency_stop', Icons.dangerous_rounded, 'Stop motor', 'Motor stop', confirm: true),
 ];
 

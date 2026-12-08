@@ -10,10 +10,12 @@ import '../drive_controller.dart';
 import 'avoidance_banner.dart';
 import 'docking_banner.dart';
 import 'estop_banner.dart';
+import 'mode_switch.dart';
 import 'status_pill.dart';
 
 /// The camera choice (when the camera is the big view), the recording or patrol state, the
-/// docking, the e-stop, a missing controller and the last message.
+/// docking, the e-stop, obstacle avoidance off, why the robot does not move as asked, a missing
+/// controller and the last message.
 class Notices extends StatelessWidget {
   const Notices({super.key, required this.c, required this.mapMain});
 
@@ -28,6 +30,7 @@ class Notices extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final status = StatusPill.of(c);
+    final holdBack = ModeSwitch.holdBack(client.state);
     final cameras = c.offer.cameras;
     final camera = c.offer.camera;
     final language = s.settings.language;
@@ -98,6 +101,16 @@ class Notices extends StatelessWidget {
             key: const ValueKey('avoidance-off'),
             padding: const EdgeInsets.only(bottom: 8),
             child: AvoidanceBanner(c: c),
+          ),
+        // driving in REMOTE: why the robot does not move as asked (the status bar's field cell
+        // says it too, also with the warnings off)
+        if (s.settings.showWarnings && client.state.remote && holdBack != null)
+          IgnorePointer(
+            key: const ValueKey('hold-back'),
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: HoldBackChip(s: s, why: holdBack, scale: client.state.speedScale),
+            ),
           ),
         IgnorePointer(
           key: const ValueKey('toast'),

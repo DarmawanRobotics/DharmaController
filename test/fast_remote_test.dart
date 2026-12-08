@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_teleop/net/teleop_client.dart';
 import 'package:flutter_teleop/protocol/welcome.dart';
 import 'package:flutter_teleop/robots/robot_actions.dart';
+import 'package:flutter_teleop/robots/robots.dart';
 import 'package:flutter_teleop/screens/drive/widgets/mode_switch.dart';
 import 'package:flutter_teleop/protocol/robot_state.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -57,7 +59,7 @@ void main() {
     robot.received.clear();
     await Future<void>.delayed(const Duration(seconds: 1));
     // 50 at 50 Hz; a loaded test machine gets fewer, never more than the old 20 of 20 Hz
-    expect(robot.of('joy').length, greaterThan(25));
+    expect(robot.of('joy').length, greaterThan(35));
   });
 
   test('an unanswered STOP goes out every 20 ms', () async {
@@ -76,7 +78,7 @@ void main() {
     unawaited(client.estop());
     await Future<void>.delayed(const Duration(milliseconds: 400));
     // 20 at 50 Hz; the old 250 ms gave 2
-    expect(robot.of('cmd').where((m) => m['name'] == 'estop').length, greaterThan(8));
+    expect(robot.of('cmd').where((m) => m['name'] == 'estop').length, greaterThan(14));
   });
 
   testWidgets('a robot that offers robot_command gets the driver command inside it', (
@@ -104,6 +106,7 @@ void main() {
   });
 
   testWidgets('dock and undock ask first and are never on the rail', (tester) async {
+    setRobots(File('assets/robots.json').readAsStringSync());
     final client = CommandClient();
     final c = await controllerFor(tester, client);
     expect(robotAction('dock').confirm, isTrue);
@@ -124,11 +127,25 @@ void main() {
         'undock',
       ],
     });
-    final rail = c.offer.basicActions.map((a) => a.name);
-    expect(rail, isNot(contains('dock')));
-    expect(rail, isNot(contains('undock')));
-    final more = [for (final (_, actions) in c.offer.moreActions) ...actions.map((a) => a.name)];
-    expect(more, containsAll(['dock', 'undock']));
+    // the S10's own profile: its rail, its gaits in their own menu, dock and undock behind More
+    expect(c.offer.profile.id, 's10');
+    expect(c.offer.railActions.map((a) => a.name), ['stand_up', 'sit_down', 'control_right']);
+    expect(c.offer.gaits.map((a) => a.name), ['flat_gait', 'stairs_gait']);
+    final more = {
+      for (final (id, actions) in c.offer.moreActions) id: actions.map((a) => a.name).toList(),
+    };
+    expect(more, {
+      'system': ['emergency_stop'],
+      'charge': ['dock', 'undock'],
+    });
+
+    // with Dharma's own docking the robot's dock and undock are the advanced way
+    client.welcome = Welcome.fromJson({
+      'robot': 's10',
+      'commands': ['robot_command', 'dock_start', 'dock_stop', 'dock_cancel'],
+      'robot_commands': ['stand_up', 'sit_down', 'control_right', 'dock', 'undock'],
+    });
+    expect(c.offer.moreActions.map((group) => group.$1), ['advanced']);
   });
 
   testWidgets('obstacle avoidance off in REMOTE: asked first, then remote_avoidance', (
