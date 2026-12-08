@@ -10,6 +10,7 @@ import '../drive_controller.dart';
 import 'avoidance_banner.dart';
 import 'docking_banner.dart';
 import 'estop_banner.dart';
+import 'link_overlay.dart';
 import 'mode_switch.dart';
 import 'status_pill.dart';
 import 'stop_banner.dart';
@@ -95,14 +96,15 @@ class Notices extends StatelessWidget {
         // STOP pressed and not confirmed: always, as the e-stop banner, and instead of it. A state
         // with the e-stop from before the press does not confirm the press, and the two banners
         // would contradict each other; a state after the press confirms it, and the e-stop banner
-        // takes over.
-        if (client.unconfirmedStop case final press?)
-          Padding(
-            key: const ValueKey('stop-unconfirmed'),
-            padding: const EdgeInsets.only(bottom: 8),
-            child: StopBanner(c: c, press: press),
-          )
-        else if (client.state.estop)
+        // takes over. Where the link overlay blurs the screen, the overlay shows it.
+        if (client.unconfirmedStop case final press?) ...[
+          if (!LinkOverlay.blurs(client.status))
+            Padding(
+              key: const ValueKey('stop-unconfirmed'),
+              padding: const EdgeInsets.only(bottom: 8),
+              child: StopBanner(c: c, press: press),
+            ),
+        ] else if (client.state.estop)
           Padding(
             key: const ValueKey('estop'),
             padding: const EdgeInsets.only(bottom: 8),

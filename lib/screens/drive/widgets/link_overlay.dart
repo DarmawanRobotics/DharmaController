@@ -7,9 +7,10 @@ import '../../../net/teleop_client.dart';
 import '../../../theme/theme.dart';
 import '../../../widgets/glass.dart';
 import '../drive_controller.dart';
+import 'stop_banner.dart';
 
 /// Over everything while the robot is not connected: waiting for it, or why it cannot be
-/// reached and the way on (try again, leave).
+/// reached and the way on (try again, leave), with a STOP the robot has not confirmed above them.
 class LinkOverlay extends StatelessWidget {
   const LinkOverlay({super.key, required this.c, required this.onExit});
 
@@ -17,6 +18,12 @@ class LinkOverlay extends StatelessWidget {
 
   /// Leaves the robot.
   final VoidCallback onExit;
+
+  /// Whether the overlay blurs the whole screen at [status]: the robot refused the session or
+  /// cannot be reached. The notices under the blur cannot be read then, so the overlay shows a
+  /// STOP the robot has not confirmed itself, and the notices leave it out.
+  static bool blurs(LinkStatus status) =>
+      status == LinkStatus.denied || status == LinkStatus.busy || status == LinkStatus.unreachable;
 
   Services get s => c.s;
   TeleopClient get client => c.client;
@@ -61,7 +68,36 @@ class LinkOverlay extends StatelessWidget {
           LinkStatus.busy => (s.t('busy'), client.statusDetail),
           _ => (s.t('unreachable'), s.t('unreachable_hint', {'host': client.host})),
         };
-        // the picture blurred behind, the reason and the way on in front
+        final card = Glass(
+          color: Palette.veil.withAlpha(0xF2),
+          radius: 22,
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.wifi_off_rounded, color: Palette.caution, size: 26),
+              const SizedBox(height: 10),
+              Text(title, style: Txt.title),
+              if (hint.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Text(hint, style: Txt.body.copyWith(color: Palette.muted)),
+              ],
+              const SizedBox(height: 16),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton(onPressed: onExit, child: Text(s.t('disconnect'))),
+                  const SizedBox(width: 8),
+                  FilledButton(onPressed: client.retry, child: Text(s.t('retry'))),
+                ],
+              ),
+            ],
+          ),
+        );
+        // the picture blurred behind, the reason and the way on in front, and right above them a
+        // STOP the robot has not confirmed: sharp over the blur, clear of the card on a short
+        // screen too
         return BackdropFilter(
           filter: ui.ImageFilter.blur(sigmaX: 8, sigmaY: 8),
           child: ColoredBox(
@@ -69,32 +105,17 @@ class LinkOverlay extends StatelessWidget {
             child: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 400),
-                child: Glass(
-                  color: Palette.veil.withAlpha(0xF2),
-                  radius: 22,
-                  padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(Icons.wifi_off_rounded, color: Palette.caution, size: 26),
-                      const SizedBox(height: 10),
-                      Text(title, style: Txt.title),
-                      if (hint.isNotEmpty) ...[
-                        const SizedBox(height: 6),
-                        Text(hint, style: Txt.body.copyWith(color: Palette.muted)),
-                      ],
-                      const SizedBox(height: 16),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          TextButton(onPressed: onExit, child: Text(s.t('disconnect'))),
-                          const SizedBox(width: 8),
-                          FilledButton(onPressed: client.retry, child: Text(s.t('retry'))),
-                        ],
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (client.unconfirmedStop case final press?)
+                      Padding(
+                        key: const ValueKey('stop-unconfirmed'),
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: StopBanner(c: c, press: press),
                       ),
-                    ],
-                  ),
+                    card,
+                  ],
                 ),
               ),
             ),

@@ -1,9 +1,13 @@
+import 'package:flutter_teleop/input/skydroid_input.dart';
 import 'package:flutter_teleop/net/link_timing.dart';
 import 'package:flutter_teleop/net/teleop_client.dart';
 import 'package:flutter_teleop/screens/drive/drive_controller.dart';
+import 'package:flutter_teleop/screens/drive/drive_screen.dart';
 import 'package:flutter_teleop/screens/drive/widgets/hold_button.dart';
 import 'package:flutter_teleop/screens/drive/widgets/notices.dart';
+import 'package:flutter_teleop/screens/drive/widgets/stop_banner.dart';
 import 'package:flutter_teleop/theme/theme.dart';
+import 'package:flutter_teleop/widgets/glass.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -344,5 +348,47 @@ void main() {
     await link.heard();
     expect(banner, findsNothing);
     expect(estop, findsOneWidget);
+  });
+
+  testWidgets('busy, refused, unreachable: the banner above the overlay\'s blur, off its card', (
+    tester,
+  ) async {
+    addTearDown(tester.view.reset);
+    tester.view.devicePixelRatio = 1;
+    // in logical pixels: the Retroid Pocket (1334 x 750 at 2x) and the G12
+    for (final size in const [Size(667, 375), Size(753, 423)]) {
+      tester.view.physicalSize = size;
+      for (final status in const [LinkStatus.busy, LinkStatus.denied, LinkStatus.unreachable]) {
+        final reason = '${status.name} at $size';
+        // the controller's test disposes the client
+        final link = MemoryLink(tester, dispose: false);
+        final c = await controllerFor(tester, link.client);
+        await tester.runAsync(() => c.s.settings.update(language: 'en'));
+        link.client.status = status;
+        // a new screen each time, with its own controller on these services
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildTheme(),
+            home: DriveScreen(key: ValueKey(reason), services: c.s),
+          ),
+        );
+
+        // G12 key B: nothing can be sent, so the banner shows at once
+        final b = SkydroidInput.keyChannels[SkydroidKey.b]!;
+        c.s.skydroid.onEvent([
+          for (var channel = 1; channel <= 10; channel++) channel == b ? 1950 : 1500,
+        ]);
+        await tester.pump();
+        expect(banner, findsOneWidget, reason: reason);
+        expect(find.byType(StopBanner), findsOneWidget, reason: 'none under the blur, $reason');
+        expect(release, findsNothing, reason: 'no live link, $reason');
+        // on top where it shows, and clear of the card with the reason and the way on
+        final shown = tester.getRect(banner);
+        final hit = tester.hitTestOnBinding(shown.center).path.map((entry) => entry.target);
+        expect(hit, contains(tester.renderObject(find.byType(StopBanner))), reason: reason);
+        final card = find.ancestor(of: find.text(c.s.t('retry')), matching: find.byType(Glass));
+        expect(shown.overlaps(tester.getRect(card)), isFalse, reason: reason);
+      }
+    }
   });
 }
