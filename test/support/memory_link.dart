@@ -29,15 +29,22 @@ typedef Sent = ({Duration at, Map<String, dynamic> message, int? counter, bool l
 /// test does (controllerFor in loop_robot.dart).
 ///
 /// The client reads the wall clock: the fake time, moved by [wallStep]. [steady]: it counts time
-/// as the app does instead, on a [SteadyClock] started on that wall clock.
+/// as the app does instead, through the client's default clock, which the link swaps for a
+/// [SteadyClock] started on that wall clock until the test ends.
 class MemoryLink {
   MemoryLink(this.tester, {this.v2 = false, bool dispose = true, bool steady = false}) {
     final clock = tester.binding.clock;
     DateTime wall() => clock.now().add(wallStep);
     final from = clock.now();
-    client = TeleopClient(
-      now: steady ? SteadyClock(wall: wall, elapsed: () => clock.now().difference(from)).now : wall,
-    )..debugTransmit = _transmitted;
+    if (steady) {
+      final saved = TeleopClient.debugSteady;
+      TeleopClient.debugSteady = SteadyClock(
+        wall: wall,
+        elapsed: () => clock.now().difference(from),
+      );
+      addTearDown(() => TeleopClient.debugSteady = saved);
+    }
+    client = (steady ? TeleopClient() : TeleopClient(now: wall))..debugTransmit = _transmitted;
     if (v2) _robot = RobotV2(key: parseTeleopKey(_key)!, out: _toClient);
     final print = debugPrint;
     debugPrint = (message, {wrapWidth}) => message != null && message.startsWith('[timing]')

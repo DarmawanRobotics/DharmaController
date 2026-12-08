@@ -104,9 +104,11 @@ class TeleopClient extends ChangeNotifier {
 
   final DateTime Function() _now;
 
-  /// The clock of every client that was given none, started at its first reading.
-  static final _steady = SteadyClock();
-  static DateTime _steadyNow() => _steady.now();
+  /// The clock of every client that was given none, started at its first reading. A test swaps
+  /// it for one on its own time, to drive a client through this default.
+  @visibleForTesting
+  static SteadyClock debugSteady = SteadyClock();
+  static DateTime _steadyNow() => debugSteady.now();
 
   static const _helloConnecting = Duration(milliseconds: 300);
   static const _helloLost = Duration(seconds: 1);
