@@ -1,0 +1,213 @@
+import 'package:flutter_teleop/net/link_timing.dart';
+import 'package:flutter_teleop/net/teleop_client.dart';
+import 'package:flutter_teleop/screens/drive/drive_controller.dart';
+import 'package:flutter_teleop/screens/drive/widgets/hold_button.dart';
+import 'package:flutter_teleop/screens/drive/widgets/notices.dart';
+import 'package:flutter_teleop/theme/theme.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'support/loop_robot.dart' show controllerFor;
+import 'support/memory_link.dart';
+
+Duration ms(int n) => Duration(milliseconds: n);
+
+final banner = find.byKey(const ValueKey('stop-unconfirmed'));
+final release = find.descendant(of: banner, matching: find.byType(HoldButton));
+const unconfirmed = "STOP NOT CONFIRMED - use the robot's hardware stop";
+const refused = 'e-stop not confirmed by control/status';
+
+/// The drive screen's notices over a link in memory, and their controller. The robot answers only
+/// what the test makes it answer: everything else is dropped.
+Future<(MemoryLink, DriveController)> notices(WidgetTester tester, {bool warnings = true}) async {
+  final link = MemoryLink(tester, dispose: false); // the controller's test disposes the client
+  final c = await controllerFor(tester, link.client);
+  await tester.runAsync(
+    () => c.s.settings.update(language: 'en', showWarnings: warnings ? null : false),
+  );
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: buildTheme(),
+      home: Scaffold(
+        body: ListenableBuilder(
+          listenable: Listenable.merge([c, link.client, c.s.settings]),
+          builder: (context, _) => Notices(c: c, mapMain: true),
+        ),
+      ),
+    ),
+  );
+  return (link, c);
+}
+
+/// The id of the last STOP the client sent.
+int lastStop(MemoryLink link) => link.stops.last.message['id'] as int;
+
+void main() {
+  test(
+    'the banner rule: 300 ms after the press, at once when nothing went, not once confirmed',
+    () {
+      final at = DateTime.utc(2026, 12, 9, 10);
+      StopPress press({bool sent = true}) =>
+          StopPress(number: 1, source: StopSource.screen, link: LinkStatus.connected, at: at)
+            ..sent = sent;
+
+      expect(press().showsBanner(at), isFalse);
+      expect(press().showsBanner(at.add(ms(289))), isFalse);
+      expect(press().showsBanner(at.add(ms(290))), isTrue, reason: 'half a tick early is on time');
+      expect(press().showsBanner(at.add(ms(300))), isTrue);
+      expect(press(sent: false).showsBanner(at), isTrue, reason: 'nothing went at the press');
+
+      final later = at.add(ms(300));
+      final running = press()..markRunning(at.add(ms(40)));
+      expect(running.showsBanner(later), isTrue, reason: 'running is not a confirmation');
+      expect((press()..markEngaged(at.add(ms(60)))).showsBanner(later), isFalse);
+      expect((press()..markStopState(at.add(ms(60)))).showsBanner(later), isFalse);
+      expect((press()..markReleased(at.add(ms(60)))).showsBanner(later), isFalse);
+      expect((press()..refusal = refused).showsBanner(later), isTrue);
+
+      // a late confirmation ends a banner that shows
+      final late = press()..bannered = press().showsBanner(later);
+      expect(late.bannerUp, isTrue);
+      late.markEngaged(at.add(ms(1500)));
+      expect(late.bannerUp, isFalse);
+    },
+  );
+
+  testWidgets('STOP not confirmed: the banner at 300 ms, with the warnings off too', (
+    tester,
+  ) async {
+    final (link, c) = await notices(tester, warnings: false);
+    expect(c.s.settings.showWarnings, isFalse);
+    await link.up();
+    final press = link.now;
+    c.estop(StopSource.screen);
+    await link.at(press + ms(299));
+    expect(banner, findsNothing);
+    await link.at(press + ms(300));
+    expect(banner, findsOneWidget);
+    expect(find.text(unconfirmed), findsOneWidget);
+    // the link is live and the state shows no e-stop: hold to release
+    expect(release, findsOneWidget);
+
+    await tester.runAsync(() => c.s.settings.update(language: 'id'));
+    await tester.pump();
+    expect(find.text('STOP BELUM TERKONFIRMASI - pakai stop darurat di robot'), findsOneWidget);
+  });
+
+  testWidgets('nothing could go at the press: the banner at once; a late confirmation clears it', (
+    tester,
+  ) async {
+    final (link, c) = await notices(tester);
+    await link.connect(); // the session is not open yet: the STOP cannot go
+    c.estop(StopSource.key);
+    await tester.pump();
+    expect(banner, findsOneWidget);
+    expect(release, findsNothing, reason: 'no live link');
+
+    // the session opens: the STOP goes now, and the robot says it is engaged
+    await link.at(Due.tick);
+    expect(link.client.status, LinkStatus.connected);
+    link.answer(lastStop(link), ok: true, message: 'e-stop engaged');
+    await link.heard();
+    expect(banner, findsNothing);
+  });
+
+  testWidgets('"running" does not clear the banner; the positive termination does', (tester) async {
+    final (link, c) = await notices(tester);
+    await link.up();
+    final press = link.now;
+    c.estop(StopSource.screen);
+    final id = lastStop(link);
+    await link.at(press + ms(100));
+    link.answer(id, ok: null); // the bridge asked the mux to stop
+    await link.at(press + ms(400));
+    expect(banner, findsOneWidget);
+    link.answer(id, ok: true, message: 'e-stop engaged');
+    await link.heard();
+    expect(banner, findsNothing);
+  });
+
+  testWidgets('a state with the e-stop clears the banner: the e-stop banner takes over', (
+    tester,
+  ) async {
+    final (link, c) = await notices(tester);
+    await link.up();
+    final press = link.now;
+    c.estop(StopSource.gamepad);
+    await link.at(press + ms(300));
+    expect(banner, findsOneWidget);
+    link.state(estop: true);
+    await link.heard();
+    expect(banner, findsNothing);
+    expect(find.byKey(const ValueKey('estop')), findsOneWidget);
+  });
+
+  testWidgets('a negative termination shows the robot\'s words; a release answered ok clears it', (
+    tester,
+  ) async {
+    final (link, c) = await notices(tester);
+    await link.up();
+    final press = link.now;
+    c.estop(StopSource.screen);
+    await link.at(press + ms(300));
+    link.answer(lastStop(link), ok: false, message: refused);
+    await link.heard();
+    expect(banner, findsOneWidget);
+    expect(find.text(refused), findsOneWidget);
+
+    // hold to release: the mux was not latched, the robot says so and ends its hold
+    link.state();
+    final gesture = await tester.startGesture(tester.getCenter(release));
+    await tester.pump();
+    await tester.pump(ms(1000));
+    await gesture.up();
+    final releases = [
+      for (final sent in link.sent)
+        if (sent.message['name'] == 'estop_release') sent.message['id'] as int,
+    ];
+    expect(releases, isNotEmpty);
+    expect(banner, findsOneWidget, reason: 'not answered yet');
+    link.answer(releases.first, ok: true, message: 'e-stop was not engaged');
+    await link.heard();
+    expect(banner, findsNothing);
+  });
+
+  testWidgets('the banner stays across a link loss and a reconnect; a new press replaces it', (
+    tester,
+  ) async {
+    final (link, c) = await notices(tester);
+    await link.up();
+    var press = link.now;
+    c.estop(StopSource.screen);
+    await link.at(press + ms(300));
+    link.answer(lastStop(link), ok: false, message: refused);
+    await link.heard();
+    expect(banner, findsOneWidget);
+
+    // the robot is heard no more: the link is lost, and still live
+    link.answersLost = true;
+    await link.at(press + ms(2000));
+    expect(link.client.status, LinkStatus.lost);
+    expect(banner, findsOneWidget);
+    expect(release, findsOneWidget);
+
+    // the operator leaves and connects again
+    link.client.disconnect();
+    await tester.pump();
+    expect(banner, findsOneWidget);
+    expect(release, findsNothing, reason: 'no live link');
+    link.answersLost = false;
+    await link.up();
+    expect(banner, findsOneWidget);
+    expect(release, findsOneWidget);
+
+    // a new press: its own 300 ms, without the words of the one before
+    press = link.now;
+    c.estop(StopSource.keyboard);
+    await tester.pump();
+    expect(banner, findsNothing);
+    await link.at(press + ms(300));
+    expect(banner, findsOneWidget);
+    expect(find.text(refused), findsNothing);
+  });
+}

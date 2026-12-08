@@ -29,6 +29,7 @@ const stringsEn = <String, String>{
   'estop_release': 'Hold to release',
   'estop_sent': 'E-stop sent',
   'estop_released': 'E-stop released',
+  'estop_unconfirmed': "STOP NOT CONFIRMED - use the robot's hardware stop",
   'auto_hint': 'AUTO mode: switch to REMOTE to drive',
   'remote_nav_hint': 'REMOTE mode: switch to AUTO to let the robot drive',
   'link_lost': 'Signal lost, reconnecting…',

@@ -20,12 +20,15 @@ typedef Sent = ({Duration at, Map<String, dynamic> message, int? counter, bool l
 /// at once unless [lose] loses it. What the robot sends reaches the client right after, as a
 /// microtask (the network takes no time), unless [answersLost]. Protocol v1, whose datagrams the
 /// test can read before it loses them; or v2 through [RobotV2], without losses.
+///
+/// [dispose]: the link disposes the client when the test ends; not when a drive controller of the
+/// test does (controllerFor in loop_robot.dart).
 class MemoryLink {
-  MemoryLink(this.tester, {this.v2 = false}) {
+  MemoryLink(this.tester, {this.v2 = false, bool dispose = true}) {
     final clock = tester.binding.clock;
     client = TeleopClient(now: clock.now)..debugTransmit = _transmitted;
     if (v2) _robot = RobotV2(key: parseTeleopKey(_key)!, out: _toClient);
-    addTearDown(close);
+    if (dispose) addTearDown(close);
   }
 
   static const _key = '5c1e0b1f6d0a4c27a3f1e98d2b74c6509e8f7a6b5c4d3e2f1a0b9c8d7e6f5a4b';
@@ -35,8 +38,9 @@ class MemoryLink {
   late final TeleopClient client;
   RobotV2? _robot;
 
-  /// When the client's tick timer started: its ticks come at whole multiples of 20 ms from here.
-  late final DateTime start;
+  /// When the client's tick timer started (the last [connect]): its ticks come at whole multiples
+  /// of 20 ms from here.
+  late DateTime start;
 
   /// What the client sent, in order.
   final sent = <Sent>[];
@@ -60,11 +64,16 @@ class MemoryLink {
   /// The joysticks the client sent.
   Iterable<Sent> get joys => sent.where((s) => s.message['t'] == 'joy');
 
+  /// Starts connecting: the hello goes on the first tick.
+  Future<void> connect() async {
+    await client.connect(host: '127.0.0.1', port: 9870, token: '', key: v2 ? _key : '');
+    start = tester.binding.clock.now();
+  }
+
   /// Connects, opens the session on the first tick and sends a state in [mode]: in REMOTE the
   /// sticks drive.
   Future<void> up({String mode = 'remote'}) async {
-    await client.connect(host: '127.0.0.1', port: 9870, token: '', key: v2 ? _key : '');
-    start = tester.binding.clock.now();
+    await connect();
     await tester.pump(Due.tick);
     expect(client.status, LinkStatus.connected);
     state(mode: mode);
@@ -73,6 +82,10 @@ class MemoryLink {
 
   /// Lets the fake time run to [time] from [start]; every timer due by then fires in order.
   Future<void> at(Duration time) => tester.pump(time - now);
+
+  /// What the robot just sent reaches the client, and a frame shows what it changed. (A bare
+  /// `pump()` draws no frame when none was due before the datagrams arrived.)
+  Future<void> heard() => tester.pump(Duration.zero);
 
   /// The robot's state.
   void state({String mode = 'remote', bool estop = false}) {
