@@ -12,10 +12,11 @@ abstract final class Txt {
 
   // Each style is built once for the palette in use, not at every read: they are read in nearly
   // every build. [Palette.use] forgets them, and the next read takes the new palette's colours.
-  static TextStyle? _display, _title, _body, _label, _small, _micro, _figure;
+  static TextStyle? _display, _title, _body, _label, _small, _micro, _figure, _button;
 
   /// Forgets the styles built for the palette in use; [Palette.use] calls it.
-  static void forget() => _display = _title = _body = _label = _small = _micro = _figure = null;
+  static void forget() =>
+      _display = _title = _body = _label = _small = _micro = _figure = _button = null;
 
   static TextStyle get display => _display ??= TextStyle(
     fontFamily: family,
@@ -48,7 +49,7 @@ abstract final class Txt {
   );
   static TextStyle get small => _small ??= TextStyle(
     fontFamily: family,
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: FontWeight.w500,
     height: 1.2,
     color: Palette.muted,
@@ -57,7 +58,7 @@ abstract final class Txt {
   /// Small capitals over a value: the labels of an instrument panel.
   static TextStyle get micro => _micro ??= TextStyle(
     fontFamily: family,
-    fontSize: 10.5,
+    fontSize: 11.5,
     fontWeight: FontWeight.w700,
     height: 1.0,
     letterSpacing: 1.3,
@@ -70,5 +71,15 @@ abstract final class Txt {
     height: 1.0,
     color: Palette.text,
     fontFeatures: _tabular,
+  );
+
+  /// The words on a button: the theme's buttons take it, coloured by the button.
+  static TextStyle get button => _button ??= TextStyle(
+    fontFamily: family,
+    fontSize: 15,
+    fontWeight: FontWeight.w700,
+    height: 1.1,
+    letterSpacing: 0.3,
+    color: Palette.text,
   );
 }

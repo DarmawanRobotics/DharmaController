@@ -92,7 +92,7 @@ class RouteDetail extends StatelessWidget {
                     style: Txt.label.copyWith(
                       fontSize: 15,
                       fontWeight: FontWeight.w700,
-                      color: const Color(0xFF221303),
+                      color: Palette.onRemote,
                     ),
                   ),
           );

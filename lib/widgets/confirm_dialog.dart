@@ -3,8 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import '../theme/theme.dart';
 
 /// Asks before an action: [title], [body], then [cancel] on the left and [action] on the right,
-/// apart, both a glove's height. A [destructive] action is filled red. True when the action was
-/// chosen; [actionKey] marks its button.
+/// apart, both a glove's height. A [destructive] action is filled deep red, under white words.
+/// True when the action was chosen; [actionKey] marks its button.
 Future<bool> confirmAction(
   BuildContext context, {
   required String title,
@@ -24,13 +24,14 @@ Future<bool> confirmAction(
           ? null
           : Icon(icon, color: destructive ? Palette.stop : Palette.auto, size: 30),
       title: Text(title, style: Txt.title.copyWith(fontSize: 20)),
-      content: SizedBox(width: 460, child: Text(body, style: Txt.body.copyWith(fontSize: 15))),
-      actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      content: SizedBox(width: 460, child: Text(body, style: Txt.body.copyWith(fontSize: 16))),
+      actionsPadding: const EdgeInsets.fromLTRB(Gap.l, 0, Gap.l, Gap.l),
       actions: [
         Row(
           children: [
             OutlinedButton(
-              style: OutlinedButton.styleFrom(minimumSize: const Size(112, 56)),
+              key: const ValueKey('confirm-cancel'),
+              style: OutlinedButton.styleFrom(minimumSize: const Size(112, Hit.glove)),
               onPressed: () => Navigator.of(context).pop(false),
               child: Text(cancel),
             ),
@@ -40,8 +41,8 @@ Future<bool> confirmAction(
               child: FilledButton(
                 key: actionKey,
                 style: FilledButton.styleFrom(
-                  minimumSize: const Size(140, 56),
-                  backgroundColor: destructive ? Palette.stop : null,
+                  minimumSize: const Size(140, Hit.glove),
+                  backgroundColor: destructive ? Palette.stopStrong : null,
                   foregroundColor: destructive ? Colors.white : null,
                 ),
                 onPressed: () => Navigator.of(context).pop(true),

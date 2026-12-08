@@ -135,7 +135,7 @@ void main() {
 
     await tester.pumpWidget(_tile(Gait.flat, enabled: false));
     glyph = tester.widget<GaitGlyph>(find.byType(GaitGlyph));
-    expect(glyph.color, Palette.muted.withValues(alpha: 0.45));
+    expect(glyph.color, Palette.muted.withValues(alpha: 0.7));
 
     await tester.pumpWidget(_tile(Gait.flat, busy: true));
     expect(find.byType(GaitGlyph), findsNothing);

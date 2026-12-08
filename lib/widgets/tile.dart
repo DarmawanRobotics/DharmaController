@@ -42,7 +42,9 @@ class Tile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final enabled = onPressed != null;
-    final color = enabled ? tint : Palette.muted.withValues(alpha: 0.45);
+    // off, it still reads (3:1 and more on a panel): a greyed tile says why nothing happens
+    final off = Palette.muted.withValues(alpha: 0.7);
+    final color = enabled ? tint : off;
     final small = height < 40;
     final size = small ? 16.0 : 19.0;
     return Semantics(
@@ -88,16 +90,15 @@ class Tile extends StatelessWidget {
                 SizedBox(height: small ? 2 : 3),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 3),
-                  // a long label gets smaller, it is not cut
+                  // only a label too long for the tile gets smaller; it is never cut
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
                     child: Text(
                       label.toUpperCase(),
                       maxLines: 1,
                       style: Txt.micro.copyWith(
-                        fontSize: 10,
                         letterSpacing: 0.4,
-                        color: enabled ? Palette.text : Palette.muted.withValues(alpha: 0.5),
+                        color: enabled ? Palette.text : off,
                       ),
                     ),
                   ),

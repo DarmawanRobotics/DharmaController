@@ -51,7 +51,7 @@ class _ConnectButtonState extends State<ConnectButton> with SingleTickerProvider
   @override
   Widget build(BuildContext context) {
     final connecting = widget.connecting;
-    final ink = connecting ? Palette.text : const Color(0xFF221303);
+    final ink = connecting ? Palette.text : Palette.onRemote;
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(Shape.control),
