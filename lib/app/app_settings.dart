@@ -124,18 +124,22 @@ class AppSettings extends ChangeNotifier {
   /// The robot's trip meter (distance, speeds) on the drive screen.
   bool get showTrip => _prefs.getBool('show_trip') ?? true;
 
+  /// Warnings over the drive screen: obstacle avoidance off, no sticks. Off, the buttons and the
+  /// status bar still mark them; the e-stop always shows.
+  bool get showWarnings => _prefs.getBool('show_warnings') ?? true;
+
   /// Inspection time of a stop point marked from the handheld, seconds.
   double get stopDwell => _prefs.getDouble('dwell') ?? 10;
 
   /// Speed level 1..3, see [speedScale].
   int get gear => _gear(_prefs.getInt('gear') ?? 1);
 
-  /// The Skydroid channels (1-based) of forward, right and turn right; the left stick drives
-  /// and strafes, the right stick turns.
+  /// The Skydroid channels (1-based) of forward, right and turn right. By default the G12's left
+  /// stick drives (channel 3) and strafes (channel 4), the right stick turns (channel 1).
   List<int> get skydroidChannels {
-    final parts = (_prefs.getString('h12_channels') ?? '2,1,3').split(',');
+    final parts = (_prefs.getString('h12_channels') ?? '3,4,1').split(',');
     final values = parts.map(int.tryParse).whereType<int>().toList();
-    return values.length == 3 && values.every((c) => c >= 1 && c <= 16) ? values : const [2, 1, 3];
+    return values.length == 3 && values.every((c) => c >= 1 && c <= 16) ? values : const [3, 4, 1];
   }
 
   /// Whether each of [skydroidChannels] is reversed.
@@ -171,6 +175,7 @@ class AppSettings extends ChangeNotifier {
     bool? deadman,
     bool? showLoad,
     bool? showTrip,
+    bool? showWarnings,
     double? stopDwell,
     int? gear,
     List<int>? skydroidChannels,
@@ -202,6 +207,7 @@ class AppSettings extends ChangeNotifier {
       if (deadman != null) _prefs.setBool('deadman', deadman),
       if (showLoad != null) _prefs.setBool('show_load', showLoad),
       if (showTrip != null) _prefs.setBool('show_trip', showTrip),
+      if (showWarnings != null) _prefs.setBool('show_warnings', showWarnings),
       if (stopDwell != null) _prefs.setDouble('dwell', stopDwell),
       if (gear != null) _prefs.setInt('gear', _gear(gear)),
       if (skydroidChannels != null && skydroidChannels.length == 3)

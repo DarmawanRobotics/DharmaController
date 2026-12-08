@@ -28,11 +28,11 @@ class InfoStrip extends StatelessWidget {
     final state = client.state;
     final trip = state.trip;
     final load = state.load;
+    final loadText = load == null ? null : loadLine(load);
     final people = state.people;
     final inspection = state.inspection;
     final last = inspection?.last;
     final language = s.settings.language;
-    String pct(double? v) => v == null ? '–' : '${v.round()}%';
     final items = <Widget>[
       if (mapMain && s.settings.showTrip && trip != null)
         GestureDetector(
@@ -80,18 +80,36 @@ class InfoStrip extends StatelessWidget {
               : (people.count == 1 ? s.t('person_one') : s.t('people_count', {'n': people.count!})),
           color: (people.count ?? 0) > 0 ? Palette.caution : Palette.text,
         ),
-      if (s.settings.showLoad && load != null)
+      if (s.settings.showLoad && loadText != null)
         Figure(
           Icons.memory_rounded,
-          [
-            'CPU ${pct(load.cpu)}',
-            if (load.gpu != null) 'GPU ${pct(load.gpu)}',
-            if (load.temp != null) '${load.temp!.round()}°C',
-          ].join(' · '),
-          color: (load.temp ?? 0) >= 80 || (load.cpu ?? 0) >= 90 ? Palette.caution : Palette.text,
+          loadText.$1,
+          color: loadText.$2 ? Palette.caution : Palette.text,
         ),
     ];
     if (items.isEmpty) return const SizedBox.shrink();
     return Wrap(spacing: 16, runSpacing: 2, children: items);
+  }
+
+  /// The robot computer's load in one line (`CPU 31% · GPU 44% · RAM 47% · 56°C`), and whether
+  /// a figure is high: CPU or RAM from 90 %, the hottest zone from 80 °C. RAM in percent when
+  /// the robot says, else as gigabytes used of the total.
+  static (String, bool) loadLine(SystemLoad load) {
+    String pct(double? v) => v == null ? '–' : '${v.round()}%';
+    String gb(double v) => v.toStringAsFixed(1);
+    final used = load.ramUsed, total = load.ramTotal;
+    final ram =
+        load.ram ?? (used != null && total != null && total > 0 ? used / total * 100 : null);
+    final text = [
+      'CPU ${pct(load.cpu)}',
+      if (load.gpu != null) 'GPU ${pct(load.gpu)}',
+      if (load.ram != null)
+        'RAM ${pct(load.ram)}'
+      else if (used != null && total != null)
+        'RAM ${gb(used)}/${gb(total)} GB',
+      if (load.temp != null) '${load.temp!.round()}°C',
+    ].join(' · ');
+    final high = (load.temp ?? 0) >= 80 || (load.cpu ?? 0) >= 90 || (ram ?? 0) >= 90;
+    return (text, high);
   }
 }

@@ -5,7 +5,8 @@ import '../../../theme/theme.dart';
 import 'route_figure.dart';
 import 'route_painter.dart';
 
-/// The picked route: its shape on a map, its figures and the button that loads it.
+/// The picked route: its shape on a map, its figures and the button that loads it; renaming and
+/// deleting it when the robot offers that.
 class RouteDetail extends StatelessWidget {
   const RouteDetail({
     super.key,
@@ -16,6 +17,9 @@ class RouteDetail extends StatelessWidget {
     required this.loading,
     required this.onLoad,
     required this.t,
+    this.onRename,
+    this.onDelete,
+    this.changing = false,
   });
 
   final RouteInfo route;
@@ -31,6 +35,15 @@ class RouteDetail extends StatelessWidget {
   final bool loading;
   final VoidCallback onLoad;
   final String Function(String key) t;
+
+  /// Gives the route a name of its own; null when the robot cannot (no `rename_route`).
+  final VoidCallback? onRename;
+
+  /// Deletes the route on the robot; null when the robot cannot (no `delete_route`).
+  final VoidCallback? onDelete;
+
+  /// The route is being renamed or deleted: both wait.
+  final bool changing;
 
   @override
   Widget build(BuildContext context) {
@@ -54,13 +67,54 @@ class RouteDetail extends StatelessWidget {
             Positioned(
               left: 16,
               top: 14,
-              right: 16,
-              child: Column(
+              right: 8,
+              child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title, style: Txt.title.copyWith(fontSize: 20)),
-                  const SizedBox(height: 2),
-                  Text(route.baseName, style: Txt.small),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          style: Txt.title.copyWith(fontSize: 20),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          route.baseName,
+                          style: Txt.small,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (changing)
+                    const Padding(
+                      padding: EdgeInsets.all(12),
+                      child: SizedBox.square(
+                        dimension: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    )
+                  else ...[
+                    if (onRename != null)
+                      IconButton(
+                        key: const ValueKey('route-rename'),
+                        tooltip: t('route_rename'),
+                        onPressed: loading ? null : onRename,
+                        icon: const Icon(Icons.drive_file_rename_outline_rounded),
+                      ),
+                    if (onDelete != null)
+                      IconButton(
+                        key: const ValueKey('route-delete'),
+                        tooltip: t('route_delete'),
+                        onPressed: loading ? null : onDelete,
+                        icon: Icon(Icons.delete_outline_rounded, color: Palette.stop),
+                      ),
+                  ],
                 ],
               ),
             ),
@@ -79,7 +133,7 @@ class RouteDetail extends StatelessWidget {
                   ],
                   const Spacer(),
                   FilledButton(
-                    onPressed: loading ? null : onLoad,
+                    onPressed: loading || changing ? null : onLoad,
                     style: FilledButton.styleFrom(
                       padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
                     ),

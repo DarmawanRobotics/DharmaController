@@ -48,7 +48,7 @@ class StatusBar extends StatelessWidget {
         ),
       ),
       _localizationCell(state),
-      if (field != null) _fieldCell(field),
+      if (field != null) _fieldCell(field, avoidanceOff: c.avoidanceOff),
       if (state.healthOk == false)
         StatusCell(
           label: s.t('bar_health'),
@@ -144,9 +144,11 @@ class StatusBar extends StatelessWidget {
     );
   }
 
-  /// Protective field: clear, slowed, blocked, no scan, off.
-  Widget _fieldCell(String field) {
+  /// Protective field: clear, slowed, blocked, no scan, off; red while obstacle avoidance is off
+  /// in REMOTE (also when the warnings over the screen are off).
+  Widget _fieldCell(String field, {required bool avoidanceOff}) {
     final (color, key) = switch (field) {
+      _ when avoidanceOff => (Palette.stop, 'act_avoid_off'),
       'clear' => (Palette.ok, 'field_clear'),
       'limited' => (Palette.caution, 'field_limited'),
       'stop' => (Palette.stop, 'field_stop'),

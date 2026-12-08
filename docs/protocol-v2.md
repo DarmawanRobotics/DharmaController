@@ -226,6 +226,17 @@ every 250 ms, an emergency stop (`estop`) every 20 ms and ahead of any other.
   `remote obstacle avoidance off` with `"data": {"on": false}`. While it is off the state reads
   `"mode": "remote"` with `"field": "off"`; the e-stop and the speed limits stay. The bridge turns
   it on again when the session ends.
+- **Deleting a route.** When the welcome's `commands` has `delete_route`,
+  `{"name": "delete_route", "args": {"file": "<file from list_routes>"}}` answers ok
+  `deleted <file>`: the bridge moves the file to the site's `routes/.deleted/`, where it can be
+  restored by hand. It refuses while that route is being recorded or driven, and for a file it
+  does not know. The handheld lists the routes again after it.
+- **Naming a route.** When the welcome's `commands` has `rename_route`,
+  `{"name": "rename_route", "args": {"file": "<file from list_routes>", "name": "<1-40 characters>"}}`
+  gives the route a name of its own, which `list_routes` then returns with it
+  (`{"file": ..., "name": ...}`). When the robot keeps the route under a new file, the answer's
+  `data` says so: `{"file": "<new file>"}`. It refuses a file it does not know and a name it
+  cannot keep. The handheld lists the routes again after it.
 
 **Test (104).** The handheld sends its clock; the robot sends the same number back. The
 handheld measures the round trip with it, once a second, and the robot knows the handheld is

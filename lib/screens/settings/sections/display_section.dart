@@ -101,6 +101,12 @@ class _DisplaySectionState extends State<DisplaySection> {
         ],
         SwitchRow(t('show_load'), _settings.showLoad, (value) => _settings.update(showLoad: value)),
         SwitchRow(t('show_trip'), _settings.showTrip, (value) => _settings.update(showTrip: value)),
+        SwitchRow(
+          t('show_warnings'),
+          _settings.showWarnings,
+          (value) => _settings.update(showWarnings: value),
+          hint: t('show_warnings_hint'),
+        ),
       ],
     );
   }

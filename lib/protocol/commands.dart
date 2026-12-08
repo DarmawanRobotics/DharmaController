@@ -23,6 +23,11 @@ const stackCommands = {
   'people_set',
   'nav_speed',
   'trip_reset',
+  // routes kept on the robot, a robot driver command by its name, obstacle avoidance in REMOTE
+  'delete_route',
+  'rename_route',
+  'robot_command',
+  'remote_avoidance',
   // the X30's (x30_bridge): not the robot driver's actions
   'dock',
   'undock',

@@ -8,6 +8,18 @@ All notable changes to this app are written down here. The format follows
 
 ### Added
 
+- The robot computer's memory in the info strip: `RAM 47%`, or `RAM 7.3/7.6 GB` when the robot
+  sends only gigabytes (`state.health`: `ram`, `ram_used`, `ram_total`). The line turns to the
+  caution colour when the CPU or the RAM reaches 90 % (or the hottest zone 80 °C, as before).
+- Deleting a route on the routes page, when the robot offers `delete_route`: it asks first, sends
+  `delete_route {"file": ...}`, and lists the routes again. The robot keeps the file in the site's
+  `routes/.deleted/`; a refusal (the route is being recorded or driven, an unknown file) shows the
+  robot's own words.
+- Naming a route on the routes page, when the robot offers `rename_route`
+  (`{"file": ..., "name": ...}`): the name shows in the list instead of the date it was recorded.
+- The routes page shows the robot's answers itself (a load, delete or rename that failed); before,
+  they only showed on the drive screen under it.
+
 - A big AUTO / REMOTE switch on the drive screen, from the robot's `state.mode`, sending
   `set_mode`; START, the H12's A key, M on a keyboard and the stick takeover still work. Beside it
   why the robot does not move: "Terhalang" (Blocked) when its protective field reads `stop` or
@@ -41,6 +53,8 @@ All notable changes to this app are written down here. The format follows
 
 ### Changed
 
+- `delete_route`, `rename_route`, `robot_command` and `remote_avoidance` count as the bridge's own
+  commands: a robot that sends no `robot_commands` never shows them as robot actions.
 - Driving is faster: a stick reading goes out from the stick's own event, at once (no timer and
   no 25 ms gate in between), and every 20 ms (50 Hz, was 20 Hz) while driving; the drive screen
   reads the sticks every 20 ms (was 30 ms) and the H12's SDK is asked every 20 ms (was 50 ms).

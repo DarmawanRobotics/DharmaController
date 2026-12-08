@@ -60,7 +60,7 @@ class Notices extends StatelessWidget {
               ),
             ),
           ),
-        if (!s.sticks.any(s.settings))
+        if (s.settings.showWarnings && !s.sticks.any(s.settings))
           IgnorePointer(
             key: const ValueKey('no-gamepad'),
             child: Padding(
@@ -85,7 +85,7 @@ class Notices extends StatelessWidget {
             padding: const EdgeInsets.only(bottom: 8),
             child: EstopBanner(c: c),
           ),
-        if (c.avoidanceOff)
+        if (s.settings.showWarnings && c.avoidanceOff)
           Padding(
             key: const ValueKey('avoidance-off'),
             padding: const EdgeInsets.only(bottom: 8),

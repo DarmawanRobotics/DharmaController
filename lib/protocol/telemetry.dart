@@ -109,8 +109,10 @@ class SystemLoad {
 
   final double? cpu;
 
-  /// Null on a computer without a Jetson GPU.
+  /// Null when the robot's computer reports no GPU load (a Mali GPU may not).
   final double? gpu;
+
+  /// Memory in use: percent, and gigabytes used of the total.
   final double? ram;
   final double? ramUsed;
   final double? ramTotal;

@@ -51,11 +51,14 @@ class ChoiceRow extends StatelessWidget {
 
 /// One setting that is on or off.
 class SwitchRow extends StatelessWidget {
-  const SwitchRow(this.title, this.value, this.onChanged, {super.key});
+  const SwitchRow(this.title, this.value, this.onChanged, {super.key, this.hint});
 
   final String title;
   final bool value;
   final ValueChanged<bool> onChanged;
+
+  /// A line under the title, saying what the switch does.
+  final String? hint;
 
   @override
   Widget build(BuildContext context) {
@@ -63,6 +66,7 @@ class SwitchRow extends StatelessWidget {
       dense: true,
       contentPadding: EdgeInsets.zero,
       title: Text(title, style: Txt.body),
+      subtitle: hint == null ? null : Text(hint!, style: Txt.small),
       value: value,
       onChanged: onChanged,
     );

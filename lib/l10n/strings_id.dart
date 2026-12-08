@@ -401,7 +401,17 @@ const stringsId = <String, String>{
   'avoid_on': 'Nyalakan',
   'avoid_off_done': 'Penghindar rintangan mati',
   'avoid_on_done': 'Penghindar rintangan nyala',
-  'avoid_off_banner': 'Penghindar rintangan MATI: robot tidak berhenti untuk rintangan',
+  'avoid_off_banner': 'Rintangan MATI: robot tidak berhenti untuk rintangan',
   'confirm_dock_body':
       'Robot keluar dari mode navigasi dan berjalan sendiri. Pastikan sekitarnya kosong.',
+  'route_delete': 'Hapus',
+  'route_delete_title': 'Hapus rute {name}?',
+  'route_delete_body': '{file}\n\nRobot memindahkan file ini ke routes/.deleted/, jadi masih bisa dikembalikan manual.',
+  'route_deleted': 'Rute dihapus',
+  'route_rename': 'Ganti nama',
+  'route_rename_title': 'Ganti nama rute',
+  'route_name_hint': 'Nama rute, mis. Lobi pagi',
+  'route_renamed': 'Nama rute diganti',
+  'show_warnings': 'Peringatan di layar',
+  'show_warnings_hint': 'Mati: tanpa banner rintangan mati dan tanpa peringatan stik. Tombol dan bar status tetap menandainya; e-stop selalu tampil.',
 };
