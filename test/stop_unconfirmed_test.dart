@@ -94,6 +94,24 @@ void main() {
     expect(find.text('STOP BELUM TERKONFIRMASI - pakai stop darurat di robot'), findsOneWidget);
   });
 
+  testWidgets('the banner at 300 ms also when the client\'s clock was set back meanwhile', (
+    tester,
+  ) async {
+    final (link, c) = await notices(tester);
+    await link.up();
+    final press = link.now;
+    c.estop(StopSource.screen);
+    await link.at(press + ms(100));
+    link.wallStep = const Duration(seconds: -1); // network time sets the wall clock back
+    await link.at(press + ms(300));
+    expect(banner, findsOneWidget);
+    await link.at(press + ms(2000));
+    expect(
+      link.timing.last,
+      '[timing] estop press=1 running_ms=- engaged_ms=- state_ms=- e2_ms=- banner=1 released=0',
+    );
+  });
+
   testWidgets('nothing could go at the press: the banner at once; a late confirmation clears it', (
     tester,
   ) async {

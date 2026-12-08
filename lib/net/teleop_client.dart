@@ -545,9 +545,12 @@ class TeleopClient extends ChangeNotifier {
     });
   }
 
-  /// 300 ms after [press]: the banner when the robot has not confirmed it.
+  /// 300 ms after [press]: the banner when the robot has not confirmed it. Judged at the timer's
+  /// own time, the press plus 300 ms: the timer fired, so they are over, whatever a clock that
+  /// was set back meanwhile says. Nothing asks again later.
   void _checkBanner(StopPress press) {
-    if (!identical(press, _lastPress) || press.bannered || !press.showsBanner(_now())) return;
+    final due = press.at.add(StopPress.confirmWithin);
+    if (!identical(press, _lastPress) || press.bannered || !press.showsBanner(due)) return;
     press.bannered = true;
     notifyListeners();
   }
