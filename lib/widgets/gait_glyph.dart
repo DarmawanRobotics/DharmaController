@@ -8,8 +8,17 @@ enum Gait {
   /// The normal walk on flat ground (S10 `flat_gait`, X30 `gait_walk`).
   flat,
 
+  /// The vendor's regular walk (S10 and M20 `basic_gait`): the walk on the flat, with an R.
+  basic,
+
   /// Climbing stairs (S10 `stairs_gait`, X30 `gait_stair`).
   stairs,
+
+  /// The vendor's regular stairs gait (S10 `stairs_regular_gait`): the stairs, with an R.
+  regularStairs,
+
+  /// Stepping up onto obstacles much higher than a step (M20 S `high_obstacle_gait`).
+  highObstacle,
 
   /// Walking up an incline (X30 `gait_slope`).
   slope,
@@ -57,7 +66,8 @@ class GaitGlyph extends StatelessWidget {
 /// the camera as a hole in it and a lidar on the back, the near legs as thick rounded strokes (the
 /// front knees bent backwards, the hind knees forwards, as on these robots), the ground as a bold
 /// line. Besides the dog, each gait has one sign: a floor, steps, a ramp, rocks, a muted speaker,
-/// a low ceiling, or one to three speed lines.
+/// a low ceiling, one to three speed lines, or a tall block. The vendor's regular gaits are the
+/// floor and the steps with an R.
 ///
 /// Drawn on a 28 x 20 grid, scaled to fit the size it is given and centred in it: give it
 /// [aspectRatio] times as much width as height. It reads from 16 px tall.
@@ -102,6 +112,9 @@ const _gridWidth = 28.0, _gridHeight = 20.0;
 /// The strokes, in grid units: they keep their width whatever the dog's size.
 const _leg = 2.0, _ground = 2.0;
 
+/// The R's strokes, thinner than the lines: its bowl stays open at 16 px.
+const _letter = 1.6;
+
 /// How far a foot's round end stands off the ground line.
 const _air = 0.5;
 
@@ -140,8 +153,14 @@ class _Glyph {
     switch (gait) {
       case Gait.flat:
         _flat();
+      case Gait.basic:
+        _basic();
       case Gait.stairs:
         _stairs();
+      case Gait.regularStairs:
+        _regularStairs();
+      case Gait.highObstacle:
+        _highObstacle();
       case Gait.slope:
         _slope();
       case Gait.rough:
@@ -181,14 +200,18 @@ class _Glyph {
 
   /// Walking on the flat: the near hind foot a little back, the near front one a little ahead.
   void _flat() {
-    const k = 1.2, floor = 16.6, x = 12.8;
+    const floor = 16.6;
     _line(const [Offset(_left, floor), Offset(_right, floor)]);
-    const y = floor - _lift;
-    _standing(
-      k,
-      hind: Offset(x + (_hindHip.dx - 0.4) * k, y),
-      front: Offset(x + (_frontHip.dx + 0.5) * k, y),
-    );
+    _walking(1.2, floor, 12.8);
+  }
+
+  /// The vendor's regular walk: the walk on the flat, a smaller dog with an R behind it.
+  void _basic() {
+    const floor = 16.1;
+    _line(const [Offset(_left, floor), Offset(_right, floor)]);
+    _walking(0.92, floor, 16.8);
+    // level with the dog's body, where the silent gait has its speaker
+    _regular(const Offset(2.4, 4.4), 6.4);
   }
 
   /// Climbing: the hind feet on the floor, the front ones up on the first step.
@@ -206,6 +229,31 @@ class _Glyph {
       k,
       hind: const Offset(5.2, floor - _lift),
       front: const Offset(15.8, floor - rise - _lift),
+    );
+  }
+
+  /// The vendor's regular stairs gait: the stairs, an R over the top step.
+  void _regularStairs() {
+    _stairs();
+    _regular(const Offset(22.2, 1.4), 5.8);
+  }
+
+  /// Onto a high obstacle: a block much taller than a step, the front feet up on it and the hind
+  /// ones on the floor. The dog leans less than its feet do: its legs make up the rest.
+  void _highObstacle() {
+    const k = 1.0, floor = 17.6, top = 12.2, from = 17.0, to = 23.4;
+    _line(const [Offset(_left, floor), Offset(_right, floor)]);
+    // a solid block, edged as thick as a ground line: its corners round, its top where a step's
+    // ground line would be
+    final block = Path()..addRect(const Rect.fromLTRB(from, top, to, floor));
+    canvas
+      ..drawPath(block, _fill)
+      ..drawPath(block, _stroke(_ground));
+    _standing(
+      k,
+      hind: const Offset(5.0, floor - _lift),
+      front: const Offset(19.4, top - _lift),
+      lean: 0.5,
     );
   }
 
@@ -246,14 +294,9 @@ class _Glyph {
 
   /// Walking quietly: a loudspeaker with a cross where its sound would be, behind the dog.
   void _silent() {
-    const k = 0.92, floor = 16.1, x = 18.6;
+    const floor = 16.1;
     _line(const [Offset(_left, floor), Offset(_right, floor)]);
-    const y = floor - _lift;
-    _standing(
-      k,
-      hind: Offset(x + (_hindHip.dx - 0.4) * k, y),
-      front: Offset(x + (_frontHip.dx + 0.5) * k, y),
-    );
+    _walking(0.92, floor, 18.6);
     // the speaker and the cross, level with the dog's body
     const middle = 7.6;
     final speaker = Path()
@@ -319,7 +362,35 @@ class _Glyph {
     }
   }
 
+  // the marks -------------------------------------------------------------------------------
+
+  /// An R, the mark of the vendor's regular gaits: the top of its stem at [at], [height] from
+  /// there to the stem's foot (the middles of its strokes).
+  void _regular(Offset at, double height) {
+    final bowl = height * 0.56, round = bowl / 2, reach = at.dx + height * 0.16;
+    final r = Path()
+      ..moveTo(at.dx, at.dy + height)
+      ..lineTo(at.dx, at.dy)
+      ..lineTo(reach, at.dy)
+      ..arcToPoint(Offset(reach, at.dy + bowl), radius: Radius.circular(round))
+      ..lineTo(at.dx, at.dy + bowl)
+      ..moveTo(reach, at.dy + bowl)
+      ..lineTo(reach + round + 0.4, at.dy + height);
+    canvas.drawPath(r, _stroke(_letter));
+  }
+
   // the dog ---------------------------------------------------------------------------------
+
+  /// The dog [k] times its size 1 walking on a floor at [floor], the middle of its body over [x]:
+  /// the near hind foot a little back, the near front one a little ahead.
+  void _walking(double k, double floor, double x) {
+    final y = floor - _lift;
+    _standing(
+      k,
+      hind: Offset(x + (_hindHip.dx - 0.4) * k, y),
+      front: Offset(x + (_frontHip.dx + 0.5) * k, y),
+    );
+  }
 
   /// The dog [k] times its size 1 on its near feet [hind] and [front] (in the grid), its hips
   /// [stand] above them on average. It leans as its feet do, or [lean] times as much: at 0 it

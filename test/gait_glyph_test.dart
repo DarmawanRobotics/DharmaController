@@ -24,8 +24,11 @@ import 'package:shared_preferences_platform_interface/shared_preferences_async_p
 const _gaits = {
   'flat_gait': Gait.flat,
   'gait_walk': Gait.flat,
+  'basic_gait': Gait.basic,
   'stairs_gait': Gait.stairs,
   'gait_stair': Gait.stairs,
+  'stairs_regular_gait': Gait.regularStairs,
+  'high_obstacle_gait': Gait.highObstacle,
   'gait_slope': Gait.slope,
   'gait_off_road': Gait.rough,
   'gait_silent': Gait.silent,
@@ -120,6 +123,36 @@ void main() {
         final (faint, _) = await _alphas(gait, const Color(0x73FFFFFF), 64);
         expect(faint.reduce(math.max), inInclusiveRange(0x71, 0x74), reason: gait.name);
       }
+    });
+  });
+
+  testWidgets('each gait has a glyph of its own; the regular stairs are the stairs with an R', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      const white = Color(0xFFFFFFFF);
+      final glyphs = [for (final gait in Gait.values) (await _alphas(gait, white, 64)).$1];
+      // any two differ in more than a stroke's end: whole strokes, a sign, a mark
+      for (var a = 0; a < glyphs.length; a++) {
+        for (var b = a + 1; b < glyphs.length; b++) {
+          var differ = 0;
+          for (var i = 0; i < glyphs[a].length; i++) {
+            if ((glyphs[a][i] - glyphs[b][i]).abs() > 128) differ++;
+          }
+          final pair = '${Gait.values[a].name} and ${Gait.values[b].name}';
+          expect(differ, greaterThan(100), reason: pair);
+        }
+      }
+      // the R only adds ink to the stairs, and only in the top right corner, over the top step
+      final (stairs, width) = await _alphas(Gait.stairs, white, 64);
+      final (regular, _) = await _alphas(Gait.regularStairs, white, 64);
+      final added = [
+        for (var i = 0; i < stairs.length; i++)
+          if (regular[i] != stairs[i]) i,
+      ];
+      expect(added.length, greaterThan(100));
+      expect(added.every((i) => regular[i] > stairs[i]), isTrue);
+      expect(added.every((i) => i % width > width * 0.7 && i ~/ width < 64 * 0.45), isTrue);
     });
   });
 
