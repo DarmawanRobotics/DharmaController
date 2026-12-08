@@ -46,6 +46,17 @@ The robot side (Dharma bridge, mux, s10 driver) is done separately; only use wha
    berhenti untuk rintangan di mode Remote; e-stop dan batas kecepatan tetap aktif"). Off shows as
    `state.mode == "remote" && state.field == "off"`: red banner. The bridge restores it when the
    session ends.
+6. **RAM in the info strip.** The bridge now puts the robot computer's load into `state.health`
+   (the keys `SystemLoad.fromJson` already reads: `cpu`, `ram` in %, `ram_used`/`ram_total` in
+   GB, `temp` hottest zone in C, `gpu` in % (Mali; may be missing)). `info_strip.dart:83-91`
+   shows CPU/GPU/temp only: add `RAM <ram>%` (or `<ram_used>/<ram_total> GB`), caution colour
+   at 90%.
+7. **Delete a route**, only when `welcome.commands` has `delete_route`: in the routes screen
+   (`route_row.dart` / `route_detail.dart`), a delete action with a confirm ("Hapus rute
+   <file>?"), sending `{"name": "delete_route", "args": {"file": "<file from list_routes>"}}`.
+   Answer ok `deleted <file>`; refused while that route is recording or being driven, or for an
+   unknown file (show the message). Then send `list_routes` again. The bridge moves the file to
+   the site's `routes/.deleted/`, so it can still be restored by hand.
 
 ## Build and check
 
@@ -57,4 +68,4 @@ adb install -r build/app/outputs/flutter-apk/app-release.apk   # debug-key APK: 
 
 On the robot: every camera smooth over WebRTC; REMOTE toggle + sticks drive (after "Ambil
 kendali" if the driver says control not held); Berdiri/Duduk/Gait datar answer; avoidance off/on
-shows and clears the banner; e-stop stops at once.
+shows and clears the banner; RAM shows; a deleted route leaves the list; e-stop stops at once.
