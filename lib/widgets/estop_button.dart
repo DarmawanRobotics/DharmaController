@@ -1,9 +1,9 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/theme.dart';
 
-/// The software e-stop as an industrial mushroom button: red on a yellow collar.
+/// The software e-stop as an industrial mushroom button: red on a yellow collar. [onPressed]
+/// sends the stop and gives the haptic after it.
 class EStopButton extends StatelessWidget {
   const EStopButton({super.key, required this.onPressed, required this.engaged, this.size = 58});
 
@@ -20,10 +20,7 @@ class EStopButton extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         // on the finger going down, not on its release: a stop must not wait, nor be lost when
         // the finger slides off
-        onTapDown: (_) {
-          HapticFeedback.heavyImpact();
-          onPressed();
-        },
+        onTapDown: (_) => onPressed(),
         child: Container(
           width: size,
           height: size,

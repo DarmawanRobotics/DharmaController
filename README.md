@@ -27,11 +27,12 @@ Drive it, see through its cameras, teach it a route and let it patrol.
 
 - **Drive.** Left stick drives and strafes, right stick turns, with an expo curve for fine
   control. Three speed levels, the robot's own actions (stand up, sit down) one tap away, and its
-  gaits in a menu of their own.
+  gaits in a menu of their own, a gait the robot adds later included.
 - **Charge.** On a robot with Dharma's docking: set the site's charging point, then Dock, Undock
   or Cancel from the drive screen. While the robot's own charging program runs the robot cannot
   be moved from the handheld; STOP aborts that program, and Undock still goes out.
-- **Stop.** A software e-stop on every page. It is released only by holding a button.
+- **Stop.** A software e-stop on every page. It is released only by holding a button. A STOP
+  the robot has not confirmed within 0.3 s turns into a red warning to use the robot's own stop.
 - **See.** Live camera over WebRTC, about 0.1 s behind, with AprilTags and people boxed on
   the picture. Pan, tilt and zoom on robots with a PTZ camera.
 - **Map.** Lidar, the route, the robot and its trail. Pinch, drag and twist.
@@ -101,8 +102,11 @@ version on the start screen three times (admin PIN `1234` unless changed).
 
 **Start** hands the robot to AUTO. Moving the sticks takes it back (REMOTE) while it stands or
 a patrol is paused. After a STOP nothing but zero reaches the robot until *Hold to release* is
-held for a second. A STOP that the robot does not answer is sent again until the robot answers it
-or reports the stop: when the link comes back, and every 8 seconds while the link is up.
+held for a second. A STOP goes out the moment it is pressed, before the buzz, and while the robot
+has not answered it goes again 5 and 10 ms later, then every 20 ms. It counts only once the robot
+says the stop is engaged (or its state shows it): 0.3 s without that, a red banner says *STOP not
+confirmed* and to use the robot's hardware stop. A STOP not settled is sent again when the link
+comes back, and every 8 seconds while the link is up.
 After the release a stick still pushed does not drive: it has to rest once first.
 
 ## Try it without a robot
@@ -162,6 +166,25 @@ holder of the key gets through. The robot side of the Dharma stack is
 [`dharma_bridge`](https://github.com/DarmawanRobotics/dharma_bridge), which speaks v2 only and
 needs the key and the password. Without a key (an empty key) the app speaks v1, plain JSON with
 the token in every message, which only older robots with `teleop_udp_node` understand.
+
+### Timing log
+
+For the tests on the robot the app logs how fast it is:
+
+```bash
+adb logcat -v epoch -s flutter | grep '\[timing\]'
+```
+
+- `estop`: two lines per STOP. The first when it went out (`to_send_us`, from the press to the
+  socket); the second when it settled: when the robot ran it, said it engaged and showed it in its
+  state (ms from the press), and whether the *STOP not confirmed* banner showed.
+- `joy`: every 10 s while driving, how many joysticks went out, their rate and their gaps.
+- `video`: per WebRTC attempt, the ICE gathering and the first frame (ms), and whether JPEG frames
+  were asked for meanwhile.
+- `sdk`: every 10 s while a G12's sticks are read, how fast Skydroid's SDK answered and how many
+  20 ms turns it missed.
+
+The times are the handheld's own: never compare them with the robot's clock.
 
 ### Release
 

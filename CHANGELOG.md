@@ -8,6 +8,41 @@ All notable changes to this app are written down here. The format follows
 
 ### Added
 
+- A red *STOP not confirmed* banner ("STOP NOT CONFIRMED - use the robot's hardware stop", in
+  Indonesian "STOP BELUM TERKONFIRMASI - pakai stop darurat di robot") when the robot has not
+  confirmed a STOP 300 ms after the press, or at once when nothing could be sent. A STOP counts as
+  confirmed only when the robot says the stop is engaged or a state shows the e-stop; "running"
+  alone is not enough. The banner adds the robot's words when it refused the stop, carries *Hold
+  to release* while the link is up and the robot shows no e-stop, and shows with the warnings off
+  too. It stays across a lost link and a reconnect to the same robot, and clears when the stop is
+  confirmed, a state shows the e-stop, or the release is answered ok; a new STOP replaces it, and
+  connecting to another robot ends it. While it shows, the regular e-stop banner does not (a state
+  from before the press said nothing about it). In busy, refused and unreachable it shows above
+  the blur of the link's card, where it can be read.
+- Timing lines in the Android log, for the tests on the robot
+  (`adb logcat -v epoch -s flutter | grep '\[timing\]'`; README "Timing log"):
+  - per STOP, when it went out and when it settled:
+    `[timing] estop press=… id=… src=… link=… to_send_us=…`, then
+    `[timing] estop press=… running_ms=… engaged_ms=… state_ms=… e2_ms=- banner=… released=…`;
+  - every 10 s while driving, the joystick's rate and gaps:
+    `[timing] joy 10s sent=… hz=… gap_ms_p50=… gap_ms_p95=… gap_ms_max=…`;
+  - per WebRTC attempt, the ICE gathering and the first frame:
+    `[timing] video cam=… path=… ice_ms=… first_frame_ms=… jpeg=…` (`-` where the attempt
+    failed before it; `jpeg=1` when JPEG frames were asked for during the attempt);
+  - every 10 s while a G12's sticks are read, how fast Skydroid's SDK answers:
+    `[timing] sdk 10s n=… p50_ms=… p95_ms=… p99_ms=… max_ms=… skipped=…` (`n` is 0 on an H16,
+    which pushes its channels; a build without the SDK logs nothing).
+- More gaits from the robot in the gait menu, each with its own glyph: `basic_gait` (Gait dasar,
+  the vendor's regular walk: the walk on the flat with an R), `stairs_regular_gait` (Gait tangga
+  reguler: the stairs with an R) and `high_obstacle_gait` (Gait rintangan tinggi: the front feet
+  up on a tall block). The S10 offers them once a test shows it keeps obeying Dharma in them;
+  until then it offers `flat_gait` and `stairs_gait` only, and the menu stays as it is.
+- Any other robot command named like a gait (`*_gait`, `gait_*`) goes to the gait menu too, with a
+  generic glyph (the walk on a row of dots) and its name as the label (`foo_gait` reads "Foo
+  gait"), so a gait the robot adds later shows without an app update. It goes out like every
+  robot command, a refusal shows the robot's own words, and it is locked while the robot's own
+  charging program has the robot.
+
 - A gait menu: the robot's gaits and speed gears are behind the rail's Gait button, apart from its
   actions, each with its own drawn glyph (flat, stairs, slope, rough ground, silent, crawl, the
   three speed gears); the one switched to last is lit, and the rail's button shows it. The actions
@@ -48,8 +83,9 @@ All notable changes to this app are written down here. The format follows
   robot does not stop for obstacles in Remote mode; the e-stop and the speed limits stay on").
   While it is off (`mode` remote with `field` off) a red banner says so, with a button to turn it
   on again. The bridge turns it on again when the session ends.
-- The camera badge says how the picture comes: WebRTC, or JPEG (while WebRTC starts or after it
-  failed).
+- The camera badge says how the picture comes: WebRTC; `WebRTC…` while it starts; JPEG for a
+  camera without WebRTC or after WebRTC failed; `JPEG · WebRTC…` while the JPEG frames show and
+  WebRTC connects (after a failure, or once an attempt has taken 2 s).
 - The S10 driver's commands have their labels: `flat_gait` (Gait datar), `stairs_gait` (Gait
   tangga), `dock` (Dock bawaan), `undock` (Undock bawaan). The S10 rail shows Berdiri, Duduk,
   Ambil kendali and the gait menu; the motor stop and the charging are behind More, the robot's
@@ -90,6 +126,24 @@ All notable changes to this app are written down here. The format follows
 
 ### Changed
 
+- The joystick goes out at most once per 10 ms. A change within 10 ms of the last joystick goes
+  when the 10 ms end, with the sticks as they are then, so it is late by less than 10 ms and never
+  lost; a zero goes at once. A gamepad no longer pushes hundreds of joysticks a second to the
+  robot.
+- The JPEG camera frames are only a fallback for WebRTC. They are asked for a camera without
+  WebRTC (no valid `welcome.video`, or no path for the camera), after a WebRTC attempt failed or
+  its picture stalled until a frame plays again (also while the next attempt connects), and once
+  an attempt has gone 2 s without a first frame. They no longer come while WebRTC starts: each
+  start costs the robot's encoder about 20 s of half a core, and each frame costs the bridge its
+  sealing. The session open asks for none either: the stream selection right after the welcome
+  asks for them where needed, and goes again every 2 s while the frames it asked for stay away
+  (the robot confirms no selection, and a lost one left a JPEG camera black). Switching the
+  camera sends one stream selection, with the streams the new camera needs.
+- The WebRTC video has no playout delay: each frame shows as soon as it is decoded
+  (`zeroPlayoutDelay`, the field trial `WebRTC-ForcePlayoutDelay/min_ms:0,max_ms:0/`).
+  `flutter_webrtc` is now `^1.7.0`, and `fake_async` a dev dependency for the timing tests.
+- A robot command named like a gait that the app does not know no longer shows among the other
+  actions (the rail, the drawer, "Other"): it is in the gait menu.
 - Driving feel: the sticks have an expo curve (fine control near the centre, full speed at the
   end), and while the turn stick dominates a forward or sideways push below 15 % is dropped, so a
   turn in place stays a pure rotation (the robot checks a pure rotation much tighter). The speed
@@ -103,8 +157,12 @@ All notable changes to this app are written down here. The format follows
   reads the sticks every 20 ms (was 30 ms) and the H12's SDK is asked every 20 ms (was 50 ms).
   After the robot answers `set_mode remote` the joystick goes out at once, not with the next
   state. The UDP datagrams are marked DSCP EF (the Wi-Fi voice queue).
-- An emergency stop goes out at once and again every 20 ms until the robot answers (was 250 ms),
-  ahead of any other command waiting for an answer.
+- An emergency stop goes out first, before the buzz and the toast (one buzz per press, after the
+  send), ahead of any other command waiting for an answer. While the robot has not answered, it
+  goes again with a zero joystick at +5 and +10 ms, then on every 20 ms tick until the robot runs
+  it (was every 250 ms): five sends in the first 50 ms, whatever the tick's phase. A STOP drops
+  an `estop_release` the robot has not answered yet: it is not sent again after the STOP, where it
+  could have released the stop just made, and its late answer ends nothing.
 - A robot driver command goes out as `robot_command {"name": ...}` when the robot offers
   `robot_command`, else by its bare name as before.
 - `dock` and `undock` ask first (they take the robot out of navigation mode) and are never on the
@@ -132,6 +190,16 @@ All notable changes to this app are written down here. The format follows
 
 ### Fixed
 
+- The link's timing runs on a steady clock (the wall time once, then a stopwatch): setting the
+  handheld's clock, by network time or by hand, stalled the STOP resends, the joystick's
+  keepalive, the ping, the command timeouts and the lost check until the clock caught up. The
+  test message still carries the wall clock.
+- After a switch to another robot, a camera picked on the robot before, which the new one does
+  not have, is replaced by the new robot's first camera: its WebRTC was never tried, and it was
+  asked for JPEG frames of a camera it does not have.
+- The G12's stick poller times a request without an answer on the monotonic clock: when the wall
+  clock was set back while a request was stuck, the next request waited for the SDK's own 2 s
+  timeout instead of 400 ms.
 - While the robot's own charging program has the robot (`program` or `undocking`), Start and
   Resume on the bottom bar are off and refused (they sent `set_mode auto` and `nav_start`), also
   when the lock begins while the hand-over to AUTO is answered. Every robot action but the motor

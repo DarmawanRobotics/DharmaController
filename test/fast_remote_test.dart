@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math';
 
+import 'package:flutter_teleop/net/link_timing.dart';
 import 'package:flutter_teleop/net/teleop_client.dart';
 import 'package:flutter_teleop/protocol/welcome.dart';
 import 'package:flutter_teleop/robots/robot_actions.dart';
@@ -51,11 +53,11 @@ void main() {
     );
     addTearDown(telemetry.cancel);
 
-    // two changes right after each other both go out (no 25 ms gate any more)
+    // two changes right after each other: the later one goes out, within 10 ms of the last
+    // joystick (the first may go at once, or the later one replaces it in the trailing send)
     client.drive(0.1, 0, 0);
     client.drive(0.2, 0, 0);
     await until(() => robot.of('joy').any((m) => m['vx'] == 0.2));
-    expect(robot.of('joy').any((m) => m['vx'] == 0.1), isTrue);
 
     robot.received.clear();
     await Future<void>.delayed(const Duration(seconds: 1));
@@ -80,6 +82,46 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 400));
     // 20 at 50 Hz; the old 250 ms gave 2
     expect(robot.of('cmd').where((m) => m['name'] == 'estop').length, greaterThan(14));
+  });
+
+  test('the due rule: with ticks 19-21 ms apart the joystick and a STOP go on every tick', () {
+    // 10 s of ticks 19, 20 or 21 ms apart (seeded), while driving. Whole milliseconds make the
+    // bounds below exact; with finer spacing their upper ends would be 1 ms higher.
+    final random = Random(37);
+    final start = DateTime.utc(2026, 12, 9);
+    final end = start.add(const Duration(seconds: 10));
+    final ticks = <DateTime>[];
+    for (var t = start; ;) {
+      t = t.add(Duration(milliseconds: 19 + random.nextInt(3)));
+      if (t.isAfter(end)) break;
+      ticks.add(t);
+    }
+
+    // what goes out on each tick, as the client's tick asks it; each command went first at start
+    var lastJoy = DateTime.fromMillisecondsSinceEpoch(0);
+    final joys = <DateTime>[];
+    final sent = {
+      for (final kind in ['stop', 'command', 'running']) kind: [start],
+    };
+    for (final now in ticks) {
+      if (Due.joy(now, lastJoy)) joys.add(lastJoy = now);
+      for (final MapEntry(key: kind, value: times) in sent.entries) {
+        if (Due.command(now, times.last, estop: kind == 'stop', running: kind == 'running')) {
+          times.add(now);
+        }
+      }
+    }
+    List<int> gaps(List<DateTime> times) => [
+      for (var i = 1; i < times.length; i++) times[i].difference(times[i - 1]).inMilliseconds,
+    ];
+
+    expect(joys, ticks, reason: 'a joystick on every tick');
+    expect(joys.length / 10, greaterThanOrEqualTo(49), reason: 'joysticks a second');
+    expect(sent['stop']!.skip(1), ticks, reason: 'an unanswered STOP on every tick');
+    expect(gaps(sent['command']!), everyElement(inInclusiveRange(240, 260)));
+    expect(gaps(sent['command']!).length, greaterThanOrEqualTo(38));
+    expect(gaps(sent['running']!), everyElement(inInclusiveRange(990, 1010)));
+    expect(gaps(sent['running']!).length, greaterThanOrEqualTo(9));
   });
 
   testWidgets('a robot that offers robot_command gets the driver command inside it', (

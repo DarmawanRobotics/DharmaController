@@ -1,7 +1,7 @@
 name: flutter_teleop
 description: Dharma Controller, a handheld teleop for robots (Retroid Pocket and other Android devices).
 publish_to: none
-version: 3.0.0+38
+version: 3.0.0+39
 
 environment:
   sdk: ^3.13.0
@@ -11,7 +11,7 @@ dependencies:
   cryptography: ^2.9.0
   flutter:
     sdk: flutter
-  flutter_webrtc: ^1.6.2
+  flutter_webrtc: ^1.7.0
   gamepads: ^0.1.12
   image_picker: ^1.2.4
   image_picker_android: ^0.8.13+25
@@ -23,6 +23,7 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  fake_async: ^1.3.3   # fake time for the timing tests
   flutter_lints: ^6.0.0
   shared_preferences_platform_interface: ^2.4.1   # in-memory settings for the screenshot test
 

@@ -76,10 +76,12 @@ class CommandClient extends TeleopClient {
 }
 
 /// A drive controller on [client]; every confirmation answers yes unless [confirm] says.
+/// [gamepad]: one whose presses the test makes.
 Future<DriveController> controllerFor(
   WidgetTester tester,
   TeleopClient client, {
   Future<bool> Function(String title, String body, String action)? confirm,
+  GamepadInput? gamepad,
 }) async {
   SharedPreferencesAsyncPlatform.instance = InMemorySharedPreferencesAsync.empty();
   final settings = (await tester.runAsync(AppSettings.load))!;
@@ -87,7 +89,7 @@ Future<DriveController> controllerFor(
     settings: settings,
     client: client,
     discovery: Discovery(),
-    gamepad: GamepadInput(),
+    gamepad: gamepad ?? GamepadInput(),
     video: WebRtcVideo(),
   );
   final controller = DriveController(services, confirm: confirm ?? (_, _, _) async => true);

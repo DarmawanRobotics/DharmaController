@@ -104,6 +104,25 @@ The robot side (Dharma bridge, mux, s10 driver) is done separately; only use wha
     work already on this branch: verify, do not redo. Phase 3 (the E2 STOP lane) only when the
     owner says the robot runs `dharma_estop`. No wire change before phase 3.
 
+12. **More gaits from the robot.** Today the gait menu (`robot_offer.dart:54`) takes only the
+    commands the catalog (`robot_actions.dart`) knows as a gait; an unknown `*_gait` from
+    `welcome.robot_commands` lands among the other actions. Change that:
+    - catalog entries, each with a glyph of its own (or the nearest one with an "R" mark):
+      `basic_gait` "Gait dasar" / "Basic gait" (the vendor's regular walk, S10 and M20),
+      `stairs_regular_gait` "Gait tangga reguler" / "Regular stairs gait" (S10),
+      `high_obstacle_gait` "Gait rintangan tinggi" / "High obstacle gait" (M20 S);
+    - any other robot command whose name ends in `_gait` or starts with `gait_` goes into the
+      gait menu too, with a generic gait glyph and its name as the label, so a gait the robot
+      adds later shows without an app update;
+    - a gait answers like every `robot_command`: show a refusal's message as it comes (the
+      driver refuses a gait while the robot moves or charges, and the vendor may refuse a
+      regular gait under computer control);
+    - tests: the menu lists the three new names with their labels, an unknown `foo_gait` and
+      `gait_bar` land in the menu, `foo` does not.
+    The robot offers these only after a test on the robot shows that the S10 keeps obeying
+    Dharma in a regular gait; until then the welcome lists `flat_gait` and `stairs_gait` only,
+    and the menu looks as it does today.
+
 ## Build and check
 
 ```bash

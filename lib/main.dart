@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
+import 'package:flutter_webrtc/flutter_webrtc.dart' show WebRTC;
 import 'package:material_ui/material_ui.dart';
 
 import 'app/app.dart';
@@ -15,6 +16,8 @@ import 'robots/robots.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // before anything else reaches flutter_webrtc: only its first call sets its options
+  await _zeroPlayoutDelay();
   await SystemChrome.setPreferredOrientations(const [
     DeviceOrientation.landscapeLeft,
     DeviceOrientation.landscapeRight,
@@ -43,4 +46,22 @@ Future<void> main() async {
   startSkydroid();
   services.settings.addListener(startSkydroid);
   runApp(TeleopApp(services: services));
+}
+
+/// WebRTC shows each video frame as soon as it is decoded, instead of holding it back for the
+/// jitter buffer's playout delay (the field trial `WebRTC-ForcePlayoutDelay/min_ms:0,max_ms:0/`):
+/// the robot is one Wi-Fi hop away, with little jitter to smooth. flutter_webrtc reads its options
+/// only at its first call, which starts WebRTC for the whole run (any other first call starts it
+/// with the defaults, and later options are ignored), so this comes first.
+///
+/// Never `enableWARP`: it also marks every peer connection DSCP EF, which would put the video into
+/// the Wi-Fi voice queue with the sticks.
+Future<void> _zeroPlayoutDelay() async {
+  try {
+    await WebRTC.initialize(options: {'zeroPlayoutDelay': true});
+  } on MissingPluginException {
+    // no WebRTC plugin (tests)
+  } on PlatformException {
+    // WebRTC starts with its defaults at its first use
+  }
 }
