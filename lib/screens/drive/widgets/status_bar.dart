@@ -11,8 +11,8 @@ import '../drive_controller.dart';
 import '../drive_layout.dart';
 
 /// Disconnect on the left, settings on the right, and between them, in the middle, link,
-/// signal and ping, localization, protective field, health, the robot's internet and its
-/// battery (what is left of it, its temperature).
+/// signal and ping, localization, the active site (a robot with sites), protective field,
+/// health, the robot's internet and its battery (what is left of it, its temperature).
 class StatusBar extends StatelessWidget {
   const StatusBar({super.key, required this.c});
 
@@ -48,6 +48,7 @@ class StatusBar extends StatelessWidget {
         ),
       ),
       _localizationCell(state),
+      if (state.site case final site?) _siteCell(site),
       if (field != null) _fieldCell(field, avoidanceOff: c.avoidanceOff),
       if (state.healthOk == false)
         StatusCell(
@@ -140,6 +141,27 @@ class StatusBar extends StatelessWidget {
       value: CellValue(
         lead: StatusLight(color: color, size: 7),
         text: label,
+      ),
+    );
+  }
+
+  /// The active site (none: a caution, nothing can be patrolled); tap for its whole name.
+  Widget _siteCell(String site) {
+    final none = site.isEmpty;
+    // a long name is cut: the bar shrinks to fit the screen as a whole
+    final shown = site.length > 16 ? '${site.substring(0, 15)}…' : site;
+    return StatusCell(
+      label: s.t('cell_site'),
+      onTap: () => c.show(
+        Toast(
+          none ? s.t('site_cell_none') : s.t('site_cell_toast', {'site': site}),
+          color: none ? Palette.caution : Palette.ok,
+          icon: Icons.location_city_rounded,
+        ),
+      ),
+      value: CellValue(
+        lead: StatusLight(color: none ? Palette.caution : Palette.ok, size: 7),
+        text: none ? s.t('site_none') : shown,
       ),
     );
   }

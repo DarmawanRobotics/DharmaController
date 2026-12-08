@@ -29,6 +29,13 @@ All notable changes to this app are written down here. The format follows
     site changes are off with the reason above them. The robot's refusals of the site commands
     show in the handheld's words, one line, without paths.
   - A robot without `list_sites` keeps the routes page as it was.
+- Mapping on the drive screen, when the robot offers `mapping_stop`: while the state carries
+  `mapping`, the pill shows the site and the mapper's figures (`PETA mall_b · 1234 m² · 412
+  scan`; scans it refused, and a robot not in REMOTE, turn it to a warning), and the bar has Save
+  (`mapping_save`), Finish (`mapping_stop {"save": true}`) and Cancel (`mapping_stop {"save":
+  false}`, after a confirmation) instead of its usual tools. A patrol or a recording under way
+  keeps its own tools. The status bar shows the active site (SITUS), the bar's Routes is Sites,
+  and when the active site changes the map forgets the trail, the scans and the route it drew.
 - A gait menu: the robot's gaits and speed gears are behind the rail's Gait button, apart from its
   actions, each with its own drawn glyph (flat, stairs, slope, rough ground, silent, crawl, the
   three speed gears); the one switched to last is lit, and the rail's button shows it. The actions

@@ -363,8 +363,8 @@ every 250 ms, an emergency stop (`estop`) every 20 ms and ahead of any other.
   none, and the handheld then shows no site. While the active site is being mapped the state
   carries `"mapping": {"site": "mall_b", "scans": 412, "rejected": 3, "area": 1234.5}`: the scans
   the mapper took in and refused, and the area mapped in m² (0.1), each left out until the mapper
-  is heard. The handheld forgets the trail and the lidar it drew when `site` changes: the map
-  frame changed.
+  is heard. The handheld forgets the trail, the lidar and the route it drew when `site` changes
+  (not when the first `site` of a session comes): the map frame changed.
 
 **Test (104).** The handheld sends its clock; the robot sends the same number back. The
 handheld measures the round trip with it, once a second, and the robot knows the handheld is

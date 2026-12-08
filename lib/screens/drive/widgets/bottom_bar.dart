@@ -7,11 +7,13 @@ import '../../../widgets/tile.dart';
 import '../../patrol/inspection_look.dart';
 import '../drive_controller.dart';
 import '../drive_layout.dart';
+import '../mapping_tools.dart';
 import 'mode_switch.dart';
 
 /// AUTO / REMOTE on the left, the speed on the right, and in the middle only the tools that
 /// apply now: recording a route (finish, stop point, PTZ pose, tags), a patrol under way (pause
-/// or resume, end), else record, tags, localize, routes, start; and the inspection page.
+/// or resume, end), mapping a site (save, finish, cancel), else record, tags, localize, routes
+/// (or sites), start; and the inspection page.
 class BottomBar extends StatelessWidget {
   const BottomBar({
     super.key,
@@ -40,6 +42,8 @@ class BottomBar extends StatelessWidget {
     final recording = state.recording;
     final paused = state.navPaused;
     final patrolling = !DriveController.idleNav.contains(state.nav) || paused;
+    // a recording or a patrol keeps its own tools (the way to end it) while a site is mapped
+    final mapping = has('mapping_stop') ? state.mapping : null;
     final inspection = inspectionLook(state.inspection);
     // the robot's own charging program has the robot: no start or resume of a patrol
     final locked = c.dockLocked;
@@ -50,7 +54,9 @@ class BottomBar extends StatelessWidget {
       Color? tint,
       bool active = false,
       bool isBusy = false,
+      Key? key,
     }) => Tile(
+      key: key,
       icon: icon,
       label: label,
       onPressed: onPressed,
@@ -123,6 +129,32 @@ class BottomBar extends StatelessWidget {
             () => c.run('nav_stop', label: s.t('nav_ended')),
             isBusy: busy('nav_stop'),
           ),
+      ] else if (mapping != null) ...[
+        if (has('mapping_save'))
+          tool(
+            Icons.save_rounded,
+            s.t('act_map_save'),
+            c.mappingBusy ? null : () => c.saveMap(mapping.site),
+            tint: Palette.auto,
+            isBusy: busy(MappingTools.saving),
+            key: const ValueKey('mapping-save'),
+          ),
+        tool(
+          Icons.check_circle_rounded,
+          s.t('act_map_finish'),
+          c.mappingBusy ? null : () => c.finishMap(mapping.site),
+          tint: Palette.ok,
+          isBusy: busy(MappingTools.finishing),
+          key: const ValueKey('mapping-finish'),
+        ),
+        tool(
+          Icons.close_rounded,
+          s.t('act_map_cancel'),
+          c.mappingBusy ? null : () => c.cancelMap(mapping.site),
+          tint: Palette.stop,
+          isBusy: busy(MappingTools.cancelling),
+          key: const ValueKey('mapping-cancel'),
+        ),
       ] else ...[
         if (has('record_start'))
           tool(
@@ -146,7 +178,10 @@ class BottomBar extends StatelessWidget {
             () => c.run('localize', label: s.t('localized')),
             isBusy: busy('localize'),
           ),
-        if (has('list_routes') && has('load_route'))
+        // with sites the page is "Sites & routes"
+        if (has('list_sites'))
+          tool(Icons.location_city_rounded, s.t('act_sites'), onOpenRoutes)
+        else if (has('list_routes') && has('load_route'))
           tool(Icons.route_rounded, s.t('act_routes'), onOpenRoutes),
         if (has('nav_start'))
           tool(

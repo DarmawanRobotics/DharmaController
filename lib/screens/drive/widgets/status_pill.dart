@@ -1,10 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../protocol/messages.dart';
 import '../../../theme/theme.dart';
 import '../../../widgets/glass.dart';
 import '../drive_controller.dart';
 
-/// Recording or patrol state, under the top bar.
+/// Recording, mapping or patrol state, under the top bar.
 class StatusPill extends StatelessWidget {
   const StatusPill({super.key, required this.text, required this.color, required this.icon});
 
@@ -12,12 +13,15 @@ class StatusPill extends StatelessWidget {
   final Color color;
   final IconData icon;
 
-  /// The pill for what the robot does now, or null when it neither records nor patrols.
+  /// The pill for what the robot does now, or null when it neither records, maps nor patrols. A
+  /// patrol under way wins over a mapping (its end is on the bar then), a recording over both.
   static StatusPill? of(DriveController c) {
     final s = c.s;
     final client = c.client;
     final state = client.state;
     final since = c.recordingSince;
+    final mapping = state.mapping;
+    final patrolling = !DriveController.idleNav.contains(state.nav) || state.navPaused;
     final String text;
     final Color color;
     final IconData icon;
@@ -30,6 +34,8 @@ class StatusPill extends StatelessWidget {
       ].join('  ·  ');
       color = Palette.stop;
       icon = Icons.fiber_manual_record_rounded;
+    } else if (mapping != null && !patrolling) {
+      return _mapping(c, mapping);
     } else if (state.nav != 'NAV_INACTIVE') {
       final label = s.navLabel(state.nav);
       text = state.navMessage.isEmpty ? label : '$label  ·  ${state.navMessage}';
@@ -44,6 +50,32 @@ class StatusPill extends StatelessWidget {
       return null;
     }
     return StatusPill(text: text, color: color, icon: icon);
+  }
+
+  /// The site being mapped and how far (the area, the scans taken in), once the mapper said;
+  /// scans it refused and a robot not in REMOTE turn it to a warning.
+  static StatusPill _mapping(DriveController c, MappingState mapping) {
+    final s = c.s;
+    final area = mapping.area;
+    final rejected = mapping.rejected ?? 0;
+    final remote = c.client.state.remote;
+    final text = [
+      mapping.heard
+          ? s.t('mapping_pill', {
+              'site': mapping.site,
+              'area': area == null ? '–' : area.round(),
+              'scans': mapping.scans ?? 0,
+            })
+          : s.t('mapping_pill_start', {'site': mapping.site}),
+      if (rejected > 0) s.t('mapping_rejected', {'n': rejected}),
+      if (!remote) s.t('mapping_remote_hint'),
+    ].join('  ·  ');
+    final warn = rejected > 0 || !remote;
+    return StatusPill(
+      text: text,
+      color: warn ? Palette.caution : Palette.remote,
+      icon: warn ? Icons.warning_amber_rounded : Icons.map_rounded,
+    );
   }
 
   @override

@@ -5,7 +5,7 @@ import 'package:flutter_teleop/protocol/messages.dart';
 
 import 'loop_robot.dart';
 
-/// Every command of a bridge with sites, and the route commands the sites page uses.
+/// The commands of a bridge with sites: the site commands, the route commands and the patrol's.
 const siteCommands = [
   'list_sites',
   'load_site',
@@ -22,7 +22,10 @@ const siteCommands = [
   'mark_dock',
   'localize',
   'record_tags',
+  'record_start',
   'nav_start',
+  'nav_pause',
+  'nav_stop',
 ];
 
 /// A robot with sites, without a network: it keeps its sites and their routes, answers the site
@@ -79,18 +82,21 @@ class SiteRobot extends CommandClient {
     status = LinkStatus.connected;
   }
 
+  /// What the mapper said so far (`scans`, `rejected`, `area`), sent with [mapping].
+  Map<String, Object?> figures = const {};
+
   /// The state's fields a test set: they stay in every state the robot sends after.
   final _fields = <String, Object?>{'localization': 'start (identity)'};
 
   /// The robot sends its state: the fields of [json] from now on, with the active site and the
-  /// mapping.
+  /// mapping (set those with [active], [mapping] and [figures]).
   void push([Map<String, Object?> json = const {}]) {
     _fields.addAll(json);
     state = RobotState.fromJson({
+      ..._fields,
       'seq': state.seq + 1,
       'site': active,
-      if (mapping != null) 'mapping': {'site': mapping},
-      ..._fields,
+      if (mapping case final site?) 'mapping': {'site': site, ...figures},
     });
     notifyListeners();
   }

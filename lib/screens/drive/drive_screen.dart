@@ -16,6 +16,7 @@ import '../settings/settings_screen.dart';
 import 'drive_controller.dart';
 import 'drive_input.dart';
 import 'drive_layout.dart';
+import 'site_watch.dart';
 import 'widgets/action_drawer.dart';
 import 'widgets/action_rail.dart';
 import 'widgets/gait_menu.dart';
@@ -53,9 +54,13 @@ class _DriveScreenState extends State<DriveScreen> {
   late final _input = DriveInput(c);
   late final AppLifecycleListener _lifecycle;
 
+  /// Forgets the old site's trail, scans and route when the active site changes.
+  late final SiteWatch _siteWatch;
+
   @override
   void initState() {
     super.initState();
+    _siteWatch = SiteWatch(client);
     _input.start();
     _lifecycle = AppLifecycleListener(onInactive: c.rest, onPause: c.suspend, onResume: c.resume);
     // after the first frame: setting the streams notifies the screens below while this one builds
@@ -66,6 +71,7 @@ class _DriveScreenState extends State<DriveScreen> {
 
   @override
   void dispose() {
+    _siteWatch.dispose();
     _input.stop();
     _lifecycle.dispose();
     c.dispose();

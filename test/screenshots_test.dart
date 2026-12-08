@@ -489,6 +489,18 @@ void main() {
     },
   );
 
+  testWidgets('main screen: the S10 mapping a new site', skip: !_enabled, (tester) async {
+    final services = await _services(tester, welcome: _s10Welcome);
+    services.client.routePoints.value = const [];
+    services.client.state = RobotState.fromJson({
+      ..._state(mode: 'remote', nav: 'NAV_INACTIVE'),
+      'site': 'plaza_timur',
+      'mapping': {'site': 'plaza_timur', 'scans': 412, 'rejected': 0, 'area': 1234.5},
+    });
+    await _show(tester, DriveScreen(services: services));
+    await _save(tester, '16_s10_mapping');
+  });
+
   testWidgets('main screen: the L1W with every action open', skip: !_enabled, (tester) async {
     final services = await _services(tester, welcome: {..._l1wWelcome, 'robot': 'l1w'});
     services.client.state = RobotState.fromJson(_state(mode: 'remote', nav: 'NAV_INACTIVE'));
