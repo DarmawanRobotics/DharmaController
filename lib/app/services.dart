@@ -2,6 +2,7 @@ import '../input/gamepad_input.dart';
 import '../input/skydroid_input.dart';
 import '../input/sticks.dart';
 import '../l10n/l10n.dart';
+import '../l10n/refusal_words.dart';
 import '../net/discovery.dart';
 import '../net/teleop_client.dart';
 import '../net/webrtc_video.dart';
@@ -42,6 +43,10 @@ class Services {
   final LogoStore logos;
 
   String t(String key, [Map<String, Object> args = const {}]) => tr(settings.language, key, args);
+
+  /// A refusal of the robot in the handheld's words when the app knows it (the site commands'
+  /// busy rule and their like), else as the robot said it.
+  String refusal(String message) => refusalText(t, message);
 
   /// Why the robot refused this handheld, in words: what was wrong and what to do about it.
   (String, String) get deniedWords => switch (client.statusDetail) {

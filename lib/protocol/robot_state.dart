@@ -4,6 +4,7 @@ import 'inspection.dart';
 import 'json_fields.dart';
 import 'navigation.dart';
 import 'perception.dart';
+import 'sites.dart';
 import 'telemetry.dart';
 
 class Pose {
@@ -47,6 +48,8 @@ class RobotState {
     this.field,
     this.speedScale,
     this.docking,
+    this.site,
+    this.mapping,
     this.tags = const [],
     this.inspection,
     this.people,
@@ -97,6 +100,8 @@ class RobotState {
       field: json['field'] is String ? json['field'] as String : null,
       speedScale: asNum(json['speed_scale']),
       docking: DockingStatus.fromJson(json['docking']),
+      site: json['site'] is String ? json['site'] as String : null,
+      mapping: MappingState.fromJson(json['mapping']),
       tags: tagsFrom(json['tags']),
       inspection: InspectionStatus.fromJson(json['inspection']),
       people: PeopleStatus.fromJson(json['people']),
@@ -141,6 +146,13 @@ class RobotState {
 
   /// Charging from the charging point; null on a robot without the docking.
   final DockingStatus? docking;
+
+  /// The active site (one place the robot works, a mall): its routes are the ones recorded,
+  /// listed and loaded. Empty when none is active; null from a robot without sites.
+  final String? site;
+
+  /// The mapping under way; null while the robot maps nothing.
+  final MappingState? mapping;
 
   /// AprilTags the robot sees in the camera image now.
   final List<Tag> tags;

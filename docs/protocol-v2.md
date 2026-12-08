@@ -244,6 +244,104 @@ every 250 ms, an emergency stop (`estop`) every 20 ms and ahead of any other.
   point: the driver has parked it just in front of the dock, facing it. The answer is ok
   `charging point set` with `"data": {"x", "y", "yaw"}`; the bridge refuses when the robot is not
   localized or no site is loaded. The handheld asks first.
+- **Sites.** A site is one place the robot works, one per mall: the robot's directory
+  `<sites_dir>/<site>` with its map (`map.yaml`), tag poses, charging point
+  (`charging_point.json`) and `routes/*.csv`. Exactly one site is active, the one the robot's site
+  manager names; routes are recorded into, listed from and loaded from the active site only. A
+  site's name is 1-48 of `a-z`, `0-9`, `_` and `-`, starting with a letter or a digit (the rule of
+  a route's name without `.csv`).
+  - *Offer.* A bridge with sites offers all of `list_sites`, `load_site`, `mapping_start`,
+    `mapping_save`, `mapping_stop`, `rename_site` and `delete_site`; a part of the robot's stack
+    that does not run makes a command fail, it never leaves the list. Such a bridge also takes
+    `site` in `list_routes` and `route_info`, refuses another site in `load_route`,
+    `delete_route` and `rename_route`, guards `nav_start` and `nav_resume`, and sends the state's
+    `site`. The handheld shows each control only when its command is offered (`Welcome.has`): the
+    grouped sites page on `list_sites`, the mapping tools of the drive screen on `mapping_stop`
+    (Save also on `mapping_save`). The beacon does not change, and no site name goes out in the
+    clear.
+  - *Answers.* As every named command: `msg` is one line without a file system path, and a
+    negative answer carries no data. While the robot's control status is missing or stale, all
+    seven are refused like every command but STOP (`no control status`, `control status stale`).
+    A part of the stack that does not run: `<service> is not available` (e.g. `site/load is not
+    available`); no answer in time: `<service> did not answer`. `load_site` (of another site, or
+    with `origin`) and `mapping_start` first answer `running` (confirmation 7) and end within 67 s;
+    the handheld waits 90 s after `running`. The others end at once. The stack's own words come
+    cleaned: their first line, every path cut to its last part (`saved map.yaml: 812x640,
+    1234 m2`); a service name such as `mapping/stop` stays. A bad name is refused with `site must
+    be a site name: a-z 0-9 _ -, 1-48, starting with a-z or 0-9` (`to` for `rename_site`'s
+    target), a flag that is no JSON boolean with `<flag> must be true or false`.
+  - *Busy rule.* `load_site`, `mapping_start`, `rename_site` and `delete_site` are refused, the
+    first match winning: `a route is running: stop it first` (navigation `JOINING`, `FOLLOWING`,
+    `APPROACHING`, `DWELLING`, `PAUSED` or `BLOCKED`; `OFF_PATH`, `GOAL_REACHED`, `FAILED`,
+    `NO_PATH` and an inactive follower are not running), `a route is being recorded: stop the
+    recording first`, `the robot is docking: wait for it or stop docking first` or `the robot's
+    charge task runs (<state>)`, `mapping <site>: stop mapping first`, `a site change is running:
+    wait for it` (a `load_site` or `mapping_start` of this bridge has not ended), `tags are being
+    recorded: wait for record_tags`. STOP, driving in REMOTE, `list_sites`, `mapping_save` and
+    `mapping_stop` are never blocked, and not being localized blocks nothing.
+  - `list_sites {}` answers ok `<n> sites` with `"data"` a list sorted by name, e.g.
+    `[{"site": "mall_a", "active": true, "map": true, "mapped": 1765262400.123, "routes": 4,
+    "dock": true}, ...]`: `active` as the site manager says (all false before it is heard), `map`
+    whether `map.yaml` exists, `mapped` its time in seconds since the epoch (only with a map),
+    `routes` the route files as `list_routes` counts them, `dock` whether the charging point
+    exists. The robot's trash and invalid names are never listed; a list too long for one answer
+    is thinned, the active site always kept.
+  - `load_site {"site": s, "origin": false}` makes `s` the active site: the site manager restarts
+    localization with its map, tags and charging point. Refused, in this order: the name, the
+    flag, `no site status: the site manager does not run`, `no site <s>`, the busy rule. For the
+    active site, `origin` false answers ok `<s> is already the active site` and `origin` true only
+    localizes (`<s> localized at its start point`, or negative with the reason). Otherwise it
+    answers `running`, loads the site, then with `origin` localizes at the site's start point,
+    and answers ok `loaded <s>`, `loaded <s>, localized at its start point` or `loaded <s>, not
+    localized: <reason>` (still loaded). `"data": {"site": s, "localized": bool}`; `localized`
+    says this command set the pose at the start point, the state's `localization` stays the
+    truth. `origin` true is the operator's word that the robot was switched on at the site's start
+    point, where the frame of a site mapped from the boot pose begins (the S10 with
+    `assume_start_origin`). The follower keeps its old route: `nav_start` and `nav_resume` refuse
+    it until a route of `s` is loaded.
+  - `mapping_start {"site": s, "reset": false}` maps `s`, which becomes the active site. Refused:
+    the name, the flag, no site status, the busy rule, and `<s> is not the active site: load it
+    first, or map it again from the start` for an existing site that is not active without
+    `reset`. It answers `running`, then the site manager's answer (ok with `"data": {"site": s}`,
+    or negative, e.g. a map that cannot be continued in this run). A new name maps a new site from
+    where the robot stands (on the S10 its frame is where the robot was switched on); the active
+    site without `reset` continues its map where the site manager can (on the S10 only in the same
+    run); `reset` true archives the site's map, tag poses, charging point and all its routes, then
+    maps it from the start.
+  - `mapping_save {}` saves the map: ok `map of <s> saved` with `"data": {"site": s}`; refused
+    with `not mapping: start mapping first`.
+  - `mapping_stop {"save": false}` stops mapping; never refused by the busy rule. With `save` true
+    it saves first, and a failed save ends it negative with mapping going on. Ok `map of <s>
+    saved, mapping stopped`, else the site manager's answer (`mapping stopped`, `not mapping`),
+    with `"data": {"site": s or "", "saved": bool}`. Without saving, the map since the last save is
+    lost; `s` stays the active site (a new site then has no map).
+  - `rename_site {"site": s, "to": t}` renames a site that is not active, never over another
+    one. Refused: the names, no site status, `no site <s>`, `<s> is the active site: load
+    another site first`, `<s> already has that name`, `<t> already exists`, the busy rule. Ok
+    `renamed <s> to <t>` with `"data": {"site": t}`; `<s> could not be renamed` on a file system
+    error.
+  - `delete_site {"site": s}` moves a site that is not active to the robot's trash
+    (`<sites_dir>/.deleted/<s>`, `-1`, `-2`... when taken): it is never listed again and can only
+    be restored by hand on the robot. Refused: the name, no site status, `no site <s>`, `<s> is
+    the active site: load another site first`, the busy rule. Ok `deleted <s>` with
+    `"data": {"site": s}`; `<s> could not be deleted` on a file system error.
+  - *Routes of a site.* `list_routes {"site": s}` and `route_info {"file": f, "site": s}` of
+    another site read its routes (ok `<n> routes in <s>`, the same data as today); without
+    `site`, or with the active one, as today; `no site <s>` for a missing one. `load_route`,
+    `delete_route` and `rename_route` with a `site` that is not the active one are refused with
+    `<s> is not the active site: load it first`. `load_route`, `record_start` and `record_tags`
+    wait while a site change runs (`a site change is running: wait for it`). `nav_start` and
+    `nav_resume` are refused with `the loaded route is not of <s>: load one of its routes first`
+    while the route the robot holds is not one of the active site's, e.g. after a site change;
+    `nav_stop` and `nav_pause` never are.
+  - The handheld lists the sites with the active one first, its routes under it, another site's
+    routes when it is opened. Switching asks whether the robot was switched on at the site's start
+    point (`origin`), unless the robot localizes from tags; it forgets the route it drew, which
+    belongs to another map. A new site is named, confirmed, then mapped with `mapping_start`;
+    while the state carries `mapping` the drive screen shows the mapper's figures and Save,
+    Finish (`mapping_stop {"save": true}`) and Cancel (`mapping_stop {"save": false}`, after a
+    confirmation). It shows the robot's refusals in its own words, and greys out what the busy
+    rule would refuse as far as the state tells.
 - **Charging from the charging point.** When the welcome's `commands` has `dock_start`:
   `dock_start` (the robot walks to the charging point with its normal safety, turns to its
   heading, then starts the robot's own charging program and leaves it alone), `dock_stop` (the
@@ -260,6 +358,13 @@ every 250 ms, an emergency stop (`estop`) every 20 ms and ahead of any other.
 - **Protective field.** The state's `field`: `clear`, `limited` (an obstacle slows the robot;
   `speed_scale`, 0..1, says how much of the asked speed it keeps, when the bridge sends it),
   `stop` (an obstacle stops it), `stale` or `blind` (no scan to trust), `off`.
+- **Site and mapping.** A bridge that offers `list_sites` always sends the state's `site`: the
+  active site, `""` when there is none or before the site manager is heard; an older bridge sends
+  none, and the handheld then shows no site. While the active site is being mapped the state
+  carries `"mapping": {"site": "mall_b", "scans": 412, "rejected": 3, "area": 1234.5}`: the scans
+  the mapper took in and refused, and the area mapped in m² (0.1), each left out until the mapper
+  is heard. The handheld forgets the trail and the lidar it drew when `site` changes: the map
+  frame changed.
 
 **Test (104).** The handheld sends its clock; the robot sends the same number back. The
 handheld measures the round trip with it, once a second, and the robot knows the handheld is

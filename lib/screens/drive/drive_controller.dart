@@ -267,7 +267,7 @@ class DriveController extends ChangeNotifier {
         result.ok
             ? Toast(text, color: Palette.ok, icon: Icons.check_circle_rounded)
             : Toast(
-                '$text: ${result.message.isEmpty ? s.t('failed') : result.message}',
+                '$text: ${result.message.isEmpty ? s.t('failed') : s.refusal(result.message)}',
                 color: Palette.stop,
                 icon: Icons.error_rounded,
               ),
