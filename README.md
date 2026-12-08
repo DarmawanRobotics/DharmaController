@@ -43,6 +43,11 @@ Drive it, see through its cameras, teach it a route and let it patrol.
 
 The app finds the robot on the Wi-Fi and connects by itself. In Indonesian and English.
 
+**Your own brand.** Under Settings > System, behind the admin PIN, a vendor can put its own name
+and logo on the app: the start screen, the About page and the app's title then say
+`<name> Controller`. The logo comes from the gallery and stays on the handheld; *Back to Dharma*
+undoes both. The Android launcher label stays Dharma Controller.
+
 ## Robots and handhelds
 
 | Robot | Default address | Usual handheld |

@@ -71,6 +71,22 @@ All notable changes to this app are written down here. The format follows
   a path comes as JPEG frames. An invalid host or path is ignored; the offer stays. Robots that
   send neither work as before.
 
+- A vendor brand in the System settings, behind the admin PIN: the vendor's own name (trimmed, at
+  most 24 characters; empty is Dharma) and logo. The logo is picked from the gallery through the
+  Android photo picker, scaled down to 512 px, checked that it decodes, and kept in the app's
+  support folder under a new name each time; the one before it is deleted. "Kembali ke Dharma"
+  (Back to Dharma) forgets both. A logo whose file is gone shows Dharma's. A pick that is
+  cancelled, does not decode or is too large (over 2 MB or 4096 px) changes nothing and says why.
+- The System settings show the language, the vendor brand, this handheld (the controller,
+  detected or chosen, the device model, the Skydroid SDK and its state, the Wi-Fi address, the
+  app version) and a reset.
+- A reset of the display and controls in the System settings ("Atur ulang", Reset), after asking:
+  the look, the panels, the camera and its rate, the lidar and its colours and trail, the main
+  view, the dead-man key, the figures and warnings on screen, the speed level and the G12's stick
+  channels and their reversal go back to their defaults, so a G12 has the 3/4/1 sticks again. The
+  connection, the controller, the admin PIN, the handheld's name, the vendor brand, the language
+  and the patrol settings stay.
+
 ### Changed
 
 - Driving feel: the sticks have an expo curve (fine control near the centre, full speed at the
@@ -107,6 +123,11 @@ All notable changes to this app are written down here. The format follows
   unused `note` fields are gone from `assets/robots.json`, and the screenshots for the user manual
   point at the Dharma repository with neutral route paths. The protocol v2 prologue stays
   `pashupati-teleop-v2`.
+- The start screen header, the About page and the app's title (the task switcher) wear the
+  vendor's brand: `EZRA` and `Ezra Controller` for the vendor Ezra, its logo beside the name.
+  The Android launcher label stays "Dharma Controller", fixed in the manifest when the app is
+  built. New dependencies: `image_picker` (with `image_picker_android`, for the photo picker) and
+  `path_provider`.
 
 ### Fixed
 
