@@ -69,6 +69,8 @@ const _known = <RobotAction>[
     'Fun mode off',
   ),
   RobotAction('sdk_control_right', Icons.sports_esports_rounded, 'Ambil kendali', 'Take control'),
+  // the Dharma driver contract's name (s10_ros2, m20s_ros2: the Navigation usage mode)
+  RobotAction('control_right', Icons.sports_esports_rounded, 'Ambil kendali', 'Take control'),
   RobotAction(
     'remote_control_right',
     Icons.settings_remote_rounded,
