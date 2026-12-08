@@ -170,11 +170,14 @@ const leavesNavigation = {'dock', 'undock'};
 
 final _byName = {for (final action in _known) action.name: action};
 
-/// The catalog entry of a command, or a generic one built from its name.
+/// The catalog entry of a command, or a generic one built from its name. A name that ends in
+/// `_gait` or starts with `gait_` is a gait the app does not know yet: it gets the generic gait
+/// glyph, so it goes to the gait menu like the known ones, without an app update.
 RobotAction robotAction(String name) {
   final known = _byName[name];
   if (known != null) return known;
   final words = name.replaceAll('_', ' ').trim();
   final label = words.isEmpty ? name : words[0].toUpperCase() + words.substring(1);
-  return RobotAction(name, Icons.bolt_rounded, label, label);
+  final gait = name.endsWith('_gait') || name.startsWith('gait_');
+  return RobotAction(name, Icons.bolt_rounded, label, label, gait: gait ? Gait.other : null);
 }

@@ -50,7 +50,8 @@ class RobotOffer {
   List<RobotAction> get railActions => basicActions.take(gaits.isEmpty ? 4 : 3).toList();
 
   /// Its gaits and speed gears, in the profile's order and then the robot's own: one menu of
-  /// their own, apart from the actions.
+  /// their own, apart from the actions. The robot's own include every command named like a gait
+  /// (`*_gait`, `gait_*`), one the app does not know too ([robotAction]).
   List<RobotAction> get gaits {
     final seen = <String>{};
     return [

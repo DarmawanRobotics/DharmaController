@@ -39,7 +39,11 @@ enum Gait {
   normal,
 
   /// The third speed gear (`fast_speed`): three speed lines.
-  fast;
+  fast,
+
+  /// Any other gait the robot offers: a command named `*_gait` or `gait_*` that the app does not
+  /// know (lib/robots/robot_actions.dart). The walk on a row of dots: on any ground.
+  other;
 
   /// This gait's glyph in [color], [height] tall: what an action's tile draws for its icon.
   Widget glyph(Color color, double height) => GaitGlyph(this, color: color, height: height);
@@ -66,8 +70,8 @@ class GaitGlyph extends StatelessWidget {
 /// the camera as a hole in it and a lidar on the back, the near legs as thick rounded strokes (the
 /// front knees bent backwards, the hind knees forwards, as on these robots), the ground as a bold
 /// line. Besides the dog, each gait has one sign: a floor, steps, a ramp, rocks, a muted speaker,
-/// a low ceiling, one to three speed lines, or a tall block. The vendor's regular gaits are the
-/// floor and the steps with an R.
+/// a low ceiling, one to three speed lines, a tall block, or a row of dots for any other gait. The
+/// vendor's regular gaits are the floor and the steps with an R.
 ///
 /// Drawn on a 28 x 20 grid, scaled to fit the size it is given and centred in it: give it
 /// [aspectRatio] times as much width as height. It reads from 16 px tall.
@@ -175,6 +179,8 @@ class _Glyph {
         _moving(2);
       case Gait.fast:
         _moving(3);
+      case Gait.other:
+        _other();
     }
   }
 
@@ -360,6 +366,18 @@ class _Glyph {
       final long = 1.6 + lines * 0.6 - from.abs() * 0.8;
       _line([Offset(end - long, y), Offset(end, y)]);
     }
+  }
+
+  /// Any other gait: the walk on the flat, the floor a row of dots (any ground).
+  void _other() {
+    const floor = 16.6, dots = 7;
+    // as wide as every other floor; the dog a little back from the flat one's place, so that each
+    // near foot stands on a dot
+    for (var i = 0; i < dots; i++) {
+      final x = _left + i * (_right - _left) / (dots - 1);
+      canvas.drawCircle(Offset(x, floor), _ground / 2, _fill);
+    }
+    _walking(1.2, floor, 12.6);
   }
 
   // the marks -------------------------------------------------------------------------------
