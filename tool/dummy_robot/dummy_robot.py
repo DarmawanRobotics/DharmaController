@@ -14,6 +14,11 @@ rate the app asks, the loaded route, inspection, people, battery and the trip me
 In REMOTE its protective field keeps it back from the wall ahead; `remote_avoidance` turns that
 off (the state's field reads `off`) until the session ends. The robot's own commands come by
 their bare name or inside `robot_command`, as the Dharma bridge takes them.
+
+It keeps three sites, as the Dharma bridge does (one per mall): mall_a, active, localized from
+tags and holding the routes; mall_b, localized from its start point (no tags); office_tower, not
+mapped yet. The app's Sites page uses, maps, renames and deletes them, with the bridge's answers
+and refusals; while mapping the state carries `mapping` and the mapped area grows as it drives.
 """
 
 from __future__ import annotations
@@ -24,9 +29,11 @@ import json
 import math
 import pathlib
 import random
+import re
 import socket
 import struct
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -69,7 +76,15 @@ STACK_COMMANDS = [
     "record_start", "record_stop", "mark_stop", "load_route", "get_route", "list_routes",
     "localize", "record_tags", "inspection_set", "inspection_models", "inspection_categories",
     "people_set", "nav_speed", "trip_reset", "robot_command", "remote_avoidance",
+    "list_sites", "load_site", "mapping_start", "mapping_save", "mapping_stop", "rename_site",
+    "delete_site",
 ]
+
+# a site's name, as a route's without .csv: 1-48 of a-z 0-9 _ -, the first a-z or 0-9
+SITE_NAME = re.compile(r"[a-z0-9][a-z0-9_-]{0,47}")
+
+# navigation states in which a route runs: no site change while one does
+RUNNING = {"JOINING", "FOLLOWING", "APPROACHING", "DWELLING", "PAUSED", "BLOCKED"}
 
 # ---------------------------------------------------------------------------- the world
 
@@ -242,7 +257,8 @@ class DummyRobot:
         self.link = v2.RobotLink(key, self.sendto) if key else None
         self.session: Session | None = None
         self.rng = random.Random(7)
-        self.pending: list[tuple[float, Session, int, str]] = []  # slow commands: due, session, id
+        # slow commands: due, session, id, and what then (a name, or the end of a site change)
+        self.pending: list[tuple[float, Session, int, str | Callable[[], tuple[bool, str, dict]]]] = []
 
         self.x = self.y = self.yaw = 0.0
         self.vx = self.vy = self.wz = 0.0
@@ -255,8 +271,22 @@ class DummyRobot:
         self.dwell_left = 0.0
         self.patrol_speed = 0.6
         self.recording, self.recorded = False, []
-        self.recorded_file, self.recorded_at = "", 0.0
         self.route = default_route()
+        # the sites: a map, tags or not, a charging point, routes (file -> make points, recorded)
+        now = time.time()
+        self.sites: dict[str, dict] = {
+            "mall_a": {"map": True, "mapped": now - 3 * 86400, "tags": True, "dock": True,
+                       "routes": {f: (make, None) for f, (_, make) in ROUTES.items()}},
+            "mall_b": {"map": True, "mapped": now - 9 * 86400, "tags": False, "dock": False,
+                       "routes": {"/home/robot/sites/mall_b/routes/2026-11-20/101500_path.csv":
+                                  (zigzag_route, None)}},
+            "office_tower": {"map": False, "tags": False, "dock": False, "routes": {}},
+        }
+        self.site = "mall_a"
+        self.route_site = "mall_a"  # whose route the follower holds: nav_start refuses another's
+        self.mapping: dict | None = None  # the site mapped now, when, and the mapper's figures
+        self.site_changing = False  # a load_site or mapping_start is under way
+        self.tags_until = 0.0  # record_tags runs until then
         self.localization = 'apriltag "base_map" (auto start)'
         self.battery = 87.0
         self.trip_m = self.trip_s = self.trip_top = 0.0
@@ -440,9 +470,11 @@ class DummyRobot:
                 s.results.pop(next(iter(s.results)))
             self.to_app(ack)
 
-        def later(seconds: float, action: str):
+        def later(seconds: float, action: str | Callable[[], tuple[bool, str, dict]]):
             self.to_app({"t": "ack", "id": cid, "ok": None})  # running
             self.pending.append((time.monotonic() + seconds, s, cid, action))
+
+        busy_site = "a site change is running: wait for it"
 
         if name == "set_mode":
             if args.get("mode") not in ("auto", "remote"):
@@ -466,12 +498,16 @@ class DummyRobot:
         elif name == "nav_start":
             if len(self.route) < 2:
                 return answer(False, "no route loaded")
+            if self.route_site != self.site:
+                return answer(False, self.not_of_site())
             self.nav, self.target = "JOINING", self.nearest_point()
             answer(True)
         elif name == "nav_pause":
             self.nav = "PAUSED"
             answer(True)
         elif name == "nav_resume":
+            if self.route_site != self.site:
+                return answer(False, self.not_of_site())
             self.nav = "FOLLOWING"
             answer(True)
         elif name == "nav_stop":
@@ -481,6 +517,8 @@ class DummyRobot:
             self.patrol_speed = max(0.2, min(1.2, float(args.get("speed") or 0.6)))
             answer(True)
         elif name == "record_start":
+            if self.site_changing:
+                return answer(False, busy_site)
             self.recording, self.recorded = True, [[self.x, self.y, 0.0]]
             self.ptz_poses = []
             answer(True)
@@ -492,32 +530,39 @@ class DummyRobot:
         elif name == "record_stop":
             self.recording = False
             if len(self.recorded) > 1:
-                self.route = list(self.recorded)
-                self.recorded_at = time.time()
-                self.recorded_file = time.strftime("/home/robot/routes/%Y-%m-%d/%H%M%S_path.csv")
+                points = list(self.recorded)
+                self.route, self.route_site = points, self.site
+                # into the active site's routes, a folder per day
+                file = time.strftime(f"/home/robot/sites/{self.site}/routes/%Y-%m-%d/%H%M%S_path.csv")
+                self.sites[self.site]["routes"][file] = (lambda: [list(p) for p in points], time.time())
                 self.send_route()
             answer(True, f"saved {len(self.recorded)} points")
         elif name == "list_routes":
-            entries = [route_entry(f, make()) for f, (_, make) in ROUTES.items()]
-            if self.recorded_file:
-                entries.append(route_entry(self.recorded_file, self.recorded, self.recorded_at))
-            answer(True, "", entries)
+            site, why = self.site_asked(args)
+            if site is None:
+                return answer(False, why)
+            entries = [route_entry(f, make(), created)
+                       for f, (make, created) in self.sites[site]["routes"].items()]
+            answer(True, "" if site == self.site else f"{len(entries)} routes in {site}", entries)
         elif name == "route_info":
+            site, why = self.site_asked(args)
+            if site is None:
+                return answer(False, why)
             file = str(args.get("file"))
-            if file == self.recorded_file:
-                answer(True, "", route_entry(file, self.recorded, self.recorded_at))
-            elif file in ROUTES:
-                answer(True, "", route_entry(file, ROUTES[file][1]()))
-            else:
-                answer(False, "no such route")
-        elif name == "load_route":
-            file = str(args.get("file"))
-            if file == self.recorded_file and len(self.recorded) > 1:
-                self.route = list(self.recorded)
-            elif file in ROUTES:
-                self.route = ROUTES[file][1]()
-            else:
+            route = self.sites[site]["routes"].get(file)
+            if route is None:
                 return answer(False, "no such route")
+            answer(True, "", route_entry(file, route[0](), route[1]))
+        elif name == "load_route":
+            site = args.get("site")
+            if isinstance(site, str) and site and site != self.site:
+                return answer(False, f"{site} is not the active site: load it first")
+            if self.site_changing:
+                return answer(False, busy_site)
+            route = self.sites[self.site]["routes"].get(str(args.get("file")))
+            if route is None:
+                return answer(False, "no such route")
+            self.route, self.route_site = route[0](), self.site
             self.send_route()
             answer(True)
         elif name == "get_route":
@@ -526,6 +571,9 @@ class DummyRobot:
         elif name == "localize":
             later(1.2, "localize")
         elif name == "record_tags":
+            if self.site_changing:
+                return answer(False, busy_site)
+            self.tags_until = time.monotonic() + 1.5
             later(1.5, "")
         elif name == "trip_reset":
             self.trip_m = self.trip_s = self.trip_top = 0.0
@@ -570,16 +618,178 @@ class DummyRobot:
             later(0.9, "")
         elif name in self.actions:
             later(0.9, "")  # the robot's own actions take a moment
+        elif name in ("list_sites", "load_site", "mapping_start", "mapping_save", "mapping_stop",
+                      "rename_site", "delete_site"):
+            self.on_site_command(name, args, answer, later)
         else:
             answer(False, "unknown command")
+
+    # ------------------------------------------------------------------ sites
+
+    def on_site_command(self, name: str, args: dict, answer, later) -> None:
+        """The seven site commands, with the Dharma bridge's answers and refusals (one line, no
+        path; the first refusal that applies)."""
+        if name == "list_sites":
+            sites = [{"site": n, "active": n == self.site, "map": site["map"],
+                      **({"mapped": round(site["mapped"], 3)} if site["map"] else {}),
+                      "routes": len(site["routes"]), "dock": site["dock"]}
+                     for n, site in sorted(self.sites.items())]
+            answer(True, f"{len(sites)} sites", sites)
+        elif name == "load_site":
+            site, origin = args.get("site"), args.get("origin", False)
+            why = (self.name_refusal(site, "site") or self.flag_refusal(origin, "origin")
+                   or (None if site in self.sites else f"no site {site}") or self.site_busy())
+            if why:
+                return answer(False, why)
+            if site == self.site:
+                if not origin:
+                    return answer(True, f"{site} is already the active site",
+                                  {"site": site, "localized": False})
+                self.at_start_point(site)
+                return answer(True, f"{site} localized at its start point",
+                              {"site": site, "localized": True})
+            self.site_changing = True
+
+            def loaded() -> tuple[bool, str, dict]:
+                self.site_changing = False
+                self.site = site  # the follower keeps its route, of the site before
+                if origin:
+                    self.at_start_point(site)
+                    return True, f"loaded {site}, localized at its start point", {"site": site, "localized": True}
+                if self.sites[site]["tags"]:
+                    self.localization = f'apriltag "{site}" (auto start)'
+                    return True, f"loaded {site}", {"site": site, "localized": False}
+                self.localization = "none"
+                return True, f"loaded {site}, not localized: no tag of {site} in view", {"site": site, "localized": False}
+
+            later(3.0, loaded)  # the site manager restarts localization with the site's map
+        elif name == "mapping_start":
+            site, reset = args.get("site"), args.get("reset", False)
+            why = (self.name_refusal(site, "site") or self.flag_refusal(reset, "reset") or self.site_busy()
+                   or (f"{site} is not the active site: load it first, or map it again from the start"
+                       if site in self.sites and site != self.site and not reset else None))
+            if why:
+                return answer(False, why)
+            self.site_changing = True
+
+            def started() -> tuple[bool, str, dict]:
+                self.site_changing = False
+                if reset or site not in self.sites:
+                    # a new site, or one mapped again: its map, tags, charging point and routes go
+                    self.sites[site] = {"map": False, "tags": False, "dock": False, "routes": {}}
+                self.site = site
+                self.mapping = {"site": site, "since": time.monotonic(), "rejected": 0, "area": 0.0}
+                return True, f"mapping {site}", {"site": site}
+
+            later(2.0, started)
+        elif name == "mapping_save":
+            if not self.mapping:
+                return answer(False, "not mapping: start mapping first")
+            site = self.mapping["site"]
+            self.sites[site].update(map=True, mapped=time.time())
+            answer(True, f"map of {site} saved", {"site": site})
+        elif name == "mapping_stop":
+            save = args.get("save", False)
+            why = self.flag_refusal(save, "save")
+            if why:
+                return answer(False, why)
+            if not self.mapping:
+                return answer(True, "not mapping", {"site": self.site, "saved": False})
+            site, self.mapping = self.mapping["site"], None
+            if save:
+                self.sites[site].update(map=True, mapped=time.time())
+                return answer(True, f"map of {site} saved, mapping stopped", {"site": site, "saved": True})
+            answer(True, "mapping stopped", {"site": site, "saved": False})
+        elif name == "rename_site":
+            site, to = args.get("site"), args.get("to")
+            why = (self.name_refusal(site, "site") or self.name_refusal(to, "to")
+                   or (None if site in self.sites else f"no site {site}")
+                   or (f"{site} is the active site: load another site first" if site == self.site else None)
+                   or (f"{site} already has that name" if site == to else None)
+                   or (f"{to} already exists" if to in self.sites else None)
+                   or self.site_busy())
+            if why:
+                return answer(False, why)
+            moved = self.sites.pop(site)
+            moved["routes"] = {f.replace(f"/sites/{site}/", f"/sites/{to}/"): r
+                               for f, r in moved["routes"].items()}
+            self.sites[to] = moved
+            answer(True, f"renamed {site} to {to}", {"site": to})
+        elif name == "delete_site":
+            site = args.get("site")
+            why = (self.name_refusal(site, "site")
+                   or (None if site in self.sites else f"no site {site}")
+                   or (f"{site} is the active site: load another site first" if site == self.site else None)
+                   or self.site_busy())
+            if why:
+                return answer(False, why)
+            del self.sites[site]  # into the robot's trash, never listed again
+            answer(True, f"deleted {site}", {"site": site})
+
+    @staticmethod
+    def name_refusal(name, word: str) -> str | None:
+        """The refusal of a name that breaks the site name rule; [word] is site, or rename's to."""
+        if isinstance(name, str) and SITE_NAME.fullmatch(name):
+            return None
+        return f"{word} must be a site name: a-z 0-9 _ -, 1-48, starting with a-z or 0-9"
+
+    @staticmethod
+    def flag_refusal(value, word: str) -> str | None:
+        return None if isinstance(value, bool) else f"{word} must be true or false"
+
+    def site_busy(self) -> str | None:
+        """The bridge's busy rule: why a site change waits now (the first that applies), or None."""
+        if self.nav in RUNNING:
+            return "a route is running: stop it first"
+        if self.recording:
+            return "a route is being recorded: stop the recording first"
+        if self.mapping:
+            return f"mapping {self.mapping['site']}: stop mapping first"
+        if self.site_changing:
+            return "a site change is running: wait for it"
+        if time.monotonic() < self.tags_until:
+            return "tags are being recorded: wait for record_tags"
+        return None
+
+    def site_asked(self, args: dict) -> tuple[str | None, str]:
+        """The site list_routes or route_info ask about (the active one without `site`), or None and
+        the refusal."""
+        site = args.get("site")
+        if site is None or site == "":
+            return self.site, ""
+        why = self.name_refusal(site, "site") or (None if site in self.sites else f"no site {site}")
+        return (None, why) if why else (site, "")
+
+    def not_of_site(self) -> str:
+        return f"the loaded route is not of {self.site}: load one of its routes first"
+
+    def at_start_point(self, site: str) -> None:
+        """The operator says the robot was switched on at [site]'s start point: it is there now."""
+        self.x = self.y = self.yaw = 0.0
+        self.vx = self.vy = self.wz = 0.0
+        self.localization = f"start {site} (origin)"
+
+    def mapping_state(self) -> dict:
+        """The state's `mapping`: the site, and the mapper's figures once heard (after 2 s)."""
+        m = self.mapping
+        heard = time.monotonic() - m["since"]
+        if heard < 2:
+            return {"site": m["site"]}
+        return {"site": m["site"], "scans": int(heard * 4), "rejected": m["rejected"],
+                "area": round(m["area"], 1)}
 
     def finish_pending(self, now: float) -> None:
         for item in [p for p in self.pending if p[0] <= now]:
             self.pending.remove(item)
             _, s, cid, action = item
+            ok, text, data = True, "", None
             if action == "localize":
                 self.localization = 'apriltag "base_map" (manual)'
-            ack = {"t": "ack", "id": cid, "ok": True, "msg": ""}
+            elif callable(action):
+                ok, text, data = action()  # a site change: what it did, said at its end
+            ack = {"t": "ack", "id": cid, "ok": ok, "msg": text}
+            if data is not None:
+                ack["data"] = data
             s.results[cid] = ack
             if self.session is s:
                 self.to_app(ack)
@@ -645,6 +855,11 @@ class DummyRobot:
         self.yaw = math.atan2(math.sin(self.yaw + self.wz * dt), math.cos(self.yaw + self.wz * dt))
         speed = dist / dt if dt > 0 else 0
         self.trip_top = max(self.trip_top, speed)
+        if self.mapping and dist > 0:
+            # the mapper covers a swath about 3 m wide; a scan taken fast is refused now and then
+            self.mapping["area"] = min(384.0, self.mapping["area"] + dist * 3.0)
+            if speed > 0.9 and self.rng.random() < 0.02:
+                self.mapping["rejected"] += 1
         self.battery = max(5.0, self.battery - dt * (0.002 + speed * 0.01))
         if self.recording and self.recorded:
             lx, ly, _ = self.recorded[-1]
@@ -688,6 +903,7 @@ class DummyRobot:
             "mode": self.mode, "nav": self.nav, "nav_msg": self.nav_msg,
             "mission": "" if self.nav == "NAV_INACTIVE" else "hall_loop",
             "localization": self.localization, "recording": self.recording,
+            "site": self.site, **({"mapping": self.mapping_state()} if self.mapping else {}),
             "camera": self.current_camera(),
             **({"ptz": {"pan": self.ptz_pan, "tilt": self.ptz_tilt, "zoom": self.ptz_zoom,
                         "poses": len(self.ptz_poses)}} if self.has_ptz else {}),

@@ -29,6 +29,8 @@ All notable changes to this app are written down here. The format follows
     site changes are off with the reason above them. The robot's refusals of the site commands
     show in the handheld's words, one line, without paths.
   - A robot without `list_sites` keeps the routes page as it was.
+  - The pretend robot (`tool/dummy_robot`) has three sites to try it with, and answers and
+    refuses the site commands as the Dharma bridge does.
 - Mapping on the drive screen, when the robot offers `mapping_stop`: while the state carries
   `mapping`, the pill shows the site and the mapper's figures (`PETA mall_b · 1234 m² · 412
   scan`; scans it refused, and a robot not in REMOTE, turn it to a warning), and the bar has Save

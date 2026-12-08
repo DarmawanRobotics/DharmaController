@@ -107,7 +107,8 @@ After the release a stick still pushed does not drive: it has to rest once first
 
 ## Try it without a robot
 
-A pretend robot with a hall to drive in, a lidar, a camera, routes and inspection:
+A pretend robot with a hall to drive in, a lidar, a camera, routes, sites (mall_a, mall_b and
+office_tower, to use, map, rename and delete) and inspection:
 
 ```bash
 tool/dummy_robot/run.sh --robot l1w     # or go2, lite3, s10
