@@ -161,6 +161,18 @@ All notable changes to this app are written down here. The format follows
   The Android launcher label stays "Dharma Controller", fixed in the manifest when the app is
   built. New dependencies: `image_picker` (with `image_picker_android`, for the photo picker) and
   `path_provider`.
+- Less work per state of the robot (ten a second), nothing new to see:
+  - The drive screen builds only what a state changes: the map and the camera follow every state,
+    the status bar and the bottom bar only what they show, the layout only the link, the session,
+    the charging lock and the sticks. The rail with STOP follows every state as before.
+  - The connect page under the drive screen, and the inspection and patrol page, are built only
+    when what they show changes.
+  - The gait menu and the actions drawer are built only while open or sliding shut.
+  - The map keeps its trail as one path in metres and its labels between paints, and no longer
+    copies its scans per build.
+  - The panel opacity and stop time sliders save once a drag, as the camera rate did.
+  - Route lists sort by when each route was recorded read once, and keep each route's line;
+    text styles are built once a look.
 
 ### Fixed
 
