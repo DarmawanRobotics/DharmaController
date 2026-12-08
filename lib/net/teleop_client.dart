@@ -140,6 +140,12 @@ class TeleopClient extends ChangeNotifier {
   DateTime _lastState = DateTime.fromMillisecondsSinceEpoch(0);
   int _lastSeq = 0;
 
+  /// When the streams were last asked for (a hello or a stream selection), and when the last
+  /// camera frame of this session came: the selection goes again while the camera frames it asks
+  /// for stay away ([StreamsAgain]).
+  DateTime _lastStreams = DateTime.fromMillisecondsSinceEpoch(0);
+  DateTime? _lastCameraFrame;
+
   LinkStatus status = LinkStatus.idle;
 
   /// Robot message for busy / unreachable; for denied over protocol v2 what was refused
@@ -347,6 +353,7 @@ class TeleopClient extends ChangeNotifier {
     lidarCount = 0;
     lidarHz = 0;
     _lastScan = null;
+    _lastCameraFrame = null;
     routePoints.value = const [];
     _address = null; // late datagrams of this robot are ignored from now on
     _setStatus(LinkStatus.idle);
@@ -673,7 +680,7 @@ class TeleopClient extends ChangeNotifier {
     this.cameraName = cameraName ?? this.cameraName;
     if (!cameraEnabled) cameraFrame.value = null;
     if (!lidarEnabled) lidarPoints.value = null;
-    if (isLive) _send(StreamsWanted(_streams()));
+    if (isLive) _sendStreams(_now());
     notifyListeners();
   }
 
@@ -738,8 +745,14 @@ class TeleopClient extends ChangeNotifier {
   }
 
   void _sendHello() {
-    _lastHello = _now();
+    _lastHello = _lastStreams = _now(); // the hello asks for the streams too
     _send(Hello(name: handheldName, streams: _streams()));
+  }
+
+  /// The stream selection (48), never confirmed: [StreamsAgain] sends it again when needed.
+  void _sendStreams(DateTime now) {
+    _lastStreams = now;
+    _send(StreamsWanted(_streams()));
   }
 
   void _sendCommand(_Pending pending) {
@@ -786,6 +799,15 @@ class TeleopClient extends ChangeNotifier {
         if (_driving && Due.joy(now, _lastJoy)) _sendJoy(now);
         if (_ptzMoving) _sendPtz(); // held: keep it going, the robot stops it when this ends
         _resendCommands(now);
+        // the camera frames asked for stay away: the selection that asked may have been lost
+        if (StreamsAgain.due(
+          now,
+          camera: cameraEnabled,
+          lastAsk: _lastStreams,
+          lastFrame: _lastCameraFrame,
+        )) {
+          _sendStreams(now);
+        }
         // a STOP that timed out unanswered: ask again (each try lasts the command timeout)
         if (_estopWanted && !_estopPending) unawaited(_stopAgain());
       case LinkStatus.idle:
@@ -847,6 +869,7 @@ class TeleopClient extends ChangeNotifier {
           _failPending(_reset);
           _reassembler.reset();
           _lastSeq = 0;
+          _lastCameraFrame = null;
           _setStatus(LinkStatus.connected);
           // pressed while the link was down: ask again
           if (_estopWanted) unawaited(_stopAgain());
@@ -948,6 +971,7 @@ class TeleopClient extends ChangeNotifier {
   void _onFrame(StreamFrame frame) {
     switch (frame.stream) {
       case streamCamera:
+        _lastCameraFrame = _now();
         if (cameraEnabled) cameraFrame.value = frame.payload;
       case streamLidar:
         if (lidarEnabled) {

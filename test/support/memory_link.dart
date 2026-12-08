@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_teleop/net/link_timing.dart';
 import 'package:flutter_teleop/net/steady_clock.dart';
 import 'package:flutter_teleop/net/teleop_client.dart';
+import 'package:flutter_teleop/protocol/streams.dart';
 import 'package:flutter_teleop/protocol/v2/apci.dart';
 import 'package:flutter_teleop/protocol/v2/key.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -82,6 +83,7 @@ class MemoryLink {
   Duration wallStep = Duration.zero;
 
   int _seq = 0;
+  int _frame = 0;
   bool _closed = false;
 
   /// The fake time now, from [start].
@@ -125,6 +127,18 @@ class MemoryLink {
       return robot.state(estop: estop);
     }
     _say({'t': 'state', 'seq': ++_seq, 'mode': mode, 'estop': estop, ...more});
+  }
+
+  /// A camera frame of the robot, in one piece (v1).
+  void cameraFrame() {
+    assert(_robot == null, 'v1 only');
+    final header = ByteData(headerSize)
+      ..setUint8(4, streamCamera)
+      ..setUint32(5, ++_frame, Endian.little)
+      ..setUint16(9, 0, Endian.little)
+      ..setUint16(11, 1, Endian.little);
+    final datagram = header.buffer.asUint8List()..setAll(0, 'PSH1'.codeUnits);
+    _toClient(Uint8List.fromList([...datagram, 0xFF, 0xD8, 0xFF, 0xD9]));
   }
 
   /// The robot ends the session.

@@ -82,3 +82,27 @@ abstract final class JoyLimit {
   static Duration forTimer(Duration wait) =>
       Duration(milliseconds: (wait.inMicroseconds + 999) ~/ 1000);
 }
+
+/// The stream selection (48) once more, while the camera frames it asks for stay away. The robot
+/// never confirms a selection, and the session open asks for no camera frames (only the welcome
+/// says whether WebRTC shows the camera), so the one selection after the welcome that asks for
+/// them could be lost and leave the camera black for the whole session. The robot takes the same
+/// selection again as nothing new.
+abstract final class StreamsAgain {
+  /// How long the camera frames may stay away after an ask: the slowest camera rate sends one
+  /// every 0.5 s.
+  static const every = Duration(seconds: 2);
+
+  /// Whether the selection goes again at [now]: the camera frames are asked for ([camera]), the
+  /// streams were last asked at [lastAsk], and the last camera frame came at [lastFrame] (null:
+  /// none in this session). A clock that jumped back waits for the ask's time again.
+  static bool due(
+    DateTime now, {
+    required bool camera,
+    required DateTime lastAsk,
+    DateTime? lastFrame,
+  }) =>
+      camera &&
+      now.difference(lastAsk) >= every &&
+      (lastFrame == null || now.difference(lastFrame) >= every);
+}
