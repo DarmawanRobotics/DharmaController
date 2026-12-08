@@ -43,6 +43,9 @@ enum VideoLink {
 /// - the current attempt has connected for [patience] without a first frame.
 /// A first frame ends both. All of it is for one endpoint: another one starts over ([reset]).
 ///
+/// Each attempt also gets its `[timing] video` line when it plays its first frame or fails
+/// ([played], [failed]).
+///
 /// It reads no clock and sets no timer: the caller gives the times.
 class JpegFallback {
   /// How long an attempt may connect before the JPEG frames show meanwhile.
@@ -50,6 +53,11 @@ class JpegFallback {
 
   int _failures = 0;
   DateTime? _connecting;
+
+  /// The current attempt's camera id, its MediaMTX path and its ICE gathering time.
+  String _camera = '';
+  String _path = '';
+  int? _iceMs;
 
   /// The attempts that failed since a frame last played.
   int get failures => _failures;
@@ -60,8 +68,17 @@ class JpegFallback {
     _connecting = null;
   }
 
-  /// An attempt starts connecting at [now].
-  void start(DateTime now) => _connecting = now;
+  /// An attempt for [camera] on its MediaMTX [path] starts connecting at [now].
+  void start(DateTime now, {String camera = '', String path = ''}) {
+    _connecting = now;
+    _camera = camera;
+    _path = path;
+    _iceMs = null;
+  }
+
+  /// The attempt's ICE gathering took [time]: from setting the local description until it
+  /// completed, or until the wait for it ended.
+  void iceGathered(Duration time) => _iceMs = time.inMilliseconds;
 
   /// Whether the camera needs the JPEG frames at [now].
   bool wanted(DateTime now) {
@@ -69,16 +86,43 @@ class JpegFallback {
     return _failures > 0 || (connecting != null && now.difference(connecting) >= patience);
   }
 
-  /// The attempt shows its first frame.
-  void played() {
+  /// The attempt shows its first frame at [now]: its timing line, or null when no attempt was
+  /// connecting.
+  String? played(DateTime now) {
+    final line = _line(now, played: true);
     _failures = 0;
     _connecting = null;
+    return line;
   }
 
-  /// The attempt failed, or its picture stalled.
-  void failed() {
+  /// The attempt failed at [now], or its picture stalled: its timing line, or null when it had
+  /// played (its line came with its first frame).
+  String? failed(DateTime now) {
+    final line = _line(now, played: false);
     _failures++;
     _connecting = null;
+    return line;
+  }
+
+  /// The timing line of the attempt connecting, at its end [now]: its first frame ([played]) or
+  /// its failure. One per attempt, for `adb logcat -v epoch -s flutter`:
+  ///
+  ///     [timing] video cam=<id> path=<path> ice_ms=<n|-> first_frame_ms=<n|-> jpeg=<0|1>
+  ///
+  /// - cam, path: the camera id and its MediaMTX path; `-` when there is none;
+  /// - ice_ms: the ICE gathering, from setting the local description until it completed or the
+  ///   900 ms the attempt waits for it; `-` when the attempt failed before;
+  /// - first_frame_ms: from the attempt's start to its first frame; `-` when it failed first;
+  /// - jpeg: 1 when the camera asked for the JPEG frames at any time during the attempt, that is
+  ///   when it followed a failure with no frame since, or lasted [patience] or longer; else 0
+  ///   (WebRTC alone showed the camera, or nothing did until the attempt failed).
+  String? _line(DateTime now, {required bool played}) {
+    final started = _connecting;
+    if (started == null) return null;
+    String orDash(String value) => value.isEmpty ? '-' : value;
+    final firstFrame = played ? '${now.difference(started).inMilliseconds}' : '-';
+    return '[timing] video cam=${orDash(_camera)} path=${orDash(_path)} ice_ms=${_iceMs ?? '-'} '
+        'first_frame_ms=$firstFrame jpeg=${wanted(now) ? 1 : 0}';
   }
 }
 
@@ -114,6 +158,7 @@ class WebRtcVideo extends ChangeNotifier {
   Uri? _endpoint;
   String _user = Whep.defaultUser;
   String _token = '';
+  String _camera = '';
   int _attempt = 0;
   RTCVideoRenderer? _renderer;
   RTCPeerConnection? _peer;
@@ -141,8 +186,10 @@ class WebRtcVideo extends ChangeNotifier {
   };
 
   /// Plays the WHEP [endpoint] as [user] with [token], or stops for null. Repeating the same call
-  /// is free; another endpoint (another camera) starts over.
-  void want(Uri? endpoint, String token, {String user = Whep.defaultUser}) {
+  /// is free; another endpoint (another camera) starts over. [camera]: its id, for the timing
+  /// line.
+  void want(Uri? endpoint, String token, {String user = Whep.defaultUser, String camera = ''}) {
+    _camera = camera;
     if (endpoint == _endpoint && token == _token && user == _user) return;
     _endpoint = endpoint;
     _user = user;
@@ -174,7 +221,7 @@ class WebRtcVideo extends ChangeNotifier {
     // the robot and credentials of this attempt: want() may change the fields while it awaits
     final endpoint = _endpoint, user = _user, token = _token;
     if (endpoint != null) {
-      _fallback.start(_now());
+      _fallback.start(_now(), camera: _camera, path: _pathOf(endpoint));
       // the listeners ask needsJpeg again when this takes long
       _patience = Timer(JpegFallback.patience, () {
         if (!_stale(attempt) && link == VideoLink.connecting) notifyListeners();
@@ -235,10 +282,12 @@ class WebRtcVideo extends ChangeNotifier {
       'mandatory': {'OfferToReceiveAudio': false, 'OfferToReceiveVideo': true},
       'optional': <Object>[],
     });
+    final gathering = _now(); // ICE gathers from the local description on
     await peer.setLocalDescription(offer);
     // the offer carries every candidate (no trickle ICE); on a LAN they are there at once
     await gathered.future.timeout(_iceGathering, onTimeout: () {});
     if (_stale(attempt)) return;
+    _fallback.iceGathered(_now().difference(gathering));
     final local = await peer.getLocalDescription();
     if (_stale(attempt)) return;
 
@@ -296,7 +345,7 @@ class WebRtcVideo extends ChangeNotifier {
     _watchdog?.cancel();
     _watchdog = null;
     _patience?.cancel();
-    _fallback.played();
+    _log(_fallback.played(_now()));
     _set(VideoLink.playing, '');
     _watchFrames(attempt);
   }
@@ -345,7 +394,7 @@ class WebRtcVideo extends ChangeNotifier {
     if (_stale(attempt)) return;
     _attempt++; // whatever the failed attempt still reports is ignored
     _patience?.cancel();
-    _fallback.failed();
+    _log(_fallback.failed(_now()));
     unawaited(_close());
     final delay = _retrySeconds[min(_fallback.failures, _retrySeconds.length) - 1];
     _retry?.cancel();
@@ -353,6 +402,18 @@ class WebRtcVideo extends ChangeNotifier {
       if (!_disposed && _endpoint != null) _start();
     });
     _set(VideoLink.failed, reason); // last: a listener may start another attempt meanwhile
+  }
+
+  /// Prints an attempt's timing line: one per attempt, at its first frame or its failure.
+  static void _log(String? line) {
+    if (line != null) debugPrint(line);
+  }
+
+  /// The MediaMTX path of a WHEP [endpoint] (`.../<path>/whep`).
+  static String _pathOf(Uri endpoint) {
+    final segments = [...endpoint.pathSegments];
+    if (segments.isNotEmpty && segments.last == 'whep') segments.removeLast();
+    return segments.join('/');
   }
 
   void _set(VideoLink next, String reason) {

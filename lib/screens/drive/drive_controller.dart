@@ -233,7 +233,7 @@ class DriveController extends ChangeNotifier {
     if (target == null) {
       s.video.want(null, '');
     } else {
-      s.video.want(target.endpoint, target.token, user: target.user);
+      s.video.want(target.endpoint, target.token, user: target.user, camera: client.cameraName);
     }
     final jpeg = settings.video && (target == null || s.video.needsJpeg);
     final webrtc = target != null;

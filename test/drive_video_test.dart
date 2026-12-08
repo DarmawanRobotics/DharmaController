@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_teleop/app/app_settings.dart';
 import 'package:flutter_teleop/app/services.dart';
 import 'package:flutter_teleop/input/gamepad_input.dart';
@@ -36,7 +37,7 @@ class RecordingVideo extends WebRtcVideo {
   final asked = <(String?, String, String)>[];
 
   @override
-  void want(Uri? endpoint, String token, {String user = Whep.defaultUser}) =>
+  void want(Uri? endpoint, String token, {String user = Whep.defaultUser, String camera = ''}) =>
       asked.add((endpoint?.toString(), user, token));
 }
 
@@ -72,8 +73,15 @@ const robot = {
   },
 };
 
+/// The lines printed during the test (the video's timing lines).
+final printed = <String>[];
+
 /// The drive screen's controller over [client] and [video], without the screen.
 Future<DriveController> drive(WidgetTester tester, TeleopClient client, WebRtcVideo video) async {
+  printed.clear();
+  final saved = debugPrint;
+  debugPrint = (message, {wrapWidth}) => printed.add(message ?? '');
+  addTearDown(() => debugPrint = saved);
   SharedPreferencesAsyncPlatform.instance = InMemorySharedPreferencesAsync.empty();
   final settings = (await tester.runAsync(AppSettings.load))!;
   final services = Services(
@@ -254,5 +262,34 @@ void main() {
       controller.pickCamera('thermal');
       expect(badge(), 'JPEG');
     });
+  });
+
+  testWidgets('one timing line per WebRTC attempt, at its first frame or its failure', (
+    tester,
+  ) async {
+    final client = SealedClient();
+    final video = FakeVideo(tester);
+    final controller = await drive(tester, client, video);
+    await connect(tester, client, controller);
+    await tester.pump(const Duration(milliseconds: 700));
+    video.breakDown();
+    expect(printed, ['[timing] video cam=front path=video4 ice_ms=- first_frame_ms=- jpeg=0']);
+
+    await tester.pump(const Duration(seconds: 2)); // the next attempt, with the JPEG frames
+    await tester.pump(const Duration(milliseconds: 450));
+    video.play();
+    expect(printed.last, '[timing] video cam=front path=video4 ice_ms=- first_frame_ms=450 jpeg=1');
+
+    video.breakDown(); // its picture stalls: no line of its own
+    controller.pickCamera('rear');
+    await tester.pump(const Duration(milliseconds: 300));
+    controller.pickCamera('front'); // the rear camera's attempt neither played nor failed: none
+    await tester.pump(const Duration(milliseconds: 2500));
+    video.play();
+    expect(printed, hasLength(3));
+    expect(
+      printed.last,
+      '[timing] video cam=front path=video4 ice_ms=- first_frame_ms=2500 jpeg=1',
+    );
   });
 }
