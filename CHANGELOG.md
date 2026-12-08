@@ -175,6 +175,34 @@ All notable changes to this app are written down here. The format follows
   - The panel opacity and stop time sliders save once a drag, as the camera rate did.
   - Route lists sort by when each route was recorded read once, and keep each route's line;
     text styles are built once a look.
+- Larger touch targets, readable banners and status bar for bright sites and gloves:
+  - Theme: spacing (`Gap`) and target (`Hit`: 48 for a finger, 56 for a glove) tokens; small
+    text 13 and micro 11.5; buttons at least 48 high in 15 w700 words; padded tap targets; words
+    on orange in `onRemote` (4.90:1 light, 8.85:1 dark, was white at 3.68:1 in light), on yellow
+    in `onCaution`, the deep red `stopStrong` under white (6.54:1). A test checks every pair in
+    both looks (text 4.5:1, disabled 3:1). One `StatusBanner` (info, caution, danger, ok) and one
+    `confirmAction` (Batal on the left, the action on the right, both 56) for the whole app.
+  - Drive screen: the status bar drops whole cells, least needed first (health, field, site,
+    localization, internet, signal; the battery stays), instead of shrinking all its words; it
+    is 48 high, labels 11, values 14. The bottom bar is 56 high, its tools 56x48. With sites
+    the idle bar shows Lokasi only while the robot is not localized, and Tag is in the active
+    site's detail (both stay in the Situs page). The rail's tiles grow to 56 where there is
+    room; STOP keeps its size and place. The view buttons are 48 high. Obstacle avoidance off
+    and charging are solid banners with 44 high buttons; the figures over the picture sit on a
+    see-through plate. Dock, undock, avoidance off and leaving ask through `confirmAction`;
+    STOP never asks.
+  - Situs & rute page, inspection & patrol page: a 56 header with a 48 back button
+    (`PageScaffold`). A route's "Ganti nama" and red "Hapus" are apart, 48 high; "Muat rute" is
+    56 high. Route rows 56, site rows 64.
+  - Start screen: the message under the steps has three lines, so the longest refusal is whole;
+    the connect button is 56 high; the version (three taps for the admin settings) is a finger
+    high.
+  - Settings: tabs 52 high (48 on a Retroid, so that leaving the robot stays in view), rows 56,
+    the panels over the picture at least 60 % solid (an older, thinner setting reads as 60 %).
+  - Patrol: switches, finding types, models and adding a type are 56 high; a type's dialog
+    answers Batal left and Simpan right, deleting beside its title.
+  - Tests measure every touch target of every screen at 667x375 (Retroid Pocket) and 960x600
+    (Skydroid G12) with the app's own letters, and check that nothing overflows.
 
 ### Fixed
 
