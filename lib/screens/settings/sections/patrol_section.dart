@@ -21,6 +21,10 @@ class _PatrolSectionState extends State<PatrolSection> {
   /// The patrol speed while the slider moves (the robot's own once it lets go).
   double? _patrolSpeed;
 
+  /// The time at a stop point while its slider moves: saved once the finger lets go, not at every
+  /// step of the slider.
+  late double _dwell = _settings.stopDwell.clamp(5, 120);
+
   AppSettings get _settings => widget.services.settings;
   String t(String key, [Map<String, Object> args = const {}]) => widget.services.t(key, args);
 
@@ -70,13 +74,14 @@ class _PatrolSectionState extends State<PatrolSection> {
             );
           },
         ),
-        Text(t('stop_dwell_value', {'s': _settings.stopDwell.round()}), style: Txt.body),
+        Text(t('stop_dwell_value', {'s': _dwell.round()}), style: Txt.body),
         Slider(
-          value: _settings.stopDwell.clamp(5, 120),
+          value: _dwell,
           min: 5,
           max: 120,
           divisions: 23,
-          onChanged: (v) => _settings.update(stopDwell: v.roundToDouble()),
+          onChanged: (v) => setState(() => _dwell = v.roundToDouble()),
+          onChangeEnd: (v) => _settings.update(stopDwell: v.roundToDouble()),
         ),
         Text(t('stop_dwell_hint'), style: Txt.small),
       ],
