@@ -39,17 +39,20 @@ class RobotOffer {
     return offered.isEmpty || offered.contains(name);
   }
 
-  /// The four on the rail.
+  /// The four on the rail; dock and undock never (they leave navigation mode).
   List<RobotAction> get basicActions => [
     for (final ref in profile.basic)
-      if (offers(ref.name)) actionOf(ref),
+      if (offers(ref.name) && !_offRail(ref.name)) actionOf(ref),
   ];
+
+  static bool _offRail(String name) => leavesNavigation.contains(name);
 
   /// The rest, in their groups; what the robot offers beyond its profile goes to "other".
   List<(String, List<RobotAction>)> get moreActions {
     final profile = this.profile;
     final listed = {
-      for (final ref in profile.basic) ref.name,
+      for (final ref in profile.basic)
+        if (!_offRail(ref.name)) ref.name,
       for (final group in profile.more)
         for (final ref in group.items) ref.name,
     };

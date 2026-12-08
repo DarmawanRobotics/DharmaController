@@ -7,6 +7,7 @@ import '../../../widgets/tile.dart';
 import '../../patrol/inspection_look.dart';
 import '../drive_controller.dart';
 import '../drive_layout.dart';
+import 'mode_switch.dart';
 
 /// AUTO / REMOTE on the left, the speed on the right, and in the middle only the tools that
 /// apply now: recording a route (finish, stop point, PTZ pose, tags), a patrol under way (pause
@@ -60,6 +61,16 @@ class BottomBar extends StatelessWidget {
     );
 
     final tools = <Widget>[
+      // obstacle avoidance in REMOTE: on, or off after a confirmation (a red banner says so)
+      if (state.remote && has('remote_avoidance'))
+        tool(
+          c.avoidanceOff ? Icons.shield_outlined : Icons.shield_rounded,
+          s.t(c.avoidanceOff ? 'act_avoid_off' : 'act_avoid_on'),
+          () => c.setAvoidance(c.avoidanceOff),
+          tint: c.avoidanceOff ? Palette.stop : Palette.ok,
+          active: c.avoidanceOff,
+          isBusy: busy('remote_avoidance'),
+        ),
       if (recording) ...[
         if (has('record_stop'))
           tool(
@@ -164,6 +175,8 @@ class BottomBar extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
+              ModeSwitch(c: c),
+              divider(),
               ...tools,
               if (tools.isNotEmpty) divider(),
               tool(Icons.settings_rounded, s.t('act_settings'), onOpenSettings),

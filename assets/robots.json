@@ -9,7 +9,7 @@
     "  controls show over it, and a route being recorded can take its poses: ptz_add_pose);",
     "  'dual': true for a picture of two side by side (the PTZ's visible left, thermal right).",
     "  The first camera is the one shown at first (and the one WebRTC carries).",
-    "actions.basic: on the right rail at once; actions.more: behind 'More', in groups.",
+    "actions.basic: on the right rail at once (never dock or undock); actions.more: behind 'More', in groups.",
     "  An action is a robot command name; a known one has its icon and label in the app",
     "  (lib/robots/robot_actions.dart), any other can carry its own: {name, id, en, confirm}.",
     "  Commands the robot offers that are not listed here go to 'More' too."
@@ -88,12 +88,11 @@
         { "id": "ptz", "label": { "id": "PTZ", "en": "PTZ" }, "ptz": true, "dual": true }
       ],
       "actions": {
-        "basic": ["stand_up", "sit_down", "gait_walk", "gait_off_road"],
+        "basic": ["stand_up", "sit_down", "flat_gait", "control_right"],
         "more": [
-          { "group": "gait", "items": ["gait_stair", "gait_slope", "gait_silent"] },
-          { "group": "posture", "items": ["height_normal", "height_crawl"] },
+          { "group": "gait", "items": ["stairs_gait"] },
           { "group": "system", "items": ["emergency_stop"] },
-          { "group": "charge", "items": ["charge", "exit_charge"] }
+          { "group": "charge", "items": ["dock", "undock"] }
         ]
       }
     }

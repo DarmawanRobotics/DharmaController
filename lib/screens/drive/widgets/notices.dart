@@ -7,6 +7,7 @@ import '../../../theme/theme.dart';
 import '../../../widgets/segments.dart';
 import '../../../widgets/toast.dart';
 import '../drive_controller.dart';
+import 'avoidance_banner.dart';
 import 'estop_banner.dart';
 import 'status_pill.dart';
 
@@ -83,6 +84,12 @@ class Notices extends StatelessWidget {
             key: const ValueKey('estop'),
             padding: const EdgeInsets.only(bottom: 8),
             child: EstopBanner(c: c),
+          ),
+        if (c.avoidanceOff)
+          Padding(
+            key: const ValueKey('avoidance-off'),
+            padding: const EdgeInsets.only(bottom: 8),
+            child: AvoidanceBanner(c: c),
           ),
         IgnorePointer(
           key: const ValueKey('toast'),

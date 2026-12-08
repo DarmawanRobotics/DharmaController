@@ -202,16 +202,20 @@ class DriveController extends ChangeNotifier {
     }
   }
 
+  /// Runs [name] and shows how it ended; [busyAs]: the name it is busy under (the robot action
+  /// a `robot_command` carries), else [name].
   Future<CommandResult> run(
     String name, {
     Map<String, Object?> args = const {},
     String? label,
     bool quiet = false,
+    String? busyAs,
   }) async {
-    _update(() => busy.add(name));
+    final key = busyAs ?? name;
+    _update(() => busy.add(key));
     final result = await client.command(name, args);
     if (!mounted) return result;
-    _update(() => busy.remove(name));
+    _update(() => busy.remove(key));
     if (!result.ok || !quiet) {
       final text = label ?? name;
       show(
@@ -248,6 +252,24 @@ class DriveController extends ChangeNotifier {
     // AUTO asked for with a stick pushed: the sticks do not take the robot straight back
     if (mode == 'auto') hinted = true;
     run('set_mode', args: {'mode': mode}, label: mode.toUpperCase(), quiet: true);
+  }
+
+  /// Obstacle avoidance is off in REMOTE (`remote_avoidance off`): the robot reports its
+  /// protective field `off` while in REMOTE. The bridge turns it on again when the session ends.
+  bool get avoidanceOff => client.state.remote && client.state.field == 'off';
+
+  /// Turns obstacle avoidance in REMOTE on or off; off only after the driver confirmed it.
+  Future<void> setAvoidance(bool on) async {
+    if (busy.contains('remote_avoidance')) return;
+    if (!on) {
+      final ok = await confirm(s.t('avoid_off_title'), s.t('avoid_off_body'), s.t('avoid_off'));
+      if (!ok || !mounted) return;
+    }
+    await run(
+      'remote_avoidance',
+      args: {'on': on},
+      label: s.t(on ? 'avoid_on_done' : 'avoid_off_done'),
+    );
   }
 
   void setGear(int gear) {
@@ -335,17 +357,23 @@ class DriveController extends ChangeNotifier {
     if (commands.contains(name)) runAction(robotAction(name));
   }
 
+  /// Runs a robot driver command: as `robot_command {name}` when the robot offers that, else by
+  /// its bare name (the bridge takes both).
   Future<void> runAction(RobotAction action) async {
     final label = action.label(s.settings.language);
     if (action.confirm) {
       final ok = await confirm(
         s.t('confirm_action', {'action': label}),
-        s.t('confirm_action_body'),
+        s.t(leavesNavigation.contains(action.name) ? 'confirm_dock_body' : 'confirm_action_body'),
         s.t('run'),
       );
       if (!ok || !mounted) return;
     }
-    await run(action.name, label: label);
+    if (client.welcome?.has('robot_command') ?? false) {
+      await run('robot_command', args: {'name': action.name}, label: label, busyAs: action.name);
+    } else {
+      await run(action.name, label: label);
+    }
   }
 
   void show(Toast toast) {

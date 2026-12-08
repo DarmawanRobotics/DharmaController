@@ -172,7 +172,7 @@ class _DriveScreenState extends State<DriveScreen> {
       zoomKey: camera?.id ?? '',
       onZoom: c.setCameraZoom,
       label: mapMain ? camera?.label(s.settings.language) : null,
-      badges: mapMain ? cameraBadges(c, compact: true) : const [],
+      badges: mapMain ? cameraBadges(c, compact: true) : [?videoBadge(c)],
     );
     final map = MapView(
       viewport: c.viewport,

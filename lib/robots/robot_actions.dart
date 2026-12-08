@@ -98,8 +98,17 @@ const _known = <RobotAction>[
     'Leave charger',
     confirm: true,
   ),
+  // the S10 driver (s10_ros2): its gaits, and onto the dock and off it (both leave navigation
+  // mode, so they ask first and stay off the rail)
+  RobotAction('flat_gait', Icons.directions_walk_rounded, 'Gait datar', 'Flat gait'),
+  RobotAction('stairs_gait', Icons.stairs_rounded, 'Gait tangga', 'Stairs gait'),
+  RobotAction('dock', Icons.ev_station_rounded, 'Ke dock', 'Dock', confirm: true),
+  RobotAction('undock', Icons.logout_rounded, 'Keluar dock', 'Undock', confirm: true),
   RobotAction('emergency_stop', Icons.dangerous_rounded, 'Stop motor', 'Motor stop', confirm: true),
 ];
+
+/// Robot commands that take the robot out of navigation mode: asked first, never on the rail.
+const leavesNavigation = {'dock', 'undock'};
 
 final _byName = {for (final action in _known) action.name: action};
 

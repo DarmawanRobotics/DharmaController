@@ -391,4 +391,17 @@ const stringsId = <String, String>{
   'look_light': 'Terang',
   'look_dark': 'Gelap',
   'look_hint': 'Terang lebih mudah dibaca di luar ruangan.',
+  'hold_back_blocked': 'Terhalang',
+  'hold_back_sensor': 'Sensor',
+  'act_avoid_on': 'Rintangan',
+  'act_avoid_off': 'Rintangan mati',
+  'avoid_off_title': 'Matikan penghindar rintangan?',
+  'avoid_off_body': 'Robot tidak berhenti untuk rintangan di mode Remote; e-stop dan batas kecepatan tetap aktif.',
+  'avoid_off': 'Matikan',
+  'avoid_on': 'Nyalakan',
+  'avoid_off_done': 'Penghindar rintangan mati',
+  'avoid_on_done': 'Penghindar rintangan nyala',
+  'avoid_off_banner': 'Penghindar rintangan MATI: robot tidak berhenti untuk rintangan',
+  'confirm_dock_body':
+      'Robot keluar dari mode navigasi dan berjalan sendiri. Pastikan sekitarnya kosong.',
 };
