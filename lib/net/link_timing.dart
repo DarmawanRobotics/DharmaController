@@ -75,4 +75,10 @@ abstract final class JoyLimit {
     if (zero || since >= every || since.isNegative) return Duration.zero;
     return every - since;
   }
+
+  /// The trailing send's timer for a [wait]: whole milliseconds, rounded up. The VM's one-shot
+  /// timer keeps only the whole milliseconds of its duration, so a wait of 8.7 ms would end after
+  /// 8 to 9 ms, before the 10 ms.
+  static Duration forTimer(Duration wait) =>
+      Duration(milliseconds: (wait.inMicroseconds + 999) ~/ 1000);
 }

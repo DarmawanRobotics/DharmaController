@@ -374,7 +374,7 @@ class TeleopClient extends ChangeNotifier {
     if (wait == Duration.zero) {
       _sendJoy(now);
     } else {
-      _trailingJoy ??= Timer(wait, _sendTrailingJoy);
+      _trailingJoy ??= Timer(JoyLimit.forTimer(wait), _sendTrailingJoy);
     }
   }
 
@@ -382,10 +382,18 @@ class TeleopClient extends ChangeNotifier {
   Timer? _trailingJoy;
 
   /// The sticks as they are when the 10 ms end; nothing when the link or the driving ended
-  /// meanwhile (a STOP in between has sent zero already).
+  /// meanwhile (a STOP in between has sent zero already). A timer that fired before the end, by
+  /// this client's clock, waits for the rest of it.
   void _sendTrailingJoy() {
     _trailingJoy = null;
-    if (status == LinkStatus.connected && _driving) _sendJoy(_now());
+    if (status != LinkStatus.connected || !_driving) return;
+    final now = _now();
+    final wait = JoyLimit.wait(now, _lastJoy, zero: false);
+    if (wait == Duration.zero) {
+      _sendJoy(now);
+    } else {
+      _trailingJoy = Timer(JoyLimit.forTimer(wait), _sendTrailingJoy);
+    }
   }
 
   void _cancelTrailingJoy() {

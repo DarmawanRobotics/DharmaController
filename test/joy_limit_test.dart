@@ -7,12 +7,36 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support/memory_link.dart';
 
 Duration ms(int n) => Duration(milliseconds: n);
+Duration us(int n) => Duration(microseconds: n);
 
 /// The joysticks of [link] from [from] on, as their vx.
 List<Object?> vxFrom(MemoryLink link, Duration from) => [
   for (final joy in link.joys)
     if (joy.at >= from) joy.message['vx'],
 ];
+
+/// Runs [body] with its one-shot timers as the VM makes them: of a duration, the VM keeps only the
+/// whole milliseconds (dart-sdk timer_patch.dart, `duration.inMilliseconds`). [armed] gets the
+/// duration each timer was asked for.
+void onVmTimers(void Function() body, List<Duration> armed) => runZoned(
+  body,
+  zoneSpecification: ZoneSpecification(
+    createTimer: (self, parent, zone, duration, callback) {
+      armed.add(duration);
+      return parent.createTimer(zone, Duration(milliseconds: duration.inMilliseconds), callback);
+    },
+  ),
+);
+
+/// Runs [body] with its one-shot timers firing [early]: a timer on another clock than the
+/// client's.
+void onEarlyTimers(void Function() body, Duration early) => runZoned(
+  body,
+  zoneSpecification: ZoneSpecification(
+    createTimer: (self, parent, zone, duration, callback) =>
+        parent.createTimer(zone, duration > early ? duration - early : Duration.zero, callback),
+  ),
+);
 
 void main() {
   test('the limit: at once 10 ms after the last joystick, else when they end; zero at once', () {
@@ -27,6 +51,59 @@ void main() {
       Duration.zero,
       reason: 'the clock jumped back',
     );
+  });
+
+  test('the trailing timer: the wait in whole milliseconds, rounded up', () {
+    expect(JoyLimit.forTimer(us(8700)), ms(9));
+    expect(JoyLimit.forTimer(us(9001)), ms(10));
+    expect(JoyLimit.forTimer(us(1)), ms(1));
+    expect(JoyLimit.forTimer(ms(7)), ms(7));
+    expect(JoyLimit.forTimer(JoyLimit.every), JoyLimit.every);
+  });
+
+  testWidgets('timers of whole milliseconds, as on the VM: still 10 ms between joysticks', (
+    tester,
+  ) async {
+    final random = Random(29);
+    final link = MemoryLink(tester);
+    await link.up();
+    final from = link.now;
+    final armed = <Duration>[];
+    var at = from;
+    var vx = 0.0;
+    for (var i = 0; i < 500; i++) {
+      at += us(1000 + random.nextInt(2000)); // a change every 1 to 3 ms, at any phase
+      await link.at(at);
+      if (i % 50 == 0) link.state(); // the telemetry keeps the link up
+      vx = (i + 1) / 1000; // never zero: zero goes at once
+      onVmTimers(() => link.client.drive(vx, 0, 0), armed);
+    }
+    await link.at(at + ms(50));
+
+    final joys = [
+      for (final joy in link.joys)
+        if (joy.at >= from) joy.at,
+    ];
+    for (var i = 1; i < joys.length; i++) {
+      expect(joys[i] - joys[i - 1], greaterThanOrEqualTo(JoyLimit.every), reason: 'at ${joys[i]}');
+    }
+    expect(link.joys.last.message['vx'], vx);
+    // the trailing timers ask for whole milliseconds: the VM keeps all of the wait
+    expect(armed, isNotEmpty);
+    for (final wait in armed) {
+      expect(wait.inMicroseconds % 1000, 0, reason: 'whole milliseconds: $wait');
+    }
+  });
+
+  testWidgets('a trailing timer that fires early waits for the rest of the 10 ms', (tester) async {
+    final link = MemoryLink(tester);
+    await link.up();
+    await link.at(ms(61) + us(300)); // 1.3 ms after the keepalive at 60: waits 8.7 ms
+    onEarlyTimers(() => link.client.drive(0.5, 0, 0), us(500));
+    await link.at(ms(75)); // before the tick at 80
+    final trailing = link.joys.where((joy) => joy.at > ms(61)).toList();
+    expect(trailing.map((joy) => joy.message['vx']), [0.5]);
+    expect(trailing.single.at - ms(60), greaterThanOrEqualTo(JoyLimit.every));
   });
 
   testWidgets('1000 changes in 1 s: at most 101 joysticks, the last value within 10 ms', (
