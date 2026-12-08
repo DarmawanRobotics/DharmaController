@@ -11,6 +11,15 @@ const bridge = {
   'token': 'v1de0',
 };
 
+/// What the Dharma bridge sends when the robot's MediaMTX needs no credentials.
+const openBridge = {
+  'host': '10.21.33.103',
+  'port': 8889,
+  'path': 'video4',
+  'paths': {'front': 'video4', 'rear': 'video0', 'left': 'video2', 'right': 'video6'},
+  'auth': 'none',
+};
+
 void main() {
   group('VideoOffer.fromJson', () {
     test('reads host, camera paths and credentials', () {
@@ -36,6 +45,39 @@ void main() {
       expect(offer.user, '');
       expect(offer.token, '');
       expect(offer.ownCredentials, isFalse);
+      expect(offer.open, isFalse);
+    });
+
+    test('"auth": "none" makes it open, without credentials', () {
+      final offer = VideoOffer.fromJson(openBridge)!;
+      expect(offer.open, isTrue);
+      expect(offer.ownCredentials, isFalse);
+      expect(offer.host, '10.21.33.103');
+      expect(offer.path, 'video4');
+      expect(offer.paths['rear'], 'video0');
+      expect(VideoOffer.fromJson(bridge)!.open, isFalse);
+    });
+
+    test('only "auth": "none" counts; any other value is ignored, the offer stays', () {
+      for (final auth in [
+        'None',
+        'NONE',
+        ' none',
+        'none ',
+        '',
+        'basic',
+        'null',
+        true,
+        0,
+        null,
+        ['none'],
+        {'auth': 'none'},
+      ]) {
+        final offer = VideoOffer.fromJson({'port': 8889, 'path': 'v', 'auth': auth});
+        expect(offer, isNotNull, reason: '$auth');
+        expect(offer!.open, isFalse, reason: '$auth');
+        expect(offer.allowedIn(2), isFalse, reason: '$auth');
+      }
     });
 
     test('a valid host is kept', () {
@@ -161,6 +203,48 @@ void main() {
       expect(front.user, 'teleop');
       expect(front.token, 'teleop-pass');
       expect(target(offer, 'rear', protocol: 1), isNull);
+    });
+
+    test('sealed and open: WebRTC without any credentials, every camera with a path', () {
+      final offer = VideoOffer.fromJson(openBridge)!;
+      expect(offer.allowedIn(2), isTrue);
+      final rear = target(offer, 'rear')!;
+      expect(rear.endpoint.toString(), 'http://10.21.33.103:8889/video0/whep');
+      expect(rear.user, '');
+      expect(rear.token, '');
+      final front = target(offer, 'front', isDefault: true)!;
+      expect(front.endpoint.toString(), 'http://10.21.33.103:8889/video4/whep');
+      expect(front.user, '');
+      expect(front.token, '');
+      expect(target(offer, 'thermal'), isNull); // no path: JPEG frames
+    });
+
+    test('v1 and open: no credentials either, not the teleop token', () {
+      final offer = VideoOffer.fromJson({'port': 8890, 'path': 'camera', 'auth': 'none'})!;
+      expect(offer.allowedIn(1), isTrue);
+      final front = target(offer, 'front', isDefault: true, protocol: 1)!;
+      expect(front.endpoint.toString(), 'http://192.168.1.5:8890/camera/whep');
+      expect(front.user, '');
+      expect(front.token, '');
+      expect(target(offer, 'rear', protocol: 1), isNull);
+    });
+
+    test('own credentials win over "auth": "none"', () {
+      final offer = VideoOffer.fromJson({...bridge, 'auth': 'none'})!;
+      expect(offer.open, isTrue);
+      for (final protocol in [1, 2]) {
+        final left = target(offer, 'left', protocol: protocol)!;
+        expect(left.user, 'viewer', reason: 'v$protocol');
+        expect(left.token, 'v1de0', reason: 'v$protocol');
+      }
+    });
+
+    test('any other auth: the teleop token in v1, no WebRTC when sealed', () {
+      final offer = VideoOffer.fromJson({'port': 8890, 'path': 'camera', 'auth': 'None'})!;
+      final front = target(offer, 'front', isDefault: true, protocol: 1)!;
+      expect(front.user, 'teleop');
+      expect(front.token, 'teleop-pass');
+      expect(target(offer, 'front', isDefault: true), isNull);
     });
   });
 }

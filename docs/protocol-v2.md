@@ -197,13 +197,17 @@ WHEP: `POST http://<host>:<port>/<path>/whep`). Every field but `port` and `path
 | `host` | The address of MediaMTX: an IPv4 address or a host name (`A-Z a-z 0-9 . -`), no scheme, port or path. Absent or invalid: the address the teleop link uses. |
 | `paths` | The path of each camera, by the camera ids of `cameras`, with the rules of `path`. An invalid entry is dropped. A camera with a path plays over WebRTC; the others come as JPEG frames. Without `paths` only the default camera plays over WebRTC, on `path`. |
 | `user`, `token` | Video credentials of their own for MediaMTX, apart from the password. |
+| `auth` | `"none"`: MediaMTX needs no credentials to read the video. Any other value counts as absent. |
 
-The WHEP request goes over HTTP with Basic auth: `user` and `token` when the robot names both,
-else `teleop` and the password. A sealed session sends the password only inside it, so the
-handheld asks for WebRTC in a sealed session only when the robot names video credentials of its
-own; otherwise the camera comes as JPEG frames inside the session. The video credentials travel
-in the clear on the robot's network and the video itself is not sealed: they open the cameras
-only, never the driving.
+The WHEP request goes over HTTP. It authenticates with Basic auth as `user` and `token` when the
+robot names both; else it carries no credentials at all (no `Authorization` header) when `auth`
+is `"none"`; else it authenticates as `teleop` with the password. A sealed session sends the
+password only inside it, so the handheld asks for WebRTC in a sealed session only when the robot
+names video credentials of its own or `"auth": "none"`; otherwise the camera comes as JPEG frames
+inside the session. The video credentials travel in the clear on the robot's network and the
+video itself is not sealed: they open the cameras only, never the driving. With `"auth": "none"`
+anyone on the robot's network can watch the cameras; driving still takes the key and the
+password.
 
 **Named command (47).** Activation: `{"id": <int>, "name": "<command>", "args": {...}}`,
 repeated until answered. Confirmation (7): `{"id": ...}`, the robot is running it. Termination
@@ -263,4 +267,5 @@ fails.
   fragmentation, as in v1.
 - The video over WebRTC is outside the session. In a sealed session it is used only with video
   credentials of its own (section 5, "Video"), which travel in the clear as HTTP Basic auth on
-  the robot's network.
+  the robot's network, or with none on a robot that says `"auth": "none"`, whose cameras anyone
+  on that network can watch.

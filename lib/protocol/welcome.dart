@@ -7,7 +7,8 @@ class WhepTarget {
 
   final Uri endpoint;
 
-  /// HTTP Basic credentials: the robot's own video ones, else `teleop` and the teleop token.
+  /// HTTP Basic credentials: the robot's own video ones, else none at all (both empty) when its
+  /// MediaMTX needs none, else `teleop` and the teleop token.
   final String user;
   final String token;
 }
@@ -15,7 +16,7 @@ class WhepTarget {
 /// WebRTC video the robot offers (MediaMTX, WHEP): `http://<robot>:<port>/<path>/whep`.
 ///
 /// Optionally its own [host], a path per camera ([paths]) and its own credentials ([user],
-/// [token]), apart from the teleop password.
+/// [token]), apart from the teleop password, or that it needs no credentials at all ([open]).
 class VideoOffer {
   const VideoOffer(
     this.port,
@@ -24,6 +25,7 @@ class VideoOffer {
     this.paths = const {},
     this.user = '',
     this.token = '',
+    this.open = false,
   });
 
   /// The user of the teleop token on the robot's MediaMTX.
@@ -33,7 +35,7 @@ class VideoOffer {
   static final _label = RegExp(r'^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?$');
 
   /// Null unless `welcome.video` names a valid port and path. A broken host, camera path or
-  /// credential is left out; the offer stays.
+  /// credential is left out; the offer stays. Only `"auth": "none"` makes it [open].
   static VideoOffer? fromJson(Object? json) {
     if (json is! Map) return null;
     final port = json['port'];
@@ -56,6 +58,7 @@ class VideoOffer {
       // a Basic auth user cannot hold a colon
       user: user.contains(':') ? '' : user,
       token: asStr(json['token']),
+      open: json['auth'] == 'none',
     );
   }
 
@@ -91,9 +94,13 @@ class VideoOffer {
   /// The MediaMTX path of each camera, by camera id.
   final Map<String, String> paths;
 
-  /// The robot's own video credentials; empty when the teleop token serves.
+  /// The robot's own video credentials; empty when the teleop token serves or none is needed.
   final String user;
   final String token;
+
+  /// The robot's MediaMTX lets anyone read the video (`"auth": "none"`): the WHEP request needs
+  /// no credentials.
+  final bool open;
 
   /// The robot names video credentials of its own.
   bool get ownCredentials => user.isNotEmpty && token.isNotEmpty;
@@ -113,11 +120,13 @@ class VideoOffer {
       paths[camera] ?? (isDefault ? path : null);
 
   /// WebRTC may play in a session of [protocol]. A sealed session (2) keeps the teleop password
-  /// inside it, so only the robot's own video credentials may travel in the WHEP request.
-  bool allowedIn(int protocol) => protocol != 2 || ownCredentials;
+  /// inside it, so the WHEP request may carry only the robot's own video credentials, or none
+  /// when its MediaMTX needs none ([open]).
+  bool allowedIn(int protocol) => protocol != 2 || ownCredentials || open;
 
   /// The WHEP request for [camera], or null when it comes as JPEG frames (no path, or a sealed
-  /// session without video credentials of its own).
+  /// session with neither video credentials of its own nor [open]). Own credentials come first;
+  /// an [open] offer gets none at all (empty user and token), in any session.
   WhepTarget? target({
     required String camera,
     required bool isDefault,
@@ -128,9 +137,10 @@ class VideoOffer {
     final path = pathFor(camera, isDefault: isDefault);
     if (path == null || !allowedIn(protocol)) return null;
     final endpoint = whep(teleopHost, path: path);
-    return ownCredentials
-        ? WhepTarget(endpoint, user, token)
-        : WhepTarget(endpoint, teleopUser, teleopToken);
+    if (ownCredentials) return WhepTarget(endpoint, user, token);
+    // MediaMTX needs none: sending the teleop token anyway would only expose it
+    if (open) return WhepTarget(endpoint, '', '');
+    return WhepTarget(endpoint, teleopUser, teleopToken);
   }
 }
 

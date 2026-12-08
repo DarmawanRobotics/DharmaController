@@ -172,7 +172,7 @@ class DriveController extends ChangeNotifier {
     final onDefault = cameras.isEmpty || client.cameraName == cameras.first.id;
     final stream = client.welcome?.video;
     // a sealed session keeps the teleop password inside it: WebRTC only with the robot's own
-    // video credentials
+    // video credentials, or with none when its MediaMTX needs none
     final target = settings.video && client.isLive && stream != null
         ? stream.target(
             camera: client.cameraName,

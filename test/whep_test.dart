@@ -75,6 +75,25 @@ void main() {
     );
   });
 
+  test('without user and token: no Authorization header on the POST or the DELETE', () async {
+    final robot = await FakeRobot.start((request, body) async {
+      if (request.method == 'POST') {
+        request.response
+          ..statusCode = HttpStatus.created
+          ..headers.set(HttpHeaders.locationHeader, '/camera/whep/0f3c')
+          ..write('v=0 answer');
+      }
+    });
+    addTearDown(robot.close);
+    final whep = Whep(robot.endpoint, '', user: '');
+    expect(await whep.offer('v=0 offer'), 'v=0 answer');
+    await whep.close();
+    expect(robot.requests.map((request) => request.$1).toList(), ['POST', 'DELETE']);
+    for (final (method, _, headers, _) in robot.requests) {
+      expect(headers.value(HttpHeaders.authorizationHeader), isNull, reason: method);
+    }
+  });
+
   test('a wrong token and other refusals are reported', () async {
     var status = HttpStatus.unauthorized;
     final robot = await FakeRobot.start((request, body) async {

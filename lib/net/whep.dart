@@ -17,7 +17,8 @@ class WhepException implements Exception {
 
 /// WHEP signalling (WebRTC-HTTP egress) with the robot's MediaMTX: POST the SDP offer, get the
 /// answer, DELETE the session when done. Basic auth: [user] (`teleop` unless the robot names
-/// video credentials of its own) and [token].
+/// video credentials of its own) and [token]; none at all when both are empty (the robot's
+/// MediaMTX needs none).
 class Whep {
   Whep(
     this.endpoint,
@@ -39,7 +40,12 @@ class Whep {
   /// The session on the robot (the answer's Location), to DELETE when done.
   Uri? session;
 
-  String get _authorization => 'Basic ${base64Encode(utf8.encode('$user:$token'))}';
+  /// Basic auth on [request], or no `Authorization` header at all without credentials.
+  void _authorize(HttpClientRequest request) {
+    if (user.isEmpty && token.isEmpty) return;
+    final credentials = base64Encode(utf8.encode('$user:$token'));
+    request.headers.set(HttpHeaders.authorizationHeader, 'Basic $credentials');
+  }
 
   /// POSTs the offer (with all ICE candidates) and returns the SDP answer.
   Future<String> offer(String sdp) async {
@@ -60,9 +66,8 @@ class Whep {
   Future<String> _offer(HttpClient http, String sdp) async {
     final body = utf8.encode(sdp);
     final request = await http.postUrl(endpoint);
-    request.headers
-      ..contentType = ContentType('application', 'sdp')
-      ..set(HttpHeaders.authorizationHeader, _authorization);
+    request.headers.contentType = ContentType('application', 'sdp');
+    _authorize(request);
     request.contentLength = body.length;
     request.add(body);
     final response = await request.close();
@@ -97,7 +102,7 @@ class Whep {
     final http = HttpClient()..connectionTimeout = const Duration(seconds: 2);
     try {
       final request = await http.deleteUrl(target);
-      request.headers.set(HttpHeaders.authorizationHeader, _authorization);
+      _authorize(request);
       final response = await request.close().timeout(const Duration(seconds: 3));
       await response.drain<void>().timeout(const Duration(seconds: 3));
     } on Exception {

@@ -10,7 +10,12 @@ All notable changes to this app are written down here. The format follows
 
 - WebRTC video in a sealed (protocol v2) session, when the robot names video credentials of its
   own in `welcome.video` (`user`, `token`): the WHEP request authenticates with them, never with
-  the teleop password. Without them a sealed session keeps the camera as JPEG frames.
+  the teleop password. Without them a sealed session keeps the camera as JPEG frames, unless the
+  robot says its MediaMTX needs no credentials.
+- `"auth": "none"` in `welcome.video`: the robot's MediaMTX lets anyone on its network read the
+  video. The WHEP request then carries no credentials at all (no `Authorization` header), in v1
+  as well, and a sealed session plays WebRTC with it. Video credentials of the robot's own win
+  over it; any other `auth` value is ignored.
 - `welcome.video` may name the MediaMTX `host` and a path per camera (`paths`): every camera with
   a path plays over WebRTC, and switching the camera switches the WHEP endpoint. A camera without
   a path comes as JPEG frames. An invalid host or path is ignored; the offer stays. Robots that
