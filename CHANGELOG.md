@@ -9,7 +9,8 @@ All notable changes to this app are written down here. The format follows
 ### Added
 
 - Sites (one per mall: its map, its tags, its charging point and its routes), when the robot
-  offers `list_sites`. The routes page becomes "Situs & rute" (Sites & routes):
+  offers `list_sites` (the Dharma bridge from DarmawanRobotics/Dharma#63 on). The routes page
+  becomes "Situs & rute" (Sites & routes):
   - The routes grouped by site, the active site first and open. Another site's routes are listed
     when it is opened (`list_routes {"site": ...}`, once per visit) and only shown: its route
     says to use its site first, with a button for that. The active site's routes are loaded,
