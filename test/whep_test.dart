@@ -61,6 +61,20 @@ void main() {
     expect(robot.requests.length, 2);
   });
 
+  test('video credentials of the robot replace the teleop user', () async {
+    final robot = await FakeRobot.start((request, body) async {
+      request.response
+        ..statusCode = HttpStatus.created
+        ..write('v=0 answer');
+    });
+    addTearDown(robot.close);
+    await Whep(robot.endpoint, 'v1de0', user: 'viewer').offer('v=0 offer');
+    expect(
+      robot.requests.single.$3.value(HttpHeaders.authorizationHeader),
+      'Basic ${base64Encode(utf8.encode('viewer:v1de0'))}',
+    );
+  });
+
   test('a wrong token and other refusals are reported', () async {
     var status = HttpStatus.unauthorized;
     final robot = await FakeRobot.start((request, body) async {

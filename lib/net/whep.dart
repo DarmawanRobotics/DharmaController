@@ -16,13 +16,21 @@ class WhepException implements Exception {
 }
 
 /// WHEP signalling (WebRTC-HTTP egress) with the robot's MediaMTX: POST the SDP offer, get the
-/// answer, DELETE the session when done. Basic auth, user `teleop`, the teleop token.
+/// answer, DELETE the session when done. Basic auth: [user] (`teleop` unless the robot names
+/// video credentials of its own) and [token].
 class Whep {
-  Whep(this.endpoint, this.token, {this.timeout = const Duration(seconds: 20)});
+  Whep(
+    this.endpoint,
+    this.token, {
+    this.user = defaultUser,
+    this.timeout = const Duration(seconds: 20),
+  });
 
-  static const user = 'teleop';
+  /// The user of the teleop token.
+  static const defaultUser = 'teleop';
 
   final Uri endpoint;
+  final String user;
   final String token;
 
   /// The first answer may take seconds: the robot starts its encoder for the first viewer.

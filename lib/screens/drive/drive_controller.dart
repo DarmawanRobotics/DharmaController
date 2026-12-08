@@ -167,18 +167,28 @@ class DriveController extends ChangeNotifier {
     if (client.cameraName.isEmpty && cameras.isNotEmpty && client.isLive) {
       client.cameraName = cameras.first.id;
     }
-    // WebRTC carries the robot's default camera; the others come as JPEG frames
+    // WebRTC carries each camera the robot names a path for (else its default camera only); the
+    // others come as JPEG frames
     final onDefault = cameras.isEmpty || client.cameraName == cameras.first.id;
     final stream = client.welcome?.video;
-    // a sealed session keeps the picture inside it: the WebRTC request would carry the password
-    // over the network in the clear
-    final sealed = client.protocol == 2;
-    final whep = settings.video && client.isLive && stream != null && onDefault && !sealed
-        ? stream.whep(client.host)
+    // a sealed session keeps the teleop password inside it: WebRTC only with the robot's own
+    // video credentials
+    final target = settings.video && client.isLive && stream != null
+        ? stream.target(
+            camera: client.cameraName,
+            isDefault: onDefault,
+            teleopHost: client.host,
+            teleopToken: client.token,
+            protocol: client.protocol,
+          )
         : null;
-    s.video.want(whep, client.token);
+    if (target == null) {
+      s.video.want(null, client.token);
+    } else {
+      s.video.want(target.endpoint, target.token, user: target.user);
+    }
     final jpeg = settings.video && s.video.renderer == null; // what the camera view can show
-    final webrtc = whep != null;
+    final webrtc = target != null;
     if (client.cameraEnabled != jpeg ||
         client.videoEnabled != webrtc ||
         client.lidarEnabled != settings.lidar ||

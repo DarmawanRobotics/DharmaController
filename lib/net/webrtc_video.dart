@@ -53,6 +53,7 @@ class WebRtcVideo extends ChangeNotifier {
   String error = '';
 
   Uri? _endpoint;
+  String _user = Whep.defaultUser;
   String _token = '';
   int _attempt = 0;
   int _failures = 0;
@@ -68,10 +69,12 @@ class WebRtcVideo extends ChangeNotifier {
   /// The renderer while the video plays, else null.
   RTCVideoRenderer? get renderer => link == VideoLink.playing ? _renderer : null;
 
-  /// Plays the WHEP [endpoint] with [token], or stops for null. Repeating the same call is free.
-  void want(Uri? endpoint, String token) {
-    if (endpoint == _endpoint && token == _token) return;
+  /// Plays the WHEP [endpoint] as [user] with [token], or stops for null. Repeating the same call
+  /// is free; another endpoint (another camera) starts over.
+  void want(Uri? endpoint, String token, {String user = Whep.defaultUser}) {
+    if (endpoint == _endpoint && token == _token && user == _user) return;
     _endpoint = endpoint;
+    _user = user;
     _token = token;
     _failures = 0;
     _start();
@@ -153,7 +156,7 @@ class WebRtcVideo extends ChangeNotifier {
     if (_stale(attempt)) return;
     final local = await peer.getLocalDescription();
 
-    final whep = Whep(endpoint, _token);
+    final whep = Whep(endpoint, _token, user: _user);
     _whep = whep;
     final answer = await whep.offer(local?.sdp ?? offer.sdp ?? '');
     if (_stale(attempt)) {
