@@ -8,6 +8,24 @@ All notable changes to this app are written down here. The format follows
 
 ### Added
 
+- A big AUTO / REMOTE switch on the drive screen, from the robot's `state.mode`, sending
+  `set_mode`; START, the H12's A key, M on a keyboard and the stick takeover still work. Beside it
+  why the robot does not move: "Terhalang" (Blocked) when its protective field reads `stop` or
+  `limited`, "Sensor" when it reads `stale` or `blind`.
+- Obstacle avoidance in REMOTE can be turned off and on from the drive screen, when the robot
+  offers `remote_avoidance` (`{"on": false}` / `{"on": true}`). Turning it off asks first ("the
+  robot does not stop for obstacles in Remote mode; the e-stop and the speed limits stay on").
+  While it is off (`mode` remote with `field` off) a red banner says so, with a button to turn it
+  on again. The bridge turns it on again when the session ends.
+- The camera badge says how the picture comes: WebRTC, or JPEG (while WebRTC starts or after it
+  failed).
+- The S10 driver's commands have their labels: `flat_gait` (Gait datar), `stairs_gait` (Gait
+  tangga), `dock` (Ke dock), `undock` (Keluar dock). The S10 rail shows Berdiri, Duduk, Gait datar
+  and Ambil kendali; the stairs gait, the motor stop and the dock are behind More.
+- While a robot is connected the app holds an Android Wi-Fi lock (`WIFI_MODE_FULL_LOW_LATENCY`,
+  else `WIFI_MODE_FULL_HIGH_PERF`), so Wi-Fi power save cannot hold a datagram back; the screen
+  stays on as before. The app asks for the `WAKE_LOCK` permission for it.
+
 - WebRTC video in a sealed (protocol v2) session, when the robot names video credentials of its
   own in `welcome.video` (`user`, `token`): the WHEP request authenticates with them, never with
   the teleop password. Without them a sealed session keeps the camera as JPEG frames, unless the
@@ -23,6 +41,17 @@ All notable changes to this app are written down here. The format follows
 
 ### Changed
 
+- Driving is faster: a stick reading goes out from the stick's own event, at once (no timer and
+  no 25 ms gate in between), and every 20 ms (50 Hz, was 20 Hz) while driving; the drive screen
+  reads the sticks every 20 ms (was 30 ms) and the H12's SDK is asked every 20 ms (was 50 ms).
+  After the robot answers `set_mode remote` the joystick goes out at once, not with the next
+  state. The UDP datagrams are marked DSCP EF (the Wi-Fi voice queue).
+- An emergency stop goes out at once and again every 20 ms until the robot answers (was 250 ms),
+  ahead of any other command waiting for an answer.
+- A robot driver command goes out as `robot_command {"name": ...}` when the robot offers
+  `robot_command`, else by its bare name as before.
+- `dock` and `undock` ask first (they take the robot out of navigation mode) and are never on the
+  rail: they are behind More.
 - The app is now called Dharma Controller: the Android launcher label, the window title, the
   About page and the start screen header (`DHARMA`) say so, and the repository is
   `DarmawanRobotics/DharmaController`. The Android application ID stays
@@ -47,7 +76,7 @@ All notable changes to this app are written down here. The format follows
   and every command timeout while the link is connected.
 - A stick still pushed when the STOP is released no longer drives the robot at once at the held
   speed: after a STOP the sticks send zero until they rest once.
-- Leaving the drive screen zeroes the velocity the client repeats at 20 Hz in REMOTE, whatever
+- Leaving the drive screen zeroes the velocity the client repeats while driving in REMOTE, whatever
   way the screen goes, not only through the exit that disconnects.
 
 ## [2.7.0] - 2026-11-14

@@ -213,15 +213,33 @@ password.
 repeated until answered. Confirmation (7): `{"id": ...}`, the robot is running it. Termination
 (10): `{"id": ..., "msg": "...", "data": ...}`, positive when it worked. A quick command is
 answered with the termination alone. The robot remembers its answers by id for the session and
-repeats the answer when the command arrives again.
+repeats the answer when the command arrives again. The handheld repeats an unanswered command
+every 250 ms, an emergency stop (`estop`) every 20 ms and ahead of any other.
+
+- **Robot driver commands.** When the welcome's `commands` has `robot_command`, the handheld
+  sends a command of the robot's driver (one of `robot_commands`) inside it:
+  `{"name": "robot_command", "args": {"name": "<driver command>"}}`. Otherwise it sends the
+  driver command by its bare name. A Dharma bridge takes both.
+- **Obstacle avoidance in REMOTE.** When the welcome's `commands` has `remote_avoidance`,
+  `{"name": "remote_avoidance", "args": {"on": false}}` turns the robot's obstacle avoidance off
+  for driving in REMOTE (`"on": true` turns it on again); the answer says so, e.g.
+  `remote obstacle avoidance off` with `"data": {"on": false}`. While it is off the state reads
+  `"mode": "remote"` with `"field": "off"`; the e-stop and the speed limits stay. The bridge turns
+  it on again when the session ends.
 
 **Test (104).** The handheld sends its clock; the robot sends the same number back. The
 handheld measures the round trip with it, once a second, and the robot knows the handheld is
 there.
 
 **Joystick (45), pan-tilt-zoom (46), stream selection (48)** are not confirmed. The joystick is
-sent at 20 Hz while driving and at once when it changes; the robot stops when it has not heard
-it for a moment, as in v1.
+sent every 20 ms (50 Hz) while driving and at once when it changes, and at once when the robot
+has answered `set_mode remote` (before its state says REMOTE); the robot stops when it has not
+heard it for a moment, as in v1. While the WebRTC video plays, the stream selection asks for no
+JPEG camera frames (`"camera": false`); they come only while WebRTC starts or after it failed.
+
+The handheld marks its datagrams DSCP EF (TOS byte `0xB8`), so Wi-Fi sends them in its voice
+queue (WMM). Driving stays one UDP datagram per message, unacknowledged: there is nothing faster
+on a LAN.
 
 ## 6. Segments
 
