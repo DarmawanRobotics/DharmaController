@@ -190,7 +190,7 @@ void main() {
         expect(s.showLoad, isTrue);
         expect(s.showTrip, isTrue);
         expect(s.showWarnings, isTrue);
-        expect(s.gear, 1);
+        expect(s.gear, 2);
         expect(s.skydroidChannels, [3, 4, 1]);
         expect(s.skydroidInvert, [false, false, false]);
 
