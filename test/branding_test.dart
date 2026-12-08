@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -24,6 +25,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+import 'package:shared_preferences_platform_interface/types.dart';
 
 const _key = '000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f';
 
@@ -68,6 +70,19 @@ class _CountingLogos extends LogoStore {
   Future<void> reset(AppSettings settings) async {
     resets++;
     await settings.resetVendor();
+  }
+}
+
+/// Settings in memory whose text is written only once [release] completes, as on a slow disk.
+final class _HeldPrefs extends InMemorySharedPreferencesAsync {
+  _HeldPrefs() : super.empty();
+
+  final release = Completer<void>();
+
+  @override
+  Future<bool> setString(String key, String value, SharedPreferencesOptions options) async {
+    await release.future;
+    return super.setString(key, value, options);
   }
 }
 
@@ -264,6 +279,46 @@ void main() {
       }
     });
 
+    test(
+      'the photo picker\'s copies in the cache go once the picture is read, whatever it is',
+      () async {
+        final folder = _folder();
+        final cache = _folder();
+        final png = await _png();
+        final settings = await _settings();
+        final webView = Directory('${cache.path}/WebView')..createSync();
+        final other = File('${cache.path}/other.txt')..writeAsStringSync('not the picker\'s');
+
+        /// A picture picked as the Android picker leaves it: its copy in a folder named by a UUID,
+        /// and the copy scaled down, which it gives.
+        XFile picked(List<int> bytes) {
+          final copy = Directory('${cache.path}/0f8e2a64-3b1c-4d5e-9f60-718293a4b5c6')
+            ..createSync();
+          File('${copy.path}/photo.png').writeAsBytesSync(bytes);
+          return XFile((File('${cache.path}/scaled_photo.png')..writeAsBytesSync(bytes)).path);
+        }
+
+        for (final (bytes, result) in [
+          (utf8.encode('no picture'), LogoResult.unreadable),
+          (Uint8List(LogoStore.maxBytes + 1), LogoResult.tooLarge),
+          (png, LogoResult.saved),
+        ]) {
+          final store = LogoStore(
+            pick: () async => picked(bytes),
+            folder: () async => folder,
+            cache: () async => cache,
+          );
+          expect(await store.pick(settings), result);
+          expect(
+            cache.listSync().map((entry) => entry.path),
+            unorderedEquals([webView.path, other.path]),
+            reason: 'only the picker\'s copies go',
+          );
+        }
+        expect(File(settings.vendorLogo).readAsBytesSync(), png);
+      },
+    );
+
     test('a long, thin logo is a logo too; a square one of the picker\'s size as well', () async {
       expect(await LogoStore.check(await _png(width: 512, height: 4)), LogoResult.saved);
       expect(await LogoStore.check(await _png(width: 3, height: 400)), LogoResult.saved);
@@ -315,6 +370,18 @@ void main() {
           ),
         ),
       );
+    }
+
+    /// Opens the vendor name dialog on the System page: its row, then the admin PIN.
+    Future<void> openNameDialog(WidgetTester tester, Services s) async {
+      await tester.tap(find.byKey(const ValueKey('vendor-rename')));
+      await tester.pumpAndSettle();
+      for (final digit in s.settings.adminPin.split('')) {
+        await tester.tap(find.text(digit).last);
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
+      expect(find.byType(VendorNameDialog), findsOneWidget);
     }
 
     /// Images that show the built-in logo.
@@ -418,6 +485,61 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('vendor-rename')));
       await tester.pumpAndSettle();
       expect(find.byType(VendorNameDialog), findsOneWidget);
+    });
+
+    testWidgets('the vendor name dialog scrolls above a landscape keyboard: the field stays in '
+        'sight', (tester) async {
+      final s = await services(tester);
+      await show(tester, s, () => SystemSection(services: s));
+      await openNameDialog(tester, s);
+      // the field takes the focus and the keyboard comes up, in one step as on Android before 11:
+      // 180 of the screen's 375 dp
+      tester.view.viewInsets = const FakeViewPadding(bottom: 360);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      final shown = tester.getRect(
+        find.descendant(of: find.byType(AlertDialog), matching: find.byType(SingleChildScrollView)),
+      );
+      final field = find.byKey(const ValueKey('vendor-name'));
+      expect(tester.getRect(field).top, greaterThanOrEqualTo(shown.top - 0.5));
+      expect(
+        tester.getRect(field).bottom,
+        lessThanOrEqualTo(shown.bottom + 0.5),
+        reason: 'the whole field in sight, above the buttons',
+      );
+      expect(find.byKey(const ValueKey('vendor-name-save')).hitTestable(), findsOneWidget);
+
+      await tester.enterText(field, 'Ezra');
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('vendor-name-save')));
+      await tester.pumpAndSettle();
+      expect(s.settings.vendorName, 'Ezra');
+    });
+
+    testWidgets('a name saved as the page goes away throws nothing', (tester) async {
+      final prefs = _HeldPrefs();
+      SharedPreferencesAsyncPlatform.instance = prefs;
+      final s = Services(
+        settings: (await tester.runAsync(AppSettings.load))!,
+        client: TeleopClient(),
+        discovery: Discovery(),
+        gamepad: GamepadInput(),
+        video: WebRtcVideo(),
+        logos: _CountingLogos(),
+      );
+      await show(tester, s, () => SystemSection(services: s));
+      await openNameDialog(tester, s);
+      await tester.enterText(find.byKey(const ValueKey('vendor-name')), 'Ezra');
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('vendor-name-save')));
+      await tester.pumpAndSettle();
+      expect(s.settings.vendorName, 'Ezra', reason: 'in use, while the disk still writes');
+
+      // the page goes (the robot left, say) before the name is on the disk
+      await tester.pumpWidget(const SizedBox());
+      prefs.release.complete();
+      await tester.pump();
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('uploading a logo and going back to Dharma need the PIN too', (tester) async {

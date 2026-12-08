@@ -74,9 +74,10 @@ All notable changes to this app are written down here. The format follows
 - A vendor brand in the System settings, behind the admin PIN: the vendor's own name (trimmed, at
   most 24 characters; empty is Dharma) and logo. The logo is picked from the gallery through the
   Android photo picker, scaled down to 512 px, checked that it decodes, and kept in the app's
-  support folder under a new name each time; the one before it is deleted. "Kembali ke Dharma"
-  (Back to Dharma) forgets both. A logo whose file is gone shows Dharma's. A pick that is
-  cancelled, does not decode or is too large (over 2 MB or 4096 px) changes nothing and says why.
+  support folder under a new name each time; the one before it is deleted, and so are the
+  picker's own copies in the app's cache. "Kembali ke Dharma" (Back to Dharma) forgets both. A
+  logo whose file is gone shows Dharma's. A pick that is cancelled, does not decode or is too
+  large (over 2 MB or 4096 px) changes nothing and says why.
 - The System settings show the language, the vendor brand, this handheld (the controller,
   detected or chosen, the device model, the Skydroid SDK and its state, the Wi-Fi address, the
   app version) and a reset.

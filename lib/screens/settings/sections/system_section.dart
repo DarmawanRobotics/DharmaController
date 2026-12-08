@@ -74,7 +74,7 @@ class _SystemSectionState extends State<SystemSection> {
     );
     if (name == null || !mounted) return;
     await _settings.update(vendorName: name);
-    _say(t('vendor_name_saved'));
+    if (mounted) _say(t('vendor_name_saved'));
   }
 
   Future<void> _upload() async {

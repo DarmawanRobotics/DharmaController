@@ -31,9 +31,13 @@ enum LogoResult {
 /// The vendor's logo file: picked from the gallery, kept in the app's own support folder (no
 /// storage permission, gone with the app).
 class LogoStore {
-  LogoStore({Future<XFile?> Function()? pick, Future<Directory> Function()? folder})
-    : _pick = pick ?? _fromGallery,
-      _folder = folder ?? getApplicationSupportDirectory;
+  LogoStore({
+    Future<XFile?> Function()? pick,
+    Future<Directory> Function()? folder,
+    Future<Directory?> Function()? cache,
+  }) : _pick = pick ?? _fromGallery,
+       _folder = folder ?? getApplicationSupportDirectory,
+       _cache = cache ?? _pickerCache;
 
   /// The longest side the photo picker scales a logo down to, in pixels.
   static const side = 512.0;
@@ -49,6 +53,10 @@ class LogoStore {
 
   final Future<XFile?> Function() _pick;
   final Future<Directory> Function() _folder;
+  final Future<Directory?> Function() _cache;
+
+  /// A folder name the photo picker gives its copy of a picture: a random UUID.
+  static final _uuid = RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$');
 
   /// One picture from the gallery through the Android photo picker, scaled down to [side].
   static Future<XFile?> _fromGallery() {
@@ -63,10 +71,15 @@ class LogoStore {
     );
   }
 
+  /// Where the photo picker leaves its copies of a picture: the app's own cache folder on
+  /// Android. None elsewhere, where the temporary folder can be other apps' too.
+  static Future<Directory?> _pickerCache() async =>
+      ImagePickerPlatform.instance is ImagePickerAndroid ? await getTemporaryDirectory() : null;
+
   /// Picks a logo and makes it the vendor's: checks that it decodes, copies it into the support
   /// folder under a new name (no picture cache shows the old one), saves its path and deletes
   /// the logo files before it. Anything else than [LogoResult.saved] leaves the settings and
-  /// the logo in use as they were.
+  /// the logo in use as they were. The picker's own copies go once the picture is read.
   Future<LogoResult> pick(AppSettings settings) async {
     final XFile? file;
     try {
@@ -82,6 +95,9 @@ class LogoStore {
       bytes = await file.readAsBytes();
     } on FileSystemException {
       return LogoResult.unreadable;
+    } finally {
+      // read or not, the picker's copies are of no more use
+      await _tidy();
     }
     final checked = await check(bytes);
     if (checked != LogoResult.saved) return checked;
@@ -166,6 +182,30 @@ class LogoStore {
       } on FileSystemException {
         // gone already, or held: the next logo sweeps it
       }
+    }
+  }
+
+  /// Deletes what the photo picker leaves in its cache folder and never deletes itself: its copy
+  /// of each picture picked, in a folder of its own named by a UUID, and the copy it scaled
+  /// down, `scaled_<name>`. Nothing else in the folder is touched.
+  Future<void> _tidy() async {
+    try {
+      final cache = await _cache();
+      if (cache == null || !await cache.exists()) return;
+      await for (final entry in cache.list(followLinks: false)) {
+        final name = entry.path.split(Platform.pathSeparator).last;
+        final copy = entry is Directory && _uuid.hasMatch(name);
+        final scaled = entry is File && name.startsWith('scaled_');
+        if (!copy && !scaled) continue;
+        try {
+          await entry.delete(recursive: true);
+        } on FileSystemException {
+          // gone already, or held: the next pick tidies it
+        }
+      }
+    } on Exception {
+      // no cache folder here, or it cannot be read: the pick goes on, Android clears its cache
+      // in time
     }
   }
 
