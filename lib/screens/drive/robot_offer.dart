@@ -86,6 +86,7 @@ class RobotOffer {
       ref.labelId ?? ref.labelEn ?? known.labelId,
       ref.labelEn ?? ref.labelId ?? known.labelEn,
       confirm: ref.confirm ?? known.confirm,
+      gait: known.gait,
     );
   }
 }

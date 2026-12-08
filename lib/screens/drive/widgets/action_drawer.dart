@@ -36,6 +36,7 @@ class ActionDrawer extends StatelessWidget {
             for (final action in actions)
               Tile(
                 icon: action.icon,
+                glyph: action.gait?.glyph,
                 label: action.label(language),
                 width: tileWidth,
                 height: 54,

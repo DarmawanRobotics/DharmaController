@@ -49,6 +49,7 @@ class ActionRail extends StatelessWidget {
                         if (i > 0) const SizedBox(height: gap),
                         Tile(
                           icon: action.icon,
+                          glyph: action.gait?.glyph,
                           label: action.label(language),
                           width: 56,
                           height: tile,
