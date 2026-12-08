@@ -7,17 +7,28 @@ import 'package:flutter_teleop/net/webrtc_video.dart';
 import 'package:flutter_teleop/net/whep.dart';
 import 'package:flutter_teleop/protocol/welcome.dart';
 import 'package:flutter_teleop/screens/drive/drive_controller.dart';
+import 'package:flutter_teleop/screens/drive/widgets/camera_badges.dart';
+import 'package:flutter_teleop/widgets/info_badge.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
 /// A sealed (protocol v2) session with the teleop password, without a robot.
 class SealedClient extends TeleopClient {
+  /// Each stream selection asked for, as the robot would get it: JPEG frames, WebRTC, camera.
+  final asked = <(bool, bool, String)>[];
+
   @override
   String get token => 'teleop-pass';
 
   @override
   int get protocol => 2;
+
+  @override
+  void setStreams({bool? camera, bool? lidar, bool? video, double? fps, String? cameraName}) {
+    super.setStreams(camera: camera, lidar: lidar, video: video, fps: fps, cameraName: cameraName);
+    asked.add((cameraEnabled, videoEnabled, this.cameraName));
+  }
 }
 
 /// The video player, not playing: it only remembers what it was asked for.
@@ -27,6 +38,65 @@ class RecordingVideo extends WebRtcVideo {
   @override
   void want(Uri? endpoint, String token, {String user = Whep.defaultUser}) =>
       asked.add((endpoint?.toString(), user, token));
+}
+
+/// The video player without WebRTC under it, on the test's clock: an attempt connects until the
+/// test plays or fails it.
+class FakeVideo extends WebRtcVideo {
+  FakeVideo(WidgetTester tester) : super(clock: () => tester.binding.clock.now());
+
+  /// The attempt connecting now, once it has started.
+  int attempt = 0;
+
+  @override
+  Future<void> open(Uri endpoint, String user, String token, int attempt) async {
+    this.attempt = attempt;
+  }
+
+  /// The attempt shows its first frame.
+  void play() => played(attempt);
+
+  /// The attempt fails (or its picture stalls).
+  void breakDown() => failed(attempt, 'connection Failed');
+}
+
+/// A robot with three cameras, two of them over WebRTC (its MediaMTX needs no credentials).
+const robot = {
+  'cameras': ['front', 'rear', 'thermal'],
+  'video': {
+    'host': '10.21.33.103',
+    'port': 8889,
+    'path': 'video4',
+    'paths': {'front': 'video4', 'rear': 'video0'},
+    'auth': 'none',
+  },
+};
+
+/// The drive screen's controller over [client] and [video], without the screen.
+Future<DriveController> drive(WidgetTester tester, TeleopClient client, WebRtcVideo video) async {
+  SharedPreferencesAsyncPlatform.instance = InMemorySharedPreferencesAsync.empty();
+  final settings = (await tester.runAsync(AppSettings.load))!;
+  final services = Services(
+    settings: settings,
+    client: client,
+    discovery: Discovery(),
+    gamepad: GamepadInput(),
+    video: video,
+  );
+  final controller = DriveController(services, confirm: (_, _, _) async => true);
+  addTearDown(video.dispose);
+  addTearDown(controller.dispose);
+  addTearDown(client.dispose);
+  return controller;
+}
+
+/// [client] is connected to [robot] and the drive screen took the streams; the video's first
+/// attempt connects.
+Future<void> connect(WidgetTester tester, SealedClient client, DriveController controller) async {
+  client.welcome = Welcome.fromJson(robot);
+  client.status = LinkStatus.connected;
+  controller.syncStreams();
+  await tester.pump(); // the attempt reaches the connection
 }
 
 void main() {
@@ -58,5 +128,131 @@ void main() {
     client.disconnect();
     expect(video.asked.last.$1, isNull);
     expect(video.asked.map((request) => request.$3), isNot(contains('teleop-pass')));
+  });
+
+  group('JPEG frames only where WebRTC shows nothing', () {
+    testWidgets('none while a first attempt connects, under 2 s; then until a frame plays', (
+      tester,
+    ) async {
+      final client = SealedClient();
+      final video = FakeVideo(tester);
+      final controller = await drive(tester, client, video);
+      await connect(tester, client, controller);
+      expect(video.link, VideoLink.connecting);
+      expect(client.asked.last, (false, true, 'front'));
+
+      await tester.pump(const Duration(milliseconds: 1999));
+      expect(client.cameraEnabled, isFalse);
+      // the attempt's 2 s are over without a frame: the JPEG frames show meanwhile
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(client.asked.last, (true, true, 'front'));
+
+      video.play();
+      expect(video.link, VideoLink.playing);
+      expect(client.asked.last, (false, true, 'front'));
+    });
+
+    testWidgets('none after the first frame', (tester) async {
+      final client = SealedClient();
+      final video = FakeVideo(tester);
+      final controller = await drive(tester, client, video);
+      await connect(tester, client, controller);
+      await tester.pump(const Duration(milliseconds: 600));
+      video.play();
+      final asked = client.asked.length;
+      await tester.pump(const Duration(seconds: 30));
+      expect(client.asked.length, asked); // nothing asked again: no JPEG frames all along
+      expect(client.cameraEnabled, isFalse);
+      expect(client.videoEnabled, isTrue);
+    });
+
+    testWidgets('after a failure, and through the next attempt\'s connecting', (tester) async {
+      final client = SealedClient();
+      final video = FakeVideo(tester);
+      final controller = await drive(tester, client, video);
+      await connect(tester, client, controller);
+      await tester.pump(const Duration(milliseconds: 900));
+      video.breakDown();
+      expect(video.link, VideoLink.failed);
+      expect(client.asked.last, (true, true, 'front'));
+
+      final asked = client.asked.length;
+      await tester.pump(const Duration(seconds: 2)); // the pause after a first failure
+      expect(video.link, VideoLink.connecting);
+      await tester.pump(const Duration(seconds: 3)); // past the new attempt's own 2 s
+      expect(client.asked.length, asked); // the JPEG frames all along: the view never goes black
+      expect(client.cameraEnabled, isTrue);
+
+      // it fails again, and the one after it plays
+      video.breakDown();
+      await tester.pump(const Duration(seconds: 5));
+      expect(video.link, VideoLink.connecting);
+      expect(client.asked.length, asked);
+      video.play();
+      expect(client.asked.last, (false, true, 'front'));
+    });
+
+    testWidgets('for a camera without a path, and from a robot without WebRTC', (tester) async {
+      final client = SealedClient();
+      final video = FakeVideo(tester);
+      final controller = await drive(tester, client, video);
+      await connect(tester, client, controller);
+      expect(client.asked.last, (false, true, 'front'));
+
+      controller.pickCamera('thermal');
+      expect(video.link, VideoLink.off);
+      expect(client.asked.last, (true, false, 'thermal'));
+
+      // no welcome.video at all: every camera comes as JPEG frames
+      client.welcome = Welcome.fromJson({
+        'cameras': ['front', 'rear', 'thermal'],
+      });
+      controller.pickCamera('front');
+      expect(video.link, VideoLink.off);
+      expect(client.asked.last, (true, false, 'front'));
+    });
+
+    testWidgets('a camera picked goes out once, without JPEG frames before its WebRTC tried', (
+      tester,
+    ) async {
+      final client = SealedClient();
+      final video = FakeVideo(tester);
+      final controller = await drive(tester, client, video);
+      await connect(tester, client, controller);
+      video.breakDown(); // the front camera's WebRTC failed: its JPEG frames show
+      expect(client.asked.last, (true, true, 'front'));
+
+      List<(bool, bool, String)> pick(String camera) {
+        final asked = client.asked.length;
+        controller.pickCamera(camera);
+        return client.asked.sublist(asked);
+      }
+
+      expect(pick('rear'), [(false, true, 'rear')]);
+      expect(video.link, VideoLink.connecting);
+      expect(pick('thermal'), [(true, false, 'thermal')]);
+      expect(pick('front'), [(false, true, 'front')]);
+      await tester.pump();
+      video.play();
+      // from a playing camera to another one over WebRTC: only the camera changes
+      expect(pick('rear'), [(false, true, 'rear')]);
+    });
+
+    testWidgets('the badge says how the picture comes', (tester) async {
+      final client = SealedClient();
+      final video = FakeVideo(tester);
+      final controller = await drive(tester, client, video);
+      String? badge() => (videoBadge(controller) as InfoBadge?)?.text;
+      await connect(tester, client, controller);
+      expect(badge(), 'WebRTC…'); // no JPEG frames asked for yet
+      await tester.pump(JpegFallback.patience);
+      expect(badge(), 'JPEG · WebRTC…');
+      video.breakDown();
+      expect(badge(), 'JPEG');
+      await tester.pump(const Duration(seconds: 2));
+      expect(badge(), 'JPEG · WebRTC…'); // the next attempt, with the JPEG frames meanwhile
+      controller.pickCamera('thermal');
+      expect(badge(), 'JPEG');
+    });
   });
 }

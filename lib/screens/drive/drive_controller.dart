@@ -204,7 +204,10 @@ class DriveController extends ChangeNotifier {
   }
 
   /// Streams for the settings (here or on the settings page) and the link. The camera comes over
-  /// WebRTC when the robot offers it, as JPEG frames until that plays and whenever it fails.
+  /// WebRTC when the robot offers it for this camera, and as JPEG frames only where WebRTC shows
+  /// nothing: a camera it cannot play, and its gaps ([WebRtcVideo.needsJpeg]: after a failure
+  /// until a frame plays again, and once an attempt has gone 2 s without one). The JPEG frames
+  /// cost the robot an encoder and the bridge the sealing of every frame.
   void syncStreams() {
     final settings = s.settings;
     // the first camera before any choice, so the robot streams the default one
@@ -232,7 +235,7 @@ class DriveController extends ChangeNotifier {
     } else {
       s.video.want(target.endpoint, target.token, user: target.user);
     }
-    final jpeg = settings.video && s.video.renderer == null; // what the camera view can show
+    final jpeg = settings.video && (target == null || s.video.needsJpeg);
     final webrtc = target != null;
     if (client.cameraEnabled != jpeg ||
         client.videoEnabled != webrtc ||
@@ -371,10 +374,17 @@ class DriveController extends ChangeNotifier {
     });
   }
 
+  /// Switches to camera [id]. The robot hears of it once, with the streams the new camera needs:
+  /// none of its JPEG frames while its WebRTC may still play in time.
   void pickCamera(String id) {
     if (id == client.cameraName) return;
-    client.setStreams(cameraName: id);
+    (bool, bool, bool, double) asked() =>
+        (client.cameraEnabled, client.videoEnabled, client.lidarEnabled, client.cameraFps);
+    final before = asked();
+    client.cameraName = id; // goes out with the streams syncStreams asks for
     syncStreams();
+    // no stream changed, so syncStreams sent nothing: the same ones go out with the new camera
+    if (asked() == before) client.setStreams();
   }
 
   /// Takes the PTZ camera's pose into the route being recorded, at the robot's place now.

@@ -7,15 +7,17 @@ import '../../../widgets/info_badge.dart';
 import '../drive_controller.dart';
 
 /// How the camera picture comes: WebRTC while that plays, else the JPEG frames of the teleop
-/// link (also while WebRTC is starting, or after it failed); null with the camera off.
+/// link where they are asked for (a camera without WebRTC, WebRTC failed or slow to start), and
+/// whether WebRTC is starting; null with the camera off.
 Widget? videoBadge(DriveController c) {
   final s = c.s;
   if (!s.settings.video || !c.client.isLive) return null;
   final webrtc = s.video.renderer != null;
   final trying = s.video.link == VideoLink.connecting;
+  final jpeg = !webrtc && c.client.cameraEnabled;
   return InfoBadge(
-    icon: webrtc ? Icons.videocam_rounded : Icons.photo_camera_rounded,
-    text: webrtc ? 'WebRTC' : (trying ? 'JPEG · WebRTC…' : 'JPEG'),
+    icon: jpeg ? Icons.photo_camera_rounded : Icons.videocam_rounded,
+    text: webrtc ? 'WebRTC' : (trying ? (jpeg ? 'JPEG · WebRTC…' : 'WebRTC…') : 'JPEG'),
     color: webrtc ? Palette.ok : Palette.muted,
   );
 }
