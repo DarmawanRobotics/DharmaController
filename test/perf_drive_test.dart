@@ -9,6 +9,8 @@ import 'package:flutter_teleop/net/webrtc_video.dart';
 import 'package:flutter_teleop/protocol/messages.dart';
 import 'package:flutter_teleop/robots/robots.dart';
 import 'package:flutter_teleop/screens/drive/drive_screen.dart';
+import 'package:flutter_teleop/screens/drive/widgets/action_drawer.dart';
+import 'package:flutter_teleop/screens/drive/widgets/gait_menu.dart';
 import 'package:flutter_teleop/theme/theme.dart';
 import 'package:flutter_teleop/widgets/build_probe.dart';
 import 'package:flutter_teleop/widgets/tile.dart';
@@ -45,7 +47,7 @@ Future<PushClient> _drive(WidgetTester tester) async {
     ..welcome = Welcome.fromJson({
       'robot': 's10',
       'commands': stackCommands.toList(),
-      'robot_commands': ['stand_up', 'sit_down', 'emergency_stop'],
+      'robot_commands': ['stand_up', 'sit_down', 'emergency_stop', 'flat_gait', 'stairs_gait'],
     })
     ..status = LinkStatus.connected;
   addTearDown(client.dispose);
@@ -108,6 +110,47 @@ void main() {
     await tester.pump();
     expect(BuildProbe.count('drive.top'), 1);
     expect(find.text('Terhalang'), findsWidgets);
+  });
+
+  testWidgets('a closed drawer is not built; open and sliding shut it is', (tester) async {
+    final client = await _drive(tester);
+    final more = find.byWidgetPredicate((w) => w is Tile && w.icon == Icons.apps_rounded);
+    final close = find.byWidgetPredicate((w) => w is Tile && w.icon == Icons.close_rounded);
+    expect(find.byType(GaitMenu, skipOffstage: false), findsNothing);
+    expect(find.byType(ActionDrawer, skipOffstage: false), findsNothing);
+
+    // a state of the robot builds neither while closed
+    BuildProbe.reset();
+    push(client, _state, 1, from: 40);
+    await tester.pump();
+    expect(find.byType(GaitMenu, skipOffstage: false), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('rail-gaits')));
+    await tester.pump();
+    expect(find.byType(GaitMenu), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(find.byType(GaitMenu), findsOneWidget);
+    // it slid in from beyond the right edge
+    expect(tester.getTopLeft(find.byType(GaitMenu)).dx, lessThan(667));
+
+    // closing: still there while it slides shut, gone once it is
+    await tester.tap(find.byKey(const ValueKey('rail-gaits')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byType(GaitMenu, skipOffstage: false), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(find.byType(GaitMenu, skipOffstage: false), findsNothing);
+
+    // the actions drawer the same
+    await tester.tap(more);
+    await tester.pumpAndSettle();
+    expect(find.byType(ActionDrawer), findsOneWidget);
+    await tester.tap(close);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byType(ActionDrawer, skipOffstage: false), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(find.byType(ActionDrawer, skipOffstage: false), findsNothing);
   });
 
   testWidgets('the link going down still lays the overlay over the screen', (tester) async {

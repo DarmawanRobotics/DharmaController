@@ -71,6 +71,11 @@ class _DriveScreenState extends State<DriveScreen> {
   /// The buttons under the small view turn the compass with the robot.
   late final Listenable _viewButtons;
 
+  /// The gait menu and the actions drawer are built while open and while they slide shut; closed,
+  /// they are not there at all.
+  bool _gaitsShown = false;
+  bool _actionsShown = false;
+
   @override
   void initState() {
     super.initState();
@@ -178,6 +183,8 @@ class _DriveScreenState extends State<DriveScreen> {
   /// robot's actions), the small view, the figures and the notices, all see-through.
   Widget _layout(Size size) {
     BuildProbe.hit('drive.layout');
+    if (c.gaitsOpen) _gaitsShown = true;
+    if (c.actionsOpen) _actionsShown = true;
     final mapMain = s.settings.mainView == 'map';
     final side = (size.width * 0.27).clamp(168.0, 250.0);
     final insetHeight = side * 0.6;
@@ -328,15 +335,21 @@ class _DriveScreenState extends State<DriveScreen> {
           bottom: DriveLayout.bottomHeight,
           right: c.gaitsOpen ? DriveLayout.railWidth : -320,
           width: 300,
+          // slid shut: no longer built
+          onEnd: () {
+            if (!c.gaitsOpen && _gaitsShown) setState(() => _gaitsShown = false);
+          },
           child: IgnorePointer(
             ignoring: !c.gaitsOpen,
             child: AnimatedOpacity(
               duration: const Duration(milliseconds: 160),
               opacity: c.gaitsOpen ? 1 : 0,
-              child: ListenableBuilder(
-                listenable: client,
-                builder: (context, _) => GaitMenu(c: c),
-              ),
+              child: _gaitsShown
+                  ? ListenableBuilder(
+                      listenable: client,
+                      builder: (context, _) => GaitMenu(c: c),
+                    )
+                  : const SizedBox.shrink(),
             ),
           ),
         ),
@@ -350,15 +363,21 @@ class _DriveScreenState extends State<DriveScreen> {
           bottom: DriveLayout.bottomHeight,
           right: c.actionsOpen ? DriveLayout.railWidth : -320,
           width: 300,
+          // slid shut: no longer built
+          onEnd: () {
+            if (!c.actionsOpen && _actionsShown) setState(() => _actionsShown = false);
+          },
           child: IgnorePointer(
             ignoring: !c.actionsOpen,
             child: AnimatedOpacity(
               duration: const Duration(milliseconds: 160),
               opacity: c.actionsOpen ? 1 : 0,
-              child: ListenableBuilder(
-                listenable: client,
-                builder: (context, _) => ActionDrawer(c: c),
-              ),
+              child: _actionsShown
+                  ? ListenableBuilder(
+                      listenable: client,
+                      builder: (context, _) => ActionDrawer(c: c),
+                    )
+                  : const SizedBox.shrink(),
             ),
           ),
         ),
