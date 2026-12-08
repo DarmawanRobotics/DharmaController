@@ -166,8 +166,9 @@ class TeleopClient extends ChangeNotifier {
   /// once instead of waiting for the state that says REMOTE.
   bool _remoteAnswered = false;
 
-  /// The robot takes the joystick now: it says REMOTE, or it just answered `set_mode remote`.
-  bool get _driving => (state.remote || _remoteAnswered) && !state.estop;
+  /// The robot takes the joystick now: it says REMOTE, or it just answered `set_mode remote`;
+  /// never while stopped or while the robot's own docking program has it.
+  bool get _driving => (state.remote || _remoteAnswered) && !state.estop && !state.dockLocked;
 
   bool get isLive => status == LinkStatus.connected || status == LinkStatus.lost;
 
@@ -333,9 +334,10 @@ class TeleopClient extends ChangeNotifier {
   /// event (no timer in between), and every 20 ms anyway while the robot is in REMOTE mode.
   ///
   /// While a STOP is wanted or held, and after it until the sticks rest once, only zero is kept:
-  /// a stick still pushed when the stop is released does not drive the robot.
+  /// a stick still pushed when the stop is released does not drive the robot. The same while the
+  /// robot's own docking program has it ([RobotState.dockLocked]) and after that.
   void drive(double vx, double vy, double wz) {
-    if (_estopWanted || state.estop) {
+    if (_estopWanted || state.estop || state.dockLocked) {
       _zeroUntilRest = true;
     } else if (vx == 0 && vy == 0 && wz == 0) {
       _zeroUntilRest = false;
@@ -586,6 +588,11 @@ class TeleopClient extends ChangeNotifier {
         if (next.estop) {
           _estopWanted = false; // the robot holds the stop itself now
           _zeroUntilRest = true; // and the tick resends no speed kept from before it
+          _vx = _vy = _wz = 0;
+        }
+        if (next.dockLocked) {
+          // the robot's own docking program has it: nothing kept from before goes out after it
+          _zeroUntilRest = true;
           _vx = _vy = _wz = 0;
         }
         _lastState = now;

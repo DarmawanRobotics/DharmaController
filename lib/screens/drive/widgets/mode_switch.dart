@@ -8,8 +8,9 @@ import '../../../widgets/segments.dart';
 import '../drive_controller.dart';
 
 /// AUTO / REMOTE as the robot reports it (`state.mode`), big enough to hit while driving; a tap
-/// asks for the other (`set_mode`). Beside it why the robot may not move: an obstacle in its
-/// protective field, or a sensor it cannot trust.
+/// asks for the other (`set_mode`), except while the robot's own docking program has the robot.
+/// Beside it why the robot may not move as asked: an obstacle that stops or slows it, or a sensor
+/// it cannot trust.
 class ModeSwitch extends StatelessWidget {
   const ModeSwitch({super.key, required this.c});
 
@@ -19,12 +20,19 @@ class ModeSwitch extends StatelessWidget {
   TeleopClient get client => c.client;
 
   /// Why the robot does not move as asked, from its protective field: `blocked` (an obstacle
-  /// stops or slows it), `sensor` (its scan is old or missing), else null.
+  /// stops it), `slowed` (an obstacle slows it), `sensor` (its scan is old or missing), else null.
   static String? holdBack(RobotState state) => switch (state.field) {
-    'stop' || 'limited' => 'blocked',
+    'stop' => 'blocked',
+    'limited' => 'slowed',
     'stale' || 'blind' => 'sensor',
     _ => null,
   };
+
+  /// The words for [holdBack]: "Diperlambat 40%" when the robot says how much it keeps.
+  static String holdBackText(Services s, String why, double? scale) =>
+      why == 'slowed' && scale != null && scale >= 0 && scale < 1
+      ? s.t('hold_back_slowed_to', {'p': (scale * 100).round()})
+      : s.t('hold_back_$why');
 
   @override
   Widget build(BuildContext context) {
@@ -50,7 +58,7 @@ class ModeSwitch extends StatelessWidget {
             ),
           ],
           selected: state.remote ? 'remote' : 'auto',
-          onSelect: connected ? c.setMode : null,
+          onSelect: connected && !state.dockLocked ? c.setMode : null,
         ),
         if (why != null) ...[
           const SizedBox(width: 6),
@@ -65,13 +73,17 @@ class ModeSwitch extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(
-                  why == 'blocked' ? Icons.block_rounded : Icons.sensors_off_rounded,
+                  switch (why) {
+                    'blocked' => Icons.block_rounded,
+                    'slowed' => Icons.speed_rounded,
+                    _ => Icons.sensors_off_rounded,
+                  },
                   size: 15,
                   color: Colors.white,
                 ),
                 const SizedBox(width: 4),
                 Text(
-                  s.t('hold_back_$why'),
+                  holdBackText(s, why, state.speedScale),
                   style: Txt.label.copyWith(color: Colors.white, fontWeight: FontWeight.w700),
                 ),
               ],

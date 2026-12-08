@@ -131,8 +131,8 @@ class AppSettings extends ChangeNotifier {
   /// Inspection time of a stop point marked from the handheld, seconds.
   double get stopDwell => _prefs.getDouble('dwell') ?? 10;
 
-  /// Speed level 1..3, see [speedScale].
-  int get gear => _gear(_prefs.getInt('gear') ?? 1);
+  /// Speed level 1..3, see [speedScale]; 2 (60 %) until one is chosen.
+  int get gear => _gear(_prefs.getInt('gear') ?? 2);
 
   /// The Skydroid channels (1-based) of forward, right and turn right. By default the G12's left
   /// stick drives (channel 3) and strafes (channel 4), the right stick turns (channel 1).

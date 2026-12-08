@@ -152,15 +152,20 @@ class StatusBar extends StatelessWidget {
       'clear' => (Palette.ok, 'field_clear'),
       'limited' => (Palette.caution, 'field_limited'),
       'stop' => (Palette.stop, 'field_stop'),
-      'stale' => (Palette.caution, 'field_stale'),
+      'stale' || 'blind' => (Palette.caution, 'field_stale'),
       _ => (Palette.muted, 'field_off'),
     };
+    // slowed: by how much, when the robot says
+    final scale = client.state.speedScale;
+    final text = key == 'field_limited' && scale != null && scale >= 0 && scale < 1
+        ? s.t('field_limited_to', {'p': (scale * 100).round()})
+        : s.t(key);
     return StatusCell(
       label: s.t('bar_field'),
-      onTap: () => c.show(Toast(s.t(key), color: color, icon: Icons.shield_rounded)),
+      onTap: () => c.show(Toast(text, color: color, icon: Icons.shield_rounded)),
       value: CellValue(
         lead: StatusLight(color: color, size: 7),
-        text: s.t(key),
+        text: text,
       ),
     );
   }

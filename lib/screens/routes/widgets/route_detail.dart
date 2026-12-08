@@ -82,8 +82,9 @@ class RouteDetail extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                         ),
                         const SizedBox(height: 2),
+                        // the file the robot keeps it in: what a rename changes
                         Text(
-                          route.baseName,
+                          route.file.split('/').last,
                           style: Txt.small,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,

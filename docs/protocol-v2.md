@@ -231,12 +231,32 @@ every 250 ms, an emergency stop (`estop`) every 20 ms and ahead of any other.
   `deleted <file>`: the bridge moves the file to the site's `routes/.deleted/`, where it can be
   restored by hand. It refuses while that route is being recorded or driven, and for a file it
   does not know. The handheld lists the routes again after it.
-- **Naming a route.** When the welcome's `commands` has `rename_route`,
-  `{"name": "rename_route", "args": {"file": "<file from list_routes>", "name": "<1-40 characters>"}}`
-  gives the route a name of its own, which `list_routes` then returns with it
-  (`{"file": ..., "name": ...}`). When the robot keeps the route under a new file, the answer's
-  `data` says so: `{"file": "<new file>"}`. It refuses a file it does not know and a name it
-  cannot keep. The handheld lists the routes again after it.
+- **Renaming a route.** When the welcome's `commands` has `rename_route`,
+  `{"name": "rename_route", "args": {"file": "<file from list_routes>", "to": "<new name>"}}`
+  renames the route's file. A name is 1-48 of `a-z`, `0-9`, `_` and `-`; the bridge adds `.csv`
+  (a trailing `.csv` in `to` is accepted). The answer is ok `renamed <file> to <new file>` with
+  `"data": {"file": "<new file>"}`; the bridge refuses a name that breaks the rule or is taken, a
+  file it does not know, and a route being recorded or driven. The handheld types the name in
+  lowercase with `_` for a space, shows the rule, and lists the routes again after it.
+- **The charging point.** When the welcome's `commands` has `mark_dock`,
+  `{"name": "mark_dock", "args": {}}` keeps the robot's pose now as the active site's charging
+  point: the driver has parked it just in front of the dock, facing it. The answer is ok
+  `charging point set` with `"data": {"x", "y", "yaw"}`; the bridge refuses when the robot is not
+  localized or no site is loaded. The handheld asks first.
+- **Charging from the charging point.** When the welcome's `commands` has `dock_start`:
+  `dock_start` (the robot walks to the charging point with its normal safety, turns to its
+  heading, then starts the robot's own charging program and leaves it alone), `dock_stop` (the
+  robot's own program leaves the dock; the bridge waits until it is done) and `dock_cancel`, each
+  with `"args": {}`. The handheld asks before each. The state carries
+  `"docking": {"state", "message", "charging"}`, `state` one of `idle`, `going`, `aligning`,
+  `program`, `docked`, `undocking`, `failed`. While it is `program` or `undocking` (the bridge
+  also derives it from the robot's charge state, e.g. after a raw `dock` driver command) the
+  handheld sends no joystick, no `set_mode` and no command that moves the robot (stand up, sit
+  down, the gaits, taking control); the e-stop stays, and aborts the robot's charging program. A
+  stick still pushed when it ends drives only after it rested once.
+- **Protective field.** The state's `field`: `clear`, `limited` (an obstacle slows the robot;
+  `speed_scale`, 0..1, says how much of the asked speed it keeps, when the bridge sends it),
+  `stop` (an obstacle stops it), `stale` or `blind` (no scan to trust), `off`.
 
 **Test (104).** The handheld sends its clock; the robot sends the same number back. The
 handheld measures the round trip with it, once a second, and the robot knows the handheld is

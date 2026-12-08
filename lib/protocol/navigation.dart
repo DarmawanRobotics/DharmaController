@@ -81,8 +81,18 @@ class RouteInfo {
     return DateTime(v[0], v[1], v[2], v[3], v[4], v[5]);
   }
 
-  /// The file's own name, without its folder and the `_path.csv` ending.
-  String get baseName => file.split('/').last.replaceAll(RegExp(r'(_path)?\.csv$'), '');
+  /// The file's own name, without its folder and `.csv`: the name the robot keeps it under.
+  String get stem => file.split('/').last.replaceAll(RegExp(r'\.csv$'), '');
+
+  /// A name for it from its file: the [stem], without the `_path` of a recorded route's own
+  /// (`093012_path.csv`); a name given to it stays whole.
+  String get baseName {
+    final stem = this.stem;
+    return RegExp(r'^\d+_path$').hasMatch(stem) ? stem.substring(0, stem.length - 5) : stem;
+  }
+
+  /// It still has the name it was recorded under (a time and `_path`), none given to it.
+  bool get recordedName => RegExp(r'^\d+_path$').hasMatch(stem);
 
   /// Metres along it.
   double get length {

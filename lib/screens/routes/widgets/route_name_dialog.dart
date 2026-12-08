@@ -1,17 +1,28 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../theme/theme.dart';
 
-/// Asks for a route's new name; gives it back trimmed, or null when cancelled.
+/// Asks for a route's new name as the robot keeps it: 1-48 of a-z, 0-9, `_` and `-` (the robot
+/// adds `.csv`). What is typed turns lowercase, and its spaces into `_`; the rule shows under the
+/// field. Gives the name back, or null when cancelled.
 class RouteNameDialog extends StatefulWidget {
   const RouteNameDialog({super.key, required this.name, required this.t});
 
-  /// The route's name now (empty when it has none of its own).
+  /// The route's name now (its file without the folder and `.csv`), or empty to start blank.
   final String name;
   final String Function(String key) t;
 
-  /// The longest name the robot is asked to keep.
-  static const maxLength = 40;
+  /// The longest name the robot takes.
+  static const maxLength = 48;
+
+  static final _rule = RegExp(r'^[a-z0-9_-]{1,48}$');
+
+  /// [text] as a name the robot takes (a trailing `.csv` dropped), or null when it breaks the rule.
+  static String? valid(String text) {
+    final name = text.endsWith('.csv') ? text.substring(0, text.length - 4) : text;
+    return _rule.hasMatch(name) ? name : null;
+  }
 
   @override
   State<RouteNameDialog> createState() => _RouteNameDialogState();
@@ -20,10 +31,11 @@ class RouteNameDialog extends StatefulWidget {
 class _RouteNameDialogState extends State<RouteNameDialog> {
   late final _text = TextEditingController(text: widget.name);
 
-  String get _name => _text.text.trim();
-
-  /// A name to save: not empty, and not the one it has.
-  bool get _valid => _name.isNotEmpty && _name != widget.name;
+  /// The name to save: valid, and not the one it has.
+  String? get _name {
+    final name = RouteNameDialog.valid(_text.text);
+    return name == null || name == widget.name ? null : name;
+  }
 
   @override
   void dispose() {
@@ -32,24 +44,33 @@ class _RouteNameDialogState extends State<RouteNameDialog> {
   }
 
   void _save() {
-    if (_valid) Navigator.of(context).pop(_name);
+    final name = _name;
+    if (name != null) Navigator.of(context).pop(name);
   }
 
   @override
   Widget build(BuildContext context) {
     final t = widget.t;
+    final broken = _text.text.isNotEmpty && RouteNameDialog.valid(_text.text) == null;
     return AlertDialog(
       backgroundColor: Palette.panel,
       title: Text(t('route_rename_title'), style: Txt.title),
       content: SizedBox(
-        width: 360,
+        width: 380,
         child: TextField(
           key: const ValueKey('route-name'),
           controller: _text,
           autofocus: true,
           maxLength: RouteNameDialog.maxLength,
+          autocorrect: false,
+          enableSuggestions: false,
           textInputAction: TextInputAction.done,
-          decoration: InputDecoration(hintText: t('route_name_hint')),
+          inputFormatters: [_RouteNameFormatter()],
+          decoration: InputDecoration(
+            hintText: t('route_name_hint'),
+            helperText: broken ? null : t('route_name_rule'),
+            errorText: broken ? t('route_name_rule') : null,
+          ),
           onChanged: (_) => setState(() {}),
           onSubmitted: (_) => _save(),
         ),
@@ -58,10 +79,26 @@ class _RouteNameDialogState extends State<RouteNameDialog> {
         TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(t('cancel'))),
         FilledButton(
           key: const ValueKey('route-name-save'),
-          onPressed: _valid ? _save : null,
+          onPressed: _name == null ? null : _save,
           child: Text(t('save')),
         ),
       ],
     );
+  }
+}
+
+/// Lowercase, and a space becomes `_`: a route's name as the robot keeps it.
+class _RouteNameFormatter extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
+    final text = newValue.text.toLowerCase().replaceAll(' ', '_');
+    if (text == newValue.text) return newValue;
+    // as long as before (all but a few letters): the cursor stays where it was
+    return text.length == newValue.text.length
+        ? newValue.copyWith(text: text)
+        : TextEditingValue(
+            text: text,
+            selection: TextSelection.collapsed(offset: text.length),
+          );
   }
 }

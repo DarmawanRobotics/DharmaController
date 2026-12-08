@@ -13,10 +13,15 @@ class TouchStick extends StatefulWidget {
     this.size = 128,
     this.horizontalOnly = false,
     this.label,
+    this.enabled = true,
   });
 
   final ValueChanged<Offset> onChanged;
   final double size;
+
+  /// False while the sticks may not drive (the robot's own docking program has the robot): faint,
+  /// with a lock, deaf to touches, and a knob held then springs back.
+  final bool enabled;
 
   /// Only left and right (the turn stick).
   final bool horizontalOnly;
@@ -28,6 +33,17 @@ class TouchStick extends StatefulWidget {
 
 class _TouchStickState extends State<TouchStick> {
   Offset _value = Offset.zero;
+
+  @override
+  void didUpdateWidget(TouchStick oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.enabled && oldWidget.enabled && _value != Offset.zero) {
+      // after this frame: the release tells the listeners, which must not rebuild during a build
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !widget.enabled) _release();
+      });
+    }
+  }
 
   void _move(Offset local) {
     final radius = widget.size / 2;
@@ -46,6 +62,11 @@ class _TouchStickState extends State<TouchStick> {
 
   @override
   Widget build(BuildContext context) {
+    return IgnorePointer(ignoring: !widget.enabled, child: _stick());
+  }
+
+  Widget _stick() {
+    final label = widget.label;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       // the knob follows from the first touch, not only once the finger has moved
@@ -57,19 +78,25 @@ class _TouchStickState extends State<TouchStick> {
       child: SizedBox.square(
         dimension: widget.size,
         child: CustomPaint(
-          painter: _StickPainter(_value),
-          child: widget.label == null
-              ? null
-              : Align(
+          painter: _StickPainter(_value, enabled: widget.enabled),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              if (!widget.enabled)
+                const Center(child: Icon(Icons.lock_rounded, size: 22, color: Color(0xCCFFFFFF))),
+              if (label != null)
+                Align(
                   alignment: const Alignment(0, 1.32),
                   child: Text(
-                    widget.label!.toUpperCase(),
+                    label.toUpperCase(),
                     style: Txt.micro.copyWith(
                       color: Palette.text.withValues(alpha: 0.7),
                       shadows: const [Shadow(color: Color(0xCC000000), blurRadius: 4)],
                     ),
                   ),
                 ),
+            ],
+          ),
         ),
       ),
     );
@@ -79,12 +106,20 @@ class _TouchStickState extends State<TouchStick> {
 /// A faint ring with tick marks and a see-through knob, so the picture shows through at rest;
 /// the knob lights up and casts a glow while held.
 class _StickPainter extends CustomPainter {
-  _StickPainter(this.value);
+  _StickPainter(this.value, {required this.enabled});
 
   final Offset value;
+  final bool enabled;
 
   @override
   void paint(Canvas canvas, Size size) {
+    // locked: the whole stick faint
+    if (!enabled) canvas.saveLayer(Offset.zero & size, Paint()..color = const Color(0x59000000));
+    _paint(canvas, size);
+    if (!enabled) canvas.restore();
+  }
+
+  void _paint(Canvas canvas, Size size) {
     final center = size.center(Offset.zero);
     final radius = size.shortestSide / 2;
     final active = math.max(value.dx.abs(), value.dy.abs()) > 0.05;
@@ -167,5 +202,6 @@ class _StickPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_StickPainter oldDelegate) => oldDelegate.value != value;
+  bool shouldRepaint(_StickPainter oldDelegate) =>
+      oldDelegate.value != value || oldDelegate.enabled != enabled;
 }

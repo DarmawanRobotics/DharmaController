@@ -28,6 +28,11 @@ const stackCommands = {
   'rename_route',
   'robot_command',
   'remote_avoidance',
+  // charging from the site's charging point
+  'mark_dock',
+  'dock_start',
+  'dock_stop',
+  'dock_cancel',
   // the X30's (x30_bridge): not the robot driver's actions
   'dock',
   'undock',

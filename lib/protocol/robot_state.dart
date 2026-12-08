@@ -1,4 +1,5 @@
 import 'devices.dart';
+import 'docking.dart';
 import 'inspection.dart';
 import 'json_fields.dart';
 import 'navigation.dart';
@@ -44,6 +45,8 @@ class RobotState {
     this.healthIssues = const [],
     this.estop = false,
     this.field,
+    this.speedScale,
+    this.docking,
     this.tags = const [],
     this.inspection,
     this.people,
@@ -92,6 +95,8 @@ class RobotState {
       healthIssues: health is Map ? asStrings(health['issues']) : const [],
       estop: json['estop'] == true,
       field: json['field'] is String ? json['field'] as String : null,
+      speedScale: asNum(json['speed_scale']),
+      docking: DockingStatus.fromJson(json['docking']),
       tags: tagsFrom(json['tags']),
       inspection: InspectionStatus.fromJson(json['inspection']),
       people: PeopleStatus.fromJson(json['people']),
@@ -126,8 +131,16 @@ class RobotState {
   final List<String> healthIssues;
   final bool estop;
 
-  /// Protective field: clear, limited, stop, stale, off, or null.
+  /// Protective field: clear, limited (an obstacle slows the robot), stop, stale or blind (no
+  /// scan to trust), off, or null.
   final String? field;
+
+  /// The share of the asked speed the robot keeps (0..1) while its field slows it; null when the
+  /// robot does not say.
+  final double? speedScale;
+
+  /// Charging from the charging point; null on a robot without the docking.
+  final DockingStatus? docking;
 
   /// AprilTags the robot sees in the camera image now.
   final List<Tag> tags;
@@ -164,6 +177,10 @@ class RobotState {
   final PtzStatus? ptz;
 
   bool get remote => mode == 'remote';
+
+  /// The robot's own docking or charging program has the robot (`docking.state` program or
+  /// undocking): no drive command, mode change or motion goes out, only the e-stop.
+  bool get dockLocked => docking?.locks ?? false;
   bool get localized => localization.isNotEmpty && localization != 'none';
 
   /// Where map->odom comes from: none, start (identity at the start pose), tag, pose (RViz), other.

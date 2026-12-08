@@ -15,8 +15,21 @@ All notable changes to this app are written down here. The format follows
   `delete_route {"file": ...}`, and lists the routes again. The robot keeps the file in the site's
   `routes/.deleted/`; a refusal (the route is being recorded or driven, an unknown file) shows the
   robot's own words.
-- Naming a route on the routes page, when the robot offers `rename_route`
-  (`{"file": ..., "name": ...}`): the name shows in the list instead of the date it was recorded.
+- Renaming a route on the routes page, when the robot offers `rename_route`
+  (`{"file": ..., "to": ...}`): the name is typed in lowercase with `_` for a space, the rule
+  (1-48 of a-z, 0-9, `_`, `-`) shows under it, and the route stays picked under its new file.
+- Charging from the site's charging point, when the robot offers `dock_start`:
+  - The routes page sets the charging point at the robot's place now (`mark_dock`), after asking
+    to park the robot just in front of the dock, facing it.
+  - The actions drawer's Charging menu sends Dock (`dock_start`), Undock (`dock_stop`) and Cancel
+    (`dock_cancel`), each after a confirmation. The raw driver commands `dock` and `undock` move
+    to an Advanced menu.
+  - A banner shows `state.docking` while it is not idle: the state, whether the robot charges and
+    the robot's own words, with Cancel on the way to the dock and Undock on it.
+  - While the robot's own charging program has the robot (`program`, `undocking`, also after a
+    raw `dock`), the sticks, AUTO / REMOTE, Berdiri, Duduk, the gaits and Ambil kendali are
+    locked; the e-stop stays, and the banner warns that it aborts the charging program. After
+    undocking: "Dorong stik atau tekan Berdiri untuk jalan".
 - The routes page shows the robot's answers itself (a load, delete or rename that failed); before,
   they only showed on the drive screen under it.
 
@@ -53,6 +66,12 @@ All notable changes to this app are written down here. The format follows
 
 ### Changed
 
+- Driving feel: the sticks have an expo curve (fine control near the centre, full speed at the
+  end), and while the turn stick dominates a forward or sideways push below 15 % is dropped, so a
+  turn in place stays a pure rotation (the robot checks a pure rotation much tighter). The speed
+  level starts at 2 (60 %) instead of 1 (30 %).
+- The protective field's words: `limited` reads "Diperlambat" (with the share kept when the robot
+  sends `speed_scale`), only `stop` reads "Terhalang"; `stale` and `blind` read "Sensor".
 - `delete_route`, `rename_route`, `robot_command` and `remote_avoidance` count as the bridge's own
   commands: a robot that sends no `robot_commands` never shows them as robot actions.
 - Driving is faster: a stick reading goes out from the stick's own event, at once (no timer and

@@ -41,13 +41,14 @@ String routeTitle(RouteInfo route, String language) {
   return '${at.day} ${months[at.month - 1]} ${at.year}';
 }
 
-/// The line under it: the time it was recorded, its length and its stop points.
+/// The line under it: the time it was recorded, its length and its stop points (empty while
+/// none of them is known: the title already names it).
 String routeSubtitle(RouteInfo route, String language) {
   final at = route.recorded;
   final time = at == null
       ? ''
       : '${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}';
-  if (route.points == null) return time.isEmpty ? route.baseName : time;
+  if (route.points == null) return time;
   return [
     if (time.isNotEmpty) time,
     formatDistance(route.length),

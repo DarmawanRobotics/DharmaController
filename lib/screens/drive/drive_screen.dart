@@ -275,6 +275,7 @@ class _DriveScreenState extends State<DriveScreen> {
             bottom: stickBottom,
             child: TouchStick(
               size: stick,
+              enabled: !c.dockLocked,
               onChanged: (value) => s.sticks.touch(left: value),
             ),
           ),
@@ -285,6 +286,7 @@ class _DriveScreenState extends State<DriveScreen> {
             child: TouchStick(
               size: stick,
               horizontalOnly: true,
+              enabled: !c.dockLocked,
               onChanged: (value) => s.sticks.touch(right: value),
             ),
           ),

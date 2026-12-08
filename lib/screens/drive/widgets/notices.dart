@@ -8,11 +8,12 @@ import '../../../widgets/segments.dart';
 import '../../../widgets/toast.dart';
 import '../drive_controller.dart';
 import 'avoidance_banner.dart';
+import 'docking_banner.dart';
 import 'estop_banner.dart';
 import 'status_pill.dart';
 
 /// The camera choice (when the camera is the big view), the recording or patrol state, the
-/// e-stop, a missing controller and the last message.
+/// docking, the e-stop, a missing controller and the last message.
 class Notices extends StatelessWidget {
   const Notices({super.key, required this.c, required this.mapMain});
 
@@ -78,6 +79,13 @@ class Notices extends StatelessWidget {
           IgnorePointer(
             key: const ValueKey('status'),
             child: Padding(padding: const EdgeInsets.only(bottom: 8), child: status),
+          ),
+        // charging from the charging point: always, it says why the controls are locked
+        if (!(client.state.docking?.idle ?? true))
+          Padding(
+            key: const ValueKey('docking'),
+            padding: const EdgeInsets.only(bottom: 8),
+            child: DockingBanner(c: c),
           ),
         if (client.state.estop)
           Padding(

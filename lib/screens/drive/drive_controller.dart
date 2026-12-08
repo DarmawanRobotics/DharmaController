@@ -74,6 +74,9 @@ class DriveController extends ChangeNotifier {
   /// Inspection findings already seen, so only a new one raises a toast.
   int? _seenReports;
 
+  /// The docking state at the last telemetry, to tell when leaving the dock has ended.
+  String _docking = 'idle';
+
   /// False once the screen is gone: what was under way then changes nothing any more.
   bool mounted = true;
 
@@ -143,6 +146,20 @@ class DriveController extends ChangeNotifier {
       recordingSince = null;
     }
     _noticeFinding();
+    _noticeUndocked();
+  }
+
+  /// Leaving the dock has ended: the robot is the driver's again, say how to walk off.
+  void _noticeUndocked() {
+    final docking = client.state.docking?.state ?? 'idle';
+    final was = _docking;
+    _docking = docking;
+    if (was == 'undocking' && !const {'undocking', 'program', 'failed'}.contains(docking)) {
+      show(
+        Toast(s.t('dock_undocked_hint'), color: Palette.auto, icon: Icons.directions_walk_rounded),
+        long: true,
+      );
+    }
   }
 
   /// A new finding of the robot's inspection: a toast with what it saw.
@@ -247,8 +264,30 @@ class DriveController extends ChangeNotifier {
     });
   }
 
+  /// The robot's own docking or charging program has the robot: the sticks, AUTO / REMOTE and
+  /// the actions that move it are off, only the e-stop works (and aborts that program).
+  bool get dockLocked => client.state.dockLocked;
+
+  /// Actions that move the robot or take it over: off while [dockLocked].
+  static const _motion = {'stand_up', 'sit_down', 'lie_down', 'control_right'};
+
+  /// Whether [action] waits while the robot's own docking program has the robot: standing up,
+  /// sitting down, the gaits and taking control.
+  static bool movesRobot(RobotAction action) =>
+      _motion.contains(action.name) ||
+      action.name.contains('gait') ||
+      const {'crawl_forward', 'slow_speed', 'normal_speed', 'fast_speed'}.contains(action.name);
+
+  /// Says why a command waits: the robot's own docking program has the robot.
+  void _sayDockLocked() =>
+      show(Toast(s.t('dock_locked_hint'), color: Palette.caution, icon: Icons.lock_rounded));
+
   void setMode(String mode) {
     if (busy.contains('set_mode')) return;
+    if (dockLocked) {
+      _sayDockLocked();
+      return;
+    }
     // AUTO asked for with a stick pushed: the sticks do not take the robot straight back
     if (mode == 'auto') hinted = true;
     run('set_mode', args: {'mode': mode}, label: mode.toUpperCase(), quiet: true);
@@ -360,6 +399,10 @@ class DriveController extends ChangeNotifier {
   /// Runs a robot driver command: as `robot_command {name}` when the robot offers that, else by
   /// its bare name (the bridge takes both).
   Future<void> runAction(RobotAction action) async {
+    if (dockLocked && movesRobot(action)) {
+      _sayDockLocked();
+      return;
+    }
     final label = action.label(s.settings.language);
     if (action.confirm) {
       final ok = await confirm(
@@ -376,11 +419,29 @@ class DriveController extends ChangeNotifier {
     }
   }
 
-  void show(Toast toast) {
+  /// The robot offers charging from the site's charging point.
+  bool get offersDocking => client.welcome?.has('dock_start') ?? false;
+
+  /// Charging: `dock_start` (drive to the charging point, turn to its heading, start the robot's
+  /// own charging program), `dock_stop` (the robot's own program leaves the dock) or
+  /// `dock_cancel`; each after the driver confirmed it.
+  Future<void> dock(String command) async {
+    if (busy.contains(command)) return;
+    final key = switch (command) {
+      'dock_start' => 'dock_start',
+      'dock_stop' => 'dock_stop',
+      _ => 'dock_cancel',
+    };
+    final ok = await confirm(s.t('${key}_title'), s.t('${key}_body'), s.t(key));
+    if (!ok || !mounted) return;
+    await run(key, label: s.t('${key}_done'));
+  }
+
+  void show(Toast toast, {bool long = false}) {
     _toastTimer?.cancel();
     _update(() => this.toast = toast);
     // a failure or a warning stays long enough to read
-    final long = toast.color == Palette.stop || toast.color == Palette.caution;
+    long = long || toast.color == Palette.stop || toast.color == Palette.caution;
     _toastTimer = Timer(Duration(milliseconds: long ? 6000 : 2400), () {
       if (mounted) _update(() => this.toast = null);
     });

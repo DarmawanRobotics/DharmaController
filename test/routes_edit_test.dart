@@ -7,6 +7,7 @@ import 'package:flutter_teleop/net/webrtc_video.dart';
 import 'package:flutter_teleop/protocol/messages.dart';
 import 'package:flutter_teleop/screens/drive/widgets/info_strip.dart';
 import 'package:flutter_teleop/screens/routes/routes_screen.dart';
+import 'package:flutter_teleop/screens/routes/widgets/route_name_dialog.dart';
 import 'package:flutter_teleop/theme/theme.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -36,8 +37,7 @@ class RouteRobot {
     switch (name) {
       case 'list_routes':
         return CommandResult(true, '', [
-          for (final file in files)
-            {'file': file, if (file == _older && renamed != null) 'name': renamed},
+          for (final file in files) {'file': file},
         ]);
       case 'delete_route':
         if (refuse != null) return refuse!;
@@ -45,13 +45,21 @@ class RouteRobot {
         return CommandResult(true, 'deleted ${args['file']}', null, true);
       case 'rename_route':
         if (refuse != null) return refuse!;
-        renamed = args['name'] as String?;
-        return const CommandResult(true, 'renamed', null, true);
+        // the robot renames the file in its folder and adds .csv
+        final file = args['file']! as String;
+        final renamed = '${file.substring(0, file.lastIndexOf('/') + 1)}${args['to']}.csv';
+        files[files.indexOf(file)] = renamed;
+        return CommandResult(true, 'renamed $file to $renamed', {'file': renamed}, true);
+      case 'mark_dock':
+        if (refuse != null) return refuse!;
+        return const CommandResult(true, 'charging point set', {
+          'x': 1.234,
+          'y': -0.5,
+          'yaw': 0.1,
+        }, true);
     }
     return const CommandResult(true, '');
   }
-
-  String? renamed;
 
   Iterable<String> get names => sent.map((command) => command.$1);
 }
@@ -131,27 +139,87 @@ void main() {
     await tester.pump(const Duration(seconds: 7));
   });
 
-  testWidgets('rename sends rename_route and shows the new name', (tester) async {
+  testWidgets('rename sends rename_route {file, to}: lowercase, spaces to _, the rule shown', (
+    tester,
+  ) async {
     final robot = await openRoutes(tester, ['list_routes', 'rename_route']);
     await tester.tap(find.text('15 Oct 2026')); // the older one
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('route-rename')));
     await tester.pumpAndSettle();
 
-    // an empty name cannot be saved
+    // a recorded route's own name (a time) is not offered: an empty name cannot be saved
     final save = find.byKey(const ValueKey('route-name-save'));
+    final field = find.byKey(const ValueKey('route-name'));
     expect(tester.widget<FilledButton>(save).onPressed, isNull);
-    await tester.enterText(find.byKey(const ValueKey('route-name')), '  Lobby morning  ');
+    const rule = '1-48 characters: lowercase a-z, digits 0-9, _ or -';
+    expect(find.text(rule), findsOneWidget);
+
+    // a dot breaks the rule
+    await tester.enterText(field, 'lobby.morning');
     await tester.pump();
+    expect(tester.widget<FilledButton>(save).onPressed, isNull);
+
+    // typed as a person would: it turns into the robot's name as it is typed
+    await tester.enterText(field, 'Lobby Morning');
+    await tester.pump();
+    expect(find.text('lobby_morning'), findsOneWidget);
     await tester.tap(save);
     await tester.pumpAndSettle();
 
     final rename = robot.sent.firstWhere((command) => command.$1 == 'rename_route');
-    expect(rename.$2, {'file': _older, 'name': 'Lobby morning'});
+    expect(rename.$2, {'file': _older, 'to': 'lobby_morning'});
     expect(robot.names.where((name) => name == 'list_routes'), hasLength(2));
-    // it stays picked, under its new name
-    expect(find.text('Lobby morning'), findsNWidgets(2));
+    // it stays picked under its new file, named by it: the row and the page
+    expect(find.text('lobby_morning'), findsNWidgets(2));
+    expect(find.text('lobby_morning.csv'), findsOneWidget);
+    expect(find.text('15 Oct 2026'), findsNothing);
     await tester.pump(const Duration(seconds: 3));
+  });
+
+  test('a route name: 1-48 of a-z, 0-9, _ and -, a trailing .csv dropped', () {
+    expect(RouteNameDialog.valid('lobby_morning'), 'lobby_morning');
+    expect(RouteNameDialog.valid('pos-2_lantai-3.csv'), 'pos-2_lantai-3');
+    expect(RouteNameDialog.valid('a' * 48), 'a' * 48);
+    expect(RouteNameDialog.valid('a' * 49), isNull);
+    expect(RouteNameDialog.valid(''), isNull);
+    expect(RouteNameDialog.valid('.csv'), isNull);
+    expect(RouteNameDialog.valid('Lobby'), isNull);
+    expect(RouteNameDialog.valid('lobi pagi'), isNull);
+    expect(RouteNameDialog.valid('lobi.pagi'), isNull);
+  });
+
+  testWidgets('the charging point: asked first, then mark_dock and where it is', (tester) async {
+    final robot = await openRoutes(tester, ['list_routes', 'mark_dock', 'dock_start']);
+    await tester.tap(find.byKey(const ValueKey('mark-dock')));
+    await tester.pumpAndSettle();
+    expect(find.text('Make this the charging point?'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(robot.names, isNot(contains('mark_dock')));
+
+    await tester.tap(find.byKey(const ValueKey('mark-dock')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('mark-dock-confirm')));
+    await tester.pumpAndSettle();
+    final mark = robot.sent.firstWhere((command) => command.$1 == 'mark_dock');
+    expect(mark.$2, isEmpty);
+    expect(find.text('Charging point saved at (1.23, -0.50)'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 3));
+
+    // not localized: the robot's words
+    robot.refuse = const CommandResult(false, 'not localized', null, true);
+    await tester.tap(find.byKey(const ValueKey('mark-dock')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('mark-dock-confirm')));
+    await tester.pumpAndSettle();
+    expect(find.text('Charging point here: not localized'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 7));
+  });
+
+  testWidgets('no charging point button when the robot does not offer mark_dock', (tester) async {
+    await openRoutes(tester, ['list_routes']);
+    expect(find.byKey(const ValueKey('mark-dock')), findsNothing);
   });
 
   test('the robot computer\'s line has RAM, and turns to caution from 90 %', () {

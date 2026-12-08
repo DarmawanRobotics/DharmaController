@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/app_settings.dart';
 import '../../app/services.dart';
 import '../../input/skydroid_input.dart';
+import '../../input/sticks.dart';
 import '../../net/teleop_client.dart';
 import '../../theme/theme.dart';
 import '../../widgets/toast.dart';
@@ -92,11 +93,12 @@ class DriveInput {
     }
     final limits = client.welcome?.limits ?? const [0.5, 0.3, 1.0];
     final scale = AppSettings.speedScale[s.settings.gear - 1];
+    final (forward, right, turn) = StickFeel.shape(sticks.forward, sticks.right, sticks.turn);
     // stick up = forward (+x), stick right = right (-y), turn right = clockwise (-z)
     client.drive(
-      sticks.forward * limits[0] * scale,
-      -sticks.right * limits[1] * scale,
-      -sticks.turn * limits[2] * scale,
+      forward * limits[0] * scale,
+      -right * limits[1] * scale,
+      -turn * limits[2] * scale,
     );
 
     final pushing = sticks.strongest > 0.4;
@@ -105,11 +107,14 @@ class DriveInput {
         !c.hinted &&
         client.status == LinkStatus.connected &&
         state.seq != 0 && // the robot has said what it is doing (a patrol is not taken over blind)
-        !state.remote &&
+        (!state.remote || state.dockLocked) &&
         !state.estop) {
       c.hinted = true;
       final patrolling = !DriveController.idleNav.contains(state.nav) && !state.navPaused;
-      if (patrolling) {
+      if (state.dockLocked) {
+        // the robot's own charging program has it: the sticks do nothing, say why
+        c.show(Toast(s.t('dock_locked_hint'), color: Palette.caution, icon: Icons.lock_rounded));
+      } else if (patrolling) {
         // a patrol under way keeps the robot: pause it first
         c.show(Toast(s.t('patrol_hint'), color: Palette.auto, icon: Icons.info_outline_rounded));
       } else if (!c.busy.contains('set_mode')) {

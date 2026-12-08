@@ -14,7 +14,8 @@ import 'widgets/route_row.dart';
 
 /// The routes recorded on the robot, newest first: when each was recorded, how long it is, its
 /// stop points and the time it takes, and its shape on a map; load the one picked for the patrol,
-/// and give it a name or delete it when the robot offers that (`rename_route`, `delete_route`).
+/// and rename or delete it when the robot offers that (`rename_route`, `delete_route`). Also the
+/// site's charging point: the robot's place now, when the robot offers `mark_dock`.
 class RoutesScreen extends StatefulWidget {
   const RoutesScreen({super.key, required this.services, required this.onRun});
 
@@ -33,6 +34,9 @@ class _RoutesScreenState extends State<RoutesScreen> {
 
   /// The picked route is being renamed or deleted.
   bool _changing = false;
+
+  /// The charging point is being set.
+  bool _marking = false;
 
   /// The message shown over the page (the drive screen's own toasts are under it).
   Toast? _toast;
@@ -192,7 +196,9 @@ class _RoutesScreenState extends State<RoutesScreen> {
     await _fetch(near: index);
   }
 
-  /// Gives the picked route a name of its own and lists the routes again.
+  /// Renames the picked route's file (`rename_route {file, to}`: the robot adds `.csv`), keeps it
+  /// picked under its new file and lists the routes again. The robot refuses a name that breaks
+  /// the rule or is taken, and a route being recorded or driven.
   Future<void> _rename() async {
     final routes = _routes;
     if (routes == null || routes.isEmpty || _changing) return;
@@ -200,13 +206,14 @@ class _RoutesScreenState extends State<RoutesScreen> {
     final route = routes[index];
     final name = await showDialog<String>(
       context: context,
-      builder: (context) => RouteNameDialog(name: route.name, t: t),
+      // a recorded route's own name (a time) is no start for a new one
+      builder: (context) => RouteNameDialog(name: route.recordedName ? '' : route.stem, t: t),
     );
     if (name == null || !mounted) return;
     setState(() => _changing = true);
     final result = await widget.onRun(
       'rename_route',
-      args: {'file': route.file, 'name': name},
+      args: {'file': route.file, 'to': name},
       label: t('route_rename'),
       quiet: true,
     );
@@ -217,10 +224,54 @@ class _RoutesScreenState extends State<RoutesScreen> {
       return;
     }
     _show(Toast(t('route_renamed'), color: Palette.ok, icon: Icons.check_circle_rounded));
-    // the robot may keep the route under a new file: it stays picked
+    // the robot keeps the route under its new file: it stays picked
     final data = result.data;
     final file = data is Map && data['file'] is String ? data['file'] as String : route.file;
     await _fetch(keep: file, near: index);
+  }
+
+  /// Asks first, then has the robot keep its place now as the active site's charging point
+  /// (`mark_dock`): the driver has parked it just in front of the dock, facing it. The robot
+  /// refuses when it is not localized or no site is loaded.
+  Future<void> _markDock() async {
+    if (_marking) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: Palette.panel,
+        icon: Icon(Icons.ev_station_rounded, color: Palette.ok, size: 30),
+        title: Text(t('mark_dock_title'), style: Txt.title),
+        content: SizedBox(width: 420, child: Text(t('mark_dock_body'), style: Txt.body)),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: Text(t('cancel'))),
+          FilledButton(
+            key: const ValueKey('mark-dock-confirm'),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(t('mark_dock_save')),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _marking = true);
+    final result = await widget.onRun('mark_dock', label: t('mark_dock'), quiet: true);
+    if (!mounted) return;
+    setState(() => _marking = false);
+    if (!result.ok) {
+      _failed(t('mark_dock'), result);
+      return;
+    }
+    final data = result.data;
+    String at(Object? value) => value is num ? value.toStringAsFixed(2) : '–';
+    _show(
+      Toast(
+        data is Map
+            ? t('mark_dock_done_at', {'x': at(data['x']), 'y': at(data['y'])})
+            : t('mark_dock_done'),
+        color: Palette.ok,
+        icon: Icons.ev_station_rounded,
+      ),
+    );
   }
 
   void _show(Toast toast) {
@@ -311,6 +362,21 @@ class _RoutesScreenState extends State<RoutesScreen> {
                     icon: const Icon(Icons.arrow_back_rounded),
                   ),
                   Expanded(child: Text(t('routes'), style: Txt.title)),
+                  if (_offers('mark_dock'))
+                    Padding(
+                      padding: const EdgeInsets.only(right: 4),
+                      child: TextButton.icon(
+                        key: const ValueKey('mark-dock'),
+                        onPressed: _marking ? null : _markDock,
+                        icon: _marking
+                            ? const SizedBox.square(
+                                dimension: 16,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.ev_station_rounded, size: 18),
+                        label: Text(t('mark_dock')),
+                      ),
+                    ),
                   IconButton(
                     onPressed: _routes == null ? null : _fetch,
                     tooltip: t('refresh'),
