@@ -2,6 +2,9 @@ package com.darmawanrobotics.flutter_teleop;
 
 import android.content.Context;
 
+import java.util.Collections;
+import java.util.Map;
+
 /**
  * Built without Skydroid's SDK (no rcsdk-*.aar in android/app/libs): no Skydroid sticks, the app
  * drives with a gamepad or the touch sticks.
@@ -31,4 +34,9 @@ public final class SkydroidSticks {
     }
 
     public void stop() {}
+
+    /** No SDK, no answers to time: an empty map, so Dart logs no SDK line. */
+    public Map<String, Object> stats() {
+        return Collections.emptyMap();
+    }
 }
