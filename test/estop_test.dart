@@ -361,6 +361,13 @@ void main() {
     });
     addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
     final c = await controllerFor(tester, PressClient(log));
+    // a toast when a new one goes up: the controller notifies again while one shows
+    Object? shown;
+    c.addListener(() {
+      final toast = c.toast;
+      if (toast != null && !identical(toast, shown)) log.add('toast');
+      shown = toast;
+    });
     final input = DriveInput(c)..start();
     addTearDown(input.stop);
     await tester.pumpWidget(
@@ -377,19 +384,21 @@ void main() {
 
     await tester.tap(find.byType(EStopButton));
     await tester.pump();
-    expect(log, ['estop screen', 'haptic']);
+    expect(log, ['estop screen', 'haptic', 'toast']);
     expect(c.toast?.text, c.s.t('estop_sent'));
 
     log.clear();
     await tester.sendKeyEvent(LogicalKeyboardKey.space);
-    expect(log, ['estop keyboard', 'haptic']);
+    expect(log, ['estop keyboard', 'haptic', 'toast']);
 
+    // the G12's event notifies the controller before key B stops: the keyboard's toast, still
+    // up, is no new one
     log.clear();
     final b = SkydroidInput.keyChannels[SkydroidKey.b]!;
     c.s.skydroid.onEvent([
       for (var channel = 1; channel <= 10; channel++) channel == b ? 1950 : 1500,
     ]);
     await tester.pump();
-    expect(log, ['estop key', 'haptic']);
+    expect(log, ['estop key', 'haptic', 'toast']);
   });
 }
