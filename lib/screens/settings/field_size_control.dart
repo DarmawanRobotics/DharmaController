@@ -8,10 +8,10 @@ import '../../net/teleop_client.dart';
 import '../../protocol/messages.dart';
 
 /// The protective field's size in the settings (`field_size`, docs/protocol-v2.md): what the
-/// robot uses now, the sizes read when the tab opened, the operator's changes and the command
-/// under way. What the robot says is the truth: the answer's data, or the field view's
-/// `settings` when they come; never what was sent. [read] asks for the sizes; [dispose] lets a
-/// late answer go.
+/// robot uses now, the operator's changes, the command under way and what its answer said
+/// (refused, not saved, reset to the profile). What the robot says is the truth: the answer's
+/// data, or the field view's `settings` when they come; never what was sent. [read] asks for the
+/// sizes; [dispose] lets a late answer go.
 class FieldSizeControl extends ChangeNotifier {
   FieldSizeControl(this.s);
 
@@ -29,9 +29,6 @@ class FieldSizeControl extends ChangeNotifier {
   /// The sizes the robot uses now; null until it said them.
   FieldSize? inUse;
 
-  /// The sizes read when the tab opened: Reset sends them.
-  FieldSize? opened;
-
   /// The operator's changes not sent yet, by name, in the robot's units (m, rad).
   final Map<String, double> _edits = {};
 
@@ -40,6 +37,14 @@ class FieldSizeControl extends ChangeNotifier {
 
   /// Why the robot refused the last `field_size`, word for word; null when it did not.
   String? refusal;
+
+  /// The robot's message when the last answer's data said `saved: false` (the sizes apply now but
+  /// are lost at the next restart), word for word; null when they were saved or it did not say.
+  String? unsaved;
+
+  /// The robot's message after a Reset to the profile went through (the saved sizes are gone; the
+  /// profile's apply after Dharma restarts), word for word; null otherwise.
+  String? resetNote;
 
   /// Counts the commands sent: the answer to one sent before the tab closed changes nothing.
   int _asked = 0;
@@ -95,24 +100,20 @@ class FieldSizeControl extends ChangeNotifier {
   /// What Terapkan sends: the changed sizes only.
   Map<String, double> get changes => {for (final name in FieldSize.names) name: ?edited(name)};
 
-  /// What Reset sends: the sizes read when the tab opened that differ from what is in use.
-  Map<String, double> get resets {
-    final opened = this.opened, now = inUse;
-    if (opened == null || now == null) return const {};
-    return {
-      for (final name in FieldSize.names)
-        if ((opened[name] - now[name]).abs() >= _same) name: opened[name],
-    };
-  }
+  /// What Reset to the profile sends, alone: the robot removes its saved sizes.
+  static const resetArgs = {'reset': true};
 
   bool get canStep => inUse != null && !waiting;
   bool get canApply => !waiting && changes.isNotEmpty;
-  bool get canReset => !waiting && resets.isNotEmpty;
 
-  /// The tab opened: a field view already here says what was read, and `field_size {}` asks the
+  /// Reset to the profile does not depend on the sizes: on whenever the tab shows and the robot is
+  /// not asked; a robot that cannot says why.
+  bool get canReset => !waiting;
+
+  /// The tab opened: a field view already here says what is in use, and `field_size {}` asks the
   /// robot for its sizes.
   void read() {
-    opened = inUse = client.fieldView.value?.settings;
+    inUse = client.fieldView.value?.settings;
     client.fieldView.addListener(_follow);
     unawaited(_send(const {}));
   }
@@ -138,9 +139,10 @@ class FieldSizeControl extends ChangeNotifier {
     if (canApply) unawaited(_send(changes));
   }
 
-  /// Reset: the sizes read when the tab opened go to the robot again.
-  void reset() {
-    if (canReset) unawaited(_send(resets));
+  /// Reset to the profile (asked first by the tab): `field_size {"reset": true}`. The sizes in use
+  /// stay until Dharma restarts.
+  void resetToProfile() {
+    if (canReset) unawaited(_send(resetArgs));
   }
 
   /// A field view's `settings` are what the robot uses now (a view without them changes nothing).
@@ -148,17 +150,17 @@ class FieldSizeControl extends ChangeNotifier {
     final settings = client.fieldView.value?.settings;
     if (settings == null) return;
     inUse = settings;
-    opened ??= settings;
     notifyListeners();
   }
 
   /// Sends `field_size` with [args] (none: only read them). Its answer's data are the sizes until
-  /// the field view says them; a refusal shows as the robot said it. The changes go after an
-  /// answer: the settings show what the robot says, not what was sent.
+  /// the field view says them; `saved: false` in them, or a reset that went through, shows with
+  /// the robot's message; a refusal shows as the robot said it. The changes go after an answer:
+  /// the settings show what the robot says, not what was sent.
   Future<void> _send(Map<String, Object?> args) async {
     final ask = ++_asked;
     waiting = true;
-    refusal = null;
+    refusal = unsaved = resetNote = null;
     notifyListeners();
     final result = await client.command('field_size', args);
     if (ask != _asked) return;
@@ -166,9 +168,11 @@ class FieldSizeControl extends ChangeNotifier {
     if (result.ok) {
       // the answer does not say which margin is in use: the view does
       final data = FieldSize.fromJson(result.data)?.withInRemote(inUse?.inRemote);
-      if (data != null) {
-        inUse = data;
-        if (args.isEmpty) opened ??= data;
+      if (data != null) inUse = data;
+      if (args.containsKey('reset')) {
+        resetNote = result.message;
+      } else if (data?.saved == false) {
+        unsaved = result.message;
       }
     } else if (!result.cancelled) {
       refusal = result.message.isEmpty ? s.t('failed') : result.message;
