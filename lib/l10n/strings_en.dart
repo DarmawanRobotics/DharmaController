@@ -165,6 +165,16 @@ const stringsEn = <String, String>{
   'patrol_speed_hint': 'Applies at once; back to the site.yaml value when the robot restarts.',
   'speed_unavailable': 'Navigation is not running (teach mode, or starting).',
   'speed_unsupported': 'This robot cannot set its patrol speed yet: update the robot software.',
+  'path_controller': 'Controller',
+  'path_controller_standard': 'Standard',
+  'path_controller_neupan': 'NeuPAN',
+  'path_controller_hint':
+      'Who drives the routes. Standard follows the route and stops at an obstacle; NeuPAN steers '
+      'around it on the LiDAR.',
+  'path_controller_route_runs': 'A route is running: stop it to change the controller.',
+  'path_controller_asking': 'Asking the robot…',
+  'neupan_holding': 'NeuPAN: holding',
+  'neupan_nearest': 'obstacle {d} m',
   'glance_waiting': 'AI: waiting for a result',
   'trip_distance': '{d} · moving {t}',
   'trip_speed': 'Now {v} m/s',

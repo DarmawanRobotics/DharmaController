@@ -39,6 +39,12 @@ class RobotV2 {
   /// Refuses the session as driven by this handheld.
   String? busyWith;
 
+  /// What it welcomes a session with.
+  Map<String, Object?> welcome = const {
+    'name': 'robot',
+    'commands': ['estop', 'set_mode'],
+  };
+
   /// Does not answer handshakes (the handheld's requests get lost).
   bool deaf = false;
 
@@ -178,10 +184,7 @@ class RobotV2 {
       answer({'reason': 'busy', 'msg': busy}, negative: true);
     } else {
       _channel = channel;
-      answer({
-        'name': 'robot',
-        'commands': ['estop', 'set_mode'],
-      });
+      answer(welcome);
     }
     _waiting.remove(channel.session);
   }

@@ -484,6 +484,7 @@ class _DriveScreenState extends State<DriveScreen> {
       viewport: c.viewport,
       points: client.lidarPoints,
       route: client.routePoints,
+      plan: client.planPoints,
       trail: client.trail,
       marks: state.recording ? c.marks : const [],
       pose: state.pose,

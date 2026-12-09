@@ -25,6 +25,7 @@ class SiteWatch {
     client.clearTrail();
     client.lidarPoints.value = null;
     client.routePoints.value = const [];
+    client.planPoints.value = null; // NeuPAN's plan is in the map frame too
   }
 
   void dispose() => _site.dispose();

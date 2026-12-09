@@ -156,6 +156,8 @@ class Welcome {
     this.cameras = const [],
     this.serial = '',
     this.version = '',
+    this.controllers = const [],
+    this.controller = '',
   });
 
   factory Welcome.fromJson(Map<String, dynamic> json) {
@@ -177,6 +179,8 @@ class Welcome {
       cameras: asStrings(json['cameras']),
       serial: asStr(json['serial']),
       version: asStr(json['version']),
+      controllers: asStrings(json['controllers']),
+      controller: asStr(json['controller']),
     );
   }
 
@@ -201,6 +205,14 @@ class Welcome {
   /// The robot's serial number and its software's version, when it says.
   final String serial;
   final String version;
+
+  /// The path controllers the robot offers (`holonomic`, `neupan`), in its order; empty from a
+  /// robot that offers no choice (neupan.dart).
+  final List<String> controllers;
+
+  /// The path controller that drove the routes when the session opened; empty when the robot
+  /// does not say.
+  final String controller;
 
   bool has(String command) => commands.contains(command);
 }

@@ -9,8 +9,8 @@ import '../drive_controller.dart';
 import 'figure.dart';
 
 /// One quiet line of figures along the bottom of the view: over the map the trip (hold to
-/// reset) and the lidar, over the camera what it sees (the AI's last finding, people); the
-/// robot's computer at the end of both.
+/// reset) and the lidar, over the camera what it sees (the AI's last finding, people); NeuPAN
+/// first in both while it drives, the robot's computer at the end of both.
 class InfoStrip extends StatelessWidget {
   const InfoStrip({super.key, required this.c, required this.mapMain, required this.onOpenPatrol});
 
@@ -34,6 +34,7 @@ class InfoStrip extends StatelessWidget {
     final last = inspection?.last;
     final language = s.settings.language;
     final items = <Widget>[
+      ?_neupan(),
       if (mapMain && s.settings.showTrip && trip != null)
         GestureDetector(
           key: const ValueKey('trip'),
@@ -89,6 +90,34 @@ class InfoStrip extends StatelessWidget {
     ];
     if (items.isEmpty) return const SizedBox.shrink();
     return Wrap(spacing: 16, runSpacing: 2, children: items);
+  }
+
+  /// NeuPAN while it drives the routes, over both views: how long its last optimisation took
+  /// (amber above 100 ms) and the nearest obstacle, or that it holds the robot. Nothing from a
+  /// robot whose welcome does not offer it.
+  Widget? _neupan() {
+    final neupan = client.state.neupan;
+    if (neupan == null || !PathControllers.of(client.welcome, client.state).neupan) return null;
+    const key = ValueKey('neupan');
+    if (!neupan.ok) {
+      return Figure(
+        Icons.pan_tool_rounded,
+        s.t('neupan_holding'),
+        key: key,
+        color: Palette.caution,
+      );
+    }
+    final ms = neupan.solveMs;
+    final nearest = neupan.minDistance;
+    return Figure(
+      Icons.alt_route_rounded,
+      [
+        ms == null ? 'NeuPAN' : 'NeuPAN ${ms.round()} ms',
+        if (nearest != null) s.t('neupan_nearest', {'d': nearest.toStringAsFixed(2)}),
+      ].join(' · '),
+      key: key,
+      color: neupan.slow ? Palette.caution : Palette.text,
+    );
   }
 
   /// The robot computer's load in one line (`CPU 31% · GPU 44% · RAM 47% · 56°C`), and whether

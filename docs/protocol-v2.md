@@ -147,7 +147,7 @@ handheld for 3 s. The keys go with it. A sender must end the session before its 
 
   | Cause | Name | Used for |
   |---|---|---|
-  | 1 | periodic | state, camera, lidar |
+  | 1 | periodic | state, camera, lidar, NeuPAN's plan |
   | 3 | spontaneous | the route, when it changed |
   | 5 | request | the route, at the start of a session |
   | 6 | activation | everything the handheld asks |
@@ -166,6 +166,7 @@ handheld for 3 s. The keys go with it. A sender must end the session before its 
 | 2 | `M_CF_NA_1` camera frame | robot | segment of a JPEG | 1 |
 | 3 | `M_LS_NA_1` lidar scan | robot | segment of the points (int16 x, y, z in cm) | 1 |
 | 4 | `M_RP_NA_1` route points | robot | segment of the v1 route JSON | 3, 5 |
+| 7 | `M_NP_NA_1` NeuPAN's plan | robot | segment of float32 x, y pairs (m, map frame) | 1 |
 | 45 | `C_JS_NA_1` joystick | handheld | 3 x float32: vx m/s, vy m/s, wz rad/s | 6 |
 | 46 | `C_PT_NA_1` pan-tilt-zoom | handheld | 3 x float32: pan, tilt, zoom, each -1..1 | 6 |
 | 47 | `C_NC_NA_1` named command | both | JSON | 6, 7, 10 |
@@ -427,6 +428,33 @@ repeated after the stop, and a late answer to it releases nothing on the handhel
 - **Protective field.** The state's `field`: `clear`, `limited` (an obstacle slows the robot;
   `speed_scale`, 0..1, says how much of the asked speed it keeps, when the bridge sends it),
   `stop` (an obstacle stops it), `stale` or `blind` (no scan to trust), `off`.
+- **Path controller (NeuPAN).** A robot that can drive its routes with NeuPAN, which steers
+  around an obstacle on the raw LiDAR points instead of stopping at it, lists the controllers it
+  has in the welcome, `"controllers": ["holonomic", "neupan"]`, with the one driving,
+  `"controller": "neupan"`. The state sends the same two fields (its `controllers` narrows the
+  welcome's) and, while `controller` is `neupan`,
+  `"neupan": {"solve_ms": 42.0, "min_distance": 0.31, "ok": true}`: how long its last
+  optimisation took in ms, the nearest obstacle in m (`null` when none is in range), and `false`
+  while its solver failed and it holds the robot. `{"name": "set_controller", "args": {"name":
+  "neupan"}}` (or `"holonomic"`) chooses one; the answer is ok, or a refusal with the robot's
+  reason (e.g. a route is running). The handheld shows the switch "Controller: Standard /
+  NeuPAN" in its patrol settings only when the robot offers both (in the welcome, and in the
+  state when it sends `controllers`). It is off while a route runs (`nav` `JOINING`,
+  `FOLLOWING`, `APPROACHING`, `DWELLING`, `PAUSED` or `BLOCKED`) and while the handheld's own ask
+  is unanswered, and it shows a refusal in the robot's words.
+  The drive screen shows `solve_ms` and `min_distance` small in its line along the bottom, amber
+  above 100 ms, and "NeuPAN: holding" while `ok` is `false`. A robot whose welcome does not list
+  `neupan` (an older bridge) sees the handheld as before: nothing of NeuPAN is shown or sent.
+- **NeuPAN's plan (7).** While NeuPAN drives a route the robot sends the poses it plans ahead,
+  about 10 times a second: 10-20 of them, float32 x, y pairs in m, little-endian, in the map
+  frame, as segments (6) under cause periodic. A frame is used only whole; an empty one clears
+  the plan (the route ended, NeuPAN holds or gave up), and one that is no plan (a length that is
+  not a multiple of 8, a coordinate that is not a finite number) is dropped. The handheld takes
+  a plan only from a robot whose welcome lists `neupan`, and draws it as a cyan line from the
+  robot ahead, above the map and the route and below the robot, while it knows the robot's pose.
+  It forgets the plan when none came for 2 s (the empty frame can be lost), when the link ends,
+  and when the state's `site` changes. v1 has no stream id for the plan: a v1 robot sends none,
+  and the handheld takes none over v1.
 - **Site and mapping.** A bridge that offers `list_sites` always sends the state's `site`: the
   active site, `""` when there is none or before the site manager is heard; an older bridge sends
   none, and the handheld then shows no site. While the active site is being mapped the state
@@ -463,13 +491,14 @@ while the camera frames are asked for and none came for 2 s since the last ask, 
 sends the same selection again; a robot takes it as nothing new.
 
 The handheld marks its datagrams DSCP EF (TOS byte `0xB8`), so Wi-Fi sends them in its voice
-queue (WMM). A robot may mark its replies EF as well; the segments (types 2-4: camera frames,
-lidar scans, the route) stay best effort, and so does the WebRTC video. Driving stays one UDP
-datagram per message, unacknowledged: there is nothing faster on a LAN.
+queue (WMM). A robot may mark its replies EF as well; the segments (types 2-4 and 7: camera
+frames, lidar scans, the route, NeuPAN's plan) stay best effort, and so does the WebRTC video.
+Driving stays one UDP datagram per message, unacknowledged: there is nothing faster on a LAN.
 
 ## 6. Segments
 
-A camera frame, a lidar scan or the route does not fit one packet. Its element is one segment:
+A camera frame, a lidar scan or the route does not fit one packet. Its element is one segment
+(NeuPAN's plan, which fits one, is sent the same way):
 
 | Size | Field |
 |---|---|

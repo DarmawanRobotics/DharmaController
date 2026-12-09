@@ -3,6 +3,7 @@ import 'docking.dart';
 import 'inspection.dart';
 import 'json_fields.dart';
 import 'navigation.dart';
+import 'neupan.dart';
 import 'perception.dart';
 import 'sites.dart';
 import 'telemetry.dart';
@@ -62,6 +63,9 @@ class RobotState {
     this.recorder,
     this.substation,
     this.ptz,
+    this.controllers,
+    this.controller,
+    this.neupan,
   });
 
   factory RobotState.fromJson(Map<String, dynamic> json) {
@@ -115,6 +119,9 @@ class RobotState {
       recorder: RecorderStatus.fromJson(json['recorder']),
       substation: SubstationStatus.fromJson(json['substation']),
       ptz: PtzStatus.fromJson(json['ptz']),
+      controllers: json['controllers'] is List ? asStrings(json['controllers']) : null,
+      controller: json['controller'] is String ? json['controller'] as String : null,
+      neupan: NeupanStatus.fromJson(json['neupan']),
     );
   }
 
@@ -193,6 +200,16 @@ class RobotState {
 
   /// Where the pan-tilt-zoom camera points; null without one.
   final PtzStatus? ptz;
+
+  /// The path controllers the robot offers now; null when the state does not list them (the
+  /// welcome's stand).
+  final List<String>? controllers;
+
+  /// The path controller that drives the routes now; null when the state does not say.
+  final String? controller;
+
+  /// NeuPAN's figures while it drives the routes; null otherwise.
+  final NeupanStatus? neupan;
 
   bool get remote => mode == 'remote';
 

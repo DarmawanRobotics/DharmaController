@@ -34,6 +34,7 @@ class MapView extends StatefulWidget {
     this.afterglow = true,
     this.statsText,
     this.insets = EdgeInsets.zero,
+    this.plan,
   });
 
   final MapViewport viewport;
@@ -63,6 +64,10 @@ class MapView extends StatefulWidget {
   /// Parts of the map under other things (the left column): the robot and the route are kept
   /// in the rest.
   final EdgeInsets insets;
+
+  /// NeuPAN's plan (map frame), drawn from the robot ahead; the map is painted again when it
+  /// changes.
+  final ValueListenable<Float32List?>? plan;
 
   @override
   State<MapView> createState() => _MapViewState();
@@ -138,7 +143,7 @@ class _MapViewState extends State<MapView> {
   /// Finger twist when the map started turning in this gesture; null while it does not turn.
   double? _twistFrom;
 
-  Listenable _merge() => Listenable.merge([widget.viewport, _tick, widget.route]);
+  Listenable _merge() => Listenable.merge([widget.viewport, _tick, widget.route, widget.plan]);
 
   @override
   void didUpdateWidget(MapView oldWidget) {
@@ -149,7 +154,9 @@ class _MapViewState extends State<MapView> {
       _scans.clear();
       _scansVersion++; // built next: no notice needed
     }
-    if (oldWidget.viewport != widget.viewport || oldWidget.route != widget.route) {
+    if (oldWidget.viewport != widget.viewport ||
+        oldWidget.route != widget.route ||
+        oldWidget.plan != widget.plan) {
       _changes = _merge();
     }
   }
@@ -312,6 +319,7 @@ class _MapViewState extends State<MapView> {
                       compact: widget.compact,
                       area: _area,
                       cache: _paintCache,
+                      plan: widget.plan?.value,
                     ),
                   ),
                   if (!widget.compact &&

@@ -27,10 +27,15 @@ class MapPainter extends CustomPainter {
     required this.compact,
     required this.area,
     required this.cache,
+    this.plan,
   });
 
   /// Kept by the map's State from paint to paint: the trail's path, the laid-out labels.
   final MapPaintCache cache;
+
+  /// NeuPAN's plan: x, y pairs in the map frame, the poses it drives next; null for none. A new
+  /// plan is a new list.
+  final Float32List? plan;
 
   /// The part of the canvas that shows; [center] is drawn in its middle.
   final Rect area;
@@ -133,6 +138,7 @@ class MapPainter extends CustomPainter {
     for (final m in marks) {
       _stopPoint(canvas, toScreen(m.dx, m.dy));
     }
+    if (plan != null) _plan(canvas, at, toScreen);
     _robot(canvas, at, pose.yaw + rotation);
     if (!compact) _scaleBar(canvas, size);
   }
@@ -356,6 +362,30 @@ class MapPainter extends CustomPainter {
     );
   }
 
+  /// The line of NeuPAN's plan: cyan, apart from the route's colour.
+  static Color get planColor => Palette.light ? const Color(0xFF0891B2) : const Color(0xFF22D3EE);
+
+  /// NeuPAN's plan: a cyan line from the robot at [at] through the poses it drives next, over
+  /// everything on the map but the robot. A dark edge keeps it apart from the route under it.
+  void _plan(Canvas canvas, Offset at, Offset Function(double, double) toScreen) {
+    final plan = this.plan!;
+    final path = Path()..moveTo(at.dx, at.dy);
+    for (var i = 0; i + 1 < plan.length; i += 2) {
+      final o = toScreen(plan[i], plan[i + 1]);
+      path.lineTo(o.dx, o.dy);
+    }
+    Paint line(double width, Color color) => Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = width
+      ..strokeJoin = StrokeJoin.round
+      ..strokeCap = StrokeCap.round
+      ..color = color;
+    final width = compact ? 2.0 : 3.0;
+    canvas
+      ..drawPath(path, line(width + 2, Palette.night.withValues(alpha: 0.7)))
+      ..drawPath(path, line(width, planColor));
+  }
+
   void _robot(Canvas canvas, Offset at, double yaw) {
     final r = compact ? 7.0 : 10.0;
     // screen y points down, map yaw turns counter-clockwise
@@ -443,6 +473,7 @@ class MapPainter extends CustomPainter {
       !identical(old.trail, trail) ||
       old.colorMode != colorMode ||
       old.route != route ||
+      !identical(old.plan, plan) ||
       old.trailLength != trailLength ||
       old.markCount != markCount ||
       old.pose?.x != pose?.x ||

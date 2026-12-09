@@ -8,6 +8,7 @@ export 'devices.dart';
 export 'docking.dart';
 export 'inspection.dart';
 export 'navigation.dart';
+export 'neupan.dart';
 export 'perception.dart';
 export 'robot_state.dart';
 export 'sites.dart';
