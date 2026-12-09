@@ -175,6 +175,11 @@ const stringsEn = <String, String>{
   'path_controller_asking': 'Asking the robot…',
   'neupan_holding': 'NeuPAN: holding',
   'neupan_nearest': 'obstacle {d} m',
+  'neupan_lane': 'NeuPAN {d}',
+  // path shift: the robot beside its route to pass an obstacle, + left of the route's way
+  'path_shift': 'Shift {d}',
+  'beside_left': '{d} m left',
+  'beside_right': '{d} m right',
   'glance_waiting': 'AI: waiting for a result',
   'trip_distance': '{d} · moving {t}',
   'trip_speed': 'Now {v} m/s',

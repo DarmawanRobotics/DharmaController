@@ -171,6 +171,11 @@ const stringsId = <String, String>{
   'path_controller_asking': 'Menunggu jawaban robot…',
   'neupan_holding': 'NeuPAN: robot ditahan',
   'neupan_nearest': 'halangan {d} m',
+  'neupan_lane': 'NeuPAN {d}',
+  // path shift: the robot beside its route to pass an obstacle, + left of the route's way
+  'path_shift': 'Geser {d}',
+  'beside_left': '{d} m kiri',
+  'beside_right': '{d} m kanan',
   'glance_waiting': 'AI: menunggu hasil',
   'trip_distance': '{d} · jalan {t}',
   'trip_speed': 'Sekarang {v} m/s',
