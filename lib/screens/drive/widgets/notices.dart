@@ -10,6 +10,7 @@ import '../drive_controller.dart';
 import 'avoidance_banner.dart';
 import 'docking_banner.dart';
 import 'estop_banner.dart';
+import 'field_banner.dart';
 import 'link_overlay.dart';
 import 'mode_switch.dart';
 import 'status_pill.dart';
@@ -17,8 +18,8 @@ import 'stop_banner.dart';
 
 /// The camera choice (when the camera is the big view), the recording or patrol state, the
 /// docking, the e-stop or a STOP the robot has not confirmed (one banner at a time), obstacle
-/// avoidance off, why the robot does not move as asked, a missing controller and the last
-/// message.
+/// avoidance off, what the protective field does (on a robot that sends its field view), why the
+/// robot does not move as asked, a missing controller and the last message.
 class Notices extends StatelessWidget {
   const Notices({super.key, required this.c, required this.mapMain});
 
@@ -34,6 +35,7 @@ class Notices extends StatelessWidget {
   Widget build(BuildContext context) {
     final status = StatusPill.of(c);
     final holdBack = ModeSwitch.holdBack(client.state);
+    final field = s.settings.showWarnings ? FieldBanner.of(c) : null;
     final cameras = c.offer.cameras;
     final camera = c.offer.camera;
     final language = s.settings.language;
@@ -116,9 +118,18 @@ class Notices extends StatelessWidget {
             padding: const EdgeInsets.only(bottom: 8),
             child: AvoidanceBanner(c: c),
           ),
+        // what the protective field does, the map drawing why
+        if (field != null)
+          IgnorePointer(
+            key: const ValueKey('field'),
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: FieldBanner(c: c, why: field),
+            ),
+          ),
         // driving in REMOTE: why the robot does not move as asked (the status bar's field cell
-        // says it too, also with the warnings off)
-        if (s.settings.showWarnings && client.state.remote && holdBack != null)
+        // says it too, also with the warnings off); the field's banner says it instead
+        if (s.settings.showWarnings && client.state.remote && holdBack != null && field == null)
           IgnorePointer(
             key: const ValueKey('hold-back'),
             child: Padding(

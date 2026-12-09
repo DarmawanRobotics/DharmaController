@@ -143,6 +143,19 @@ class AppSettings extends ChangeNotifier {
   /// Older scans fade out behind the newest (a trail of the last few).
   bool get lidarTrail => _prefs.getBool('lidar_trail') ?? true;
 
+  /// Whether the map of the robot [robot] (a robot's id) shows its layer [layer] (`lidar`,
+  /// `map`, `field`), where the robot offers it: on until switched off on that robot's map,
+  /// remembered per robot. The live scan also needs [lidar].
+  bool layerOn(String robot, String layer) => _prefs.getBool('layer_${layer}_$robot') ?? true;
+
+  /// Switches the layer [layer] of [robot]'s map on or off ([layerOn]).
+  Future<void> setLayer(String robot, String layer, bool on) async {
+    final write = _prefs.setBool('layer_${layer}_$robot', on);
+    // the cache holds the new value already: apply it now, the disk catches up
+    notifyListeners();
+    await write;
+  }
+
   /// The big view: 'camera' or 'map'; the other one is the small box.
   String get mainView => _prefs.getString('main_view') ?? 'camera';
 

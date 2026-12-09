@@ -620,4 +620,23 @@ const stringsId = <String, String>{
       'level kecepatan kembali ke bawaan, dan stik G12 ke channel 3, 4 dan 1. Koneksi, PIN admin, '
       'nama handheld, merek vendor dan bahasa tetap.',
   'reset_display_done': 'Tampilan dan kontrol kembali ke bawaan',
+  // lapisan peta: peta dari cloud terdaftar, scan langsung, field pelindung
+  'layer_map': 'Peta',
+  'layer_lidar': 'LiDAR',
+  'layer_field': 'Field',
+  'layer_waiting': '{layer} belum tersedia',
+  'layer_unavailable': '{layer} tidak tersedia',
+  'layer_why_not_localized': 'belum terlokalisasi',
+  'layer_why_no_cloud': 'belum ada cloud dari FAST-LIO',
+  'layer_why_not_lio': 'odometri bukan FAST-LIO',
+  'layer_why_tf': 'transformasi (TF) belum ada',
+  'layer_why_restarted': 'odometri dimulai ulang',
+  'field_banner_limited': 'Melambat: ada halangan di depan',
+  'field_banner_stop': 'Berhenti: halangan di zona stop',
+  'field_banner_blind': 'Sensor tidak melihat sebagian arah',
+  'field_banner_blind_auto': 'Robot tidak bergerak ke arah itu',
+  'field_banner_blind_remote': 'Paling cepat 0,15 m/s ke arah itu',
+  'field_banner_stale': 'Tidak ada data safety scan: robot berhenti',
+  'field_banner_off': 'Field mati: hindari halangan sendiri',
+  'field_banner_charging': 'Mengisi daya',
 };

@@ -628,4 +628,23 @@ const stringsEn = <String, String>{
       'and 1. The connection, the admin PIN, the handheld name, the vendor brand and the '
       'language stay.',
   'reset_display_done': 'Display and controls are back to their defaults',
+  // the map's layers: the map of the registered clouds, the live scan, the protective field
+  'layer_map': 'Map',
+  'layer_lidar': 'LiDAR',
+  'layer_field': 'Field',
+  'layer_waiting': '{layer} not available yet',
+  'layer_unavailable': '{layer} not available',
+  'layer_why_not_localized': 'not localized',
+  'layer_why_no_cloud': 'no registered cloud yet',
+  'layer_why_not_lio': 'the odometry is not FAST-LIO',
+  'layer_why_tf': 'a transform (TF) is missing',
+  'layer_why_restarted': 'the odometry restarted',
+  'field_banner_limited': 'Slowing down: an obstacle ahead',
+  'field_banner_stop': 'Stopping: an obstacle in the stop zone',
+  'field_banner_blind': 'The sensors miss some directions',
+  'field_banner_blind_auto': 'The robot does not move into them',
+  'field_banner_blind_remote': 'At most 0.15 m/s into them',
+  'field_banner_stale': 'No safety scan data: the robot stops',
+  'field_banner_off': 'Field off: avoid obstacles yourself',
+  'field_banner_charging': 'Charging',
 };
