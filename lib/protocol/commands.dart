@@ -44,6 +44,8 @@ const stackCommands = {
   'dock_patrol',
   // the path controller that drives the routes (NeuPAN or the standard one)
   'set_controller',
+  // the protective field's size, for this session
+  'field_size',
   // the X30's (x30_bridge): not the robot driver's actions
   'dock',
   'undock',

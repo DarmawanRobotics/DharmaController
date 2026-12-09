@@ -219,6 +219,18 @@ All notable changes to this app are written down here. The format follows
     changes. v1 has no stream for it.
   - A robot without `neupan` in its welcome's `controllers` sees the app as before: nothing of
     NeuPAN is shown or sent.
+- The protective field's size from the app, when the robot's welcome lists `field_size` and it
+  offers the Field layer (protocol v2 only): a small control beside the Field toggle opens a
+  panel over the left of the drive screen, the map the big view beside it with its zones and the
+  robot, the layers left on. Opening it reads the sizes (`field_size {}`). Four steppers with −
+  and + at glove size: the front gap in AUTO and in REMOTE (0..2 m), the side gap (0..1 m), each
+  by 0.01 m, and the turn gap in degrees (sent in radians, 0..1 rad). Each shows the size in use
+  and the change, marks the front gap in use (the field view's `in_remote`) and is amber below
+  0.05 m. "Terapkan" (Apply) sends the changed sizes only, "Reset" the sizes read at the opening;
+  a refusal shows in the robot's words. The panel shows what the robot says it uses (the field
+  view's new `settings`, the answer's `data` until they come), never what was sent, and that the
+  sizes apply until the app is closed; the permanent sizes are in the robot profile. The close
+  button and Back close it.
 
 ### Changed
 

@@ -75,6 +75,69 @@ class FieldPoint {
   final int level;
 }
 
+/// The protective field's sizes (docs/protocol-v2.md, "Protective field size"): the field view's
+/// `settings` (what the robot uses now) and the data of the answer to `field_size`. Metres, the
+/// turn's margin in radians.
+class FieldSize {
+  const FieldSize({
+    required this.margin,
+    required this.remoteMargin,
+    required this.lateralMargin,
+    required this.yawMargin,
+    this.inRemote,
+  });
+
+  /// The sizes by their names, as `field_size`'s arguments and the robot's JSON say them.
+  static const names = ['margin', 'remote_margin', 'lateral_margin', 'yaw_margin'];
+
+  /// The sizes in [json]; null when it is no object, or a size is missing or no number.
+  static FieldSize? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final sizes = [for (final name in names) asNum(json[name])];
+    if (sizes.contains(null)) return null;
+    final inRemote = json['in_remote'];
+    return FieldSize(
+      margin: sizes[0]!,
+      remoteMargin: sizes[1]!,
+      lateralMargin: sizes[2]!,
+      yawMargin: sizes[3]!,
+      inRemote: inRemote is bool ? inRemote : null,
+    );
+  }
+
+  /// The gap kept ahead of the body in AUTO, and in REMOTE (m).
+  final double margin;
+  final double remoteMargin;
+
+  /// The extra width beside the body, on both sides (m).
+  final double lateralMargin;
+
+  /// How far a turn stops short of a contact (rad).
+  final double yawMargin;
+
+  /// [remoteMargin] is in use (the robot is in REMOTE), else [margin]; null when the robot does
+  /// not say (the answer's data).
+  final bool? inRemote;
+
+  /// The size named [name] ([names]).
+  double operator [](String name) => switch (name) {
+    'margin' => margin,
+    'remote_margin' => remoteMargin,
+    'lateral_margin' => lateralMargin,
+    'yaw_margin' => yawMargin,
+    _ => throw ArgumentError.value(name, 'name'),
+  };
+
+  /// The same sizes, with [inRemote] as [inRemote] says.
+  FieldSize withInRemote(bool? inRemote) => FieldSize(
+    margin: margin,
+    remoteMargin: remoteMargin,
+    lateralMargin: lateralMargin,
+    yawMargin: yawMargin,
+    inRemote: inRemote,
+  );
+}
+
 /// What the protective field does now and why (`M_FV_NA_1`, docs/protocol-v2.md): its zones as
 /// the controller uses them, the obstacles in them and the directions it cannot see. Robot frame
 /// (x ahead, y left), metres, angles in radians.
@@ -91,6 +154,7 @@ class FieldView {
     this.points = const [],
     this.blind = const [],
     this.sector = 0,
+    this.settings,
   });
 
   /// The words of `state`.
@@ -119,6 +183,7 @@ class FieldView {
           for (final angle in angles) ?asNum(angle),
       ],
       sector: math.max(0, asNum(json['sector']) ?? 0),
+      settings: FieldSize.fromJson(json['settings']),
     );
   }
 
@@ -174,4 +239,8 @@ class FieldView {
   /// wide.
   final List<double> blind;
   final double sector;
+
+  /// The field's sizes in use right now (also after a change by another handheld or a restart):
+  /// the truth, not what the handheld last sent; null when the robot sends none, or none whole.
+  final FieldSize? settings;
 }

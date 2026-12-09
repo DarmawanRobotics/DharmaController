@@ -181,11 +181,12 @@ class MemoryLink {
     _say({'t': 'bye'});
   }
 
-  /// The robot's answer to the command [id]: [ok] null says it runs it, else how it ended.
-  void answer(int id, {required bool? ok, String message = ''}) {
+  /// The robot's answer to the command [id]: [ok] null says it runs it, else how it ended, with
+  /// its [data] when given.
+  void answer(int id, {required bool? ok, String message = '', Object? data}) {
     final robot = _robot;
-    if (robot != null) return robot.answer(id, ok: ok, message: message);
-    _say({'t': 'ack', 'id': id, 'ok': ok, 'msg': message});
+    if (robot != null) return robot.answer(id, ok: ok, message: message, data: data);
+    _say({'t': 'ack', 'id': id, 'ok': ok, 'msg': message, 'data': ?data});
   }
 
   void close() {
