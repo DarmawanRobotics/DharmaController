@@ -166,10 +166,11 @@ class _ConnectScreenState extends State<ConnectScreen> with SingleTickerProvider
     final (host, _) = _whereIs(_robot);
     if (settings.robot.id != _robot.id) settings.update(robot: _robot.id);
     // no JPEG frames in the hello: the robot's welcome says whether WebRTC carries the camera, and
-    // the streams are asked for then (_onClient)
+    // the streams are asked for then (_onClient); the map's layers as this robot's map shows them
+    final (lidar, map, field) = DriveController.layerWishes(s);
     final client = s.client
       ..handheldName = settings.handheldName
-      ..setStreams(camera: false, lidar: settings.lidar, fps: settings.cameraFps);
+      ..setStreams(camera: false, lidar: lidar, map: map, field: field, fps: settings.cameraFps);
     setState(() {
       _auto = true;
       _target = host;

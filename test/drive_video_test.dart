@@ -33,8 +33,24 @@ class SealedClient extends TeleopClient {
   int get protocol => 2;
 
   @override
-  void setStreams({bool? camera, bool? lidar, bool? video, double? fps, String? cameraName}) {
-    super.setStreams(camera: camera, lidar: lidar, video: video, fps: fps, cameraName: cameraName);
+  void setStreams({
+    bool? camera,
+    bool? lidar,
+    bool? video,
+    double? fps,
+    String? cameraName,
+    bool? map,
+    bool? field,
+  }) {
+    super.setStreams(
+      camera: camera,
+      lidar: lidar,
+      video: video,
+      fps: fps,
+      cameraName: cameraName,
+      map: map,
+      field: field,
+    );
     asked.add((cameraEnabled, videoEnabled, this.cameraName));
   }
 }

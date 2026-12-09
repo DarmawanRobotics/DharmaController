@@ -1,0 +1,177 @@
+/// The layers a robot draws on the map besides the route and the trail (docs/protocol-v2.md,
+/// "Layers"): the live scan, the map built from its registered clouds, and its protective field.
+library;
+
+import 'dart:math' as math;
+
+import 'json_fields.dart';
+
+/// The names of the layers, as the welcome's `layers`, the stream selection and the robot
+/// state's `layers` say them.
+abstract final class Layers {
+  /// The live scan (`M_LS_NA_1`), robot frame.
+  static const lidar = 'lidar';
+
+  /// The map of FAST-LIO's registered clouds (`M_LM_NA_1`), map frame.
+  static const map = 'map';
+
+  /// The protective field's view (`M_FV_NA_1`), robot frame.
+  static const field = 'field';
+
+  /// In the order the map's toggles show them: Peta, LiDAR, Field.
+  static const all = [map, lidar, field];
+}
+
+/// One layer as the robot state's `layers` says it.
+class LayerStatus {
+  const LayerStatus({required this.state, this.points, this.voxel, this.reason = ''});
+
+  /// The states the robot sends; anything else reads as [ok].
+  static const states = {'off', 'ok', 'waiting', 'unavailable'};
+
+  /// The layers of the state's `layers` object, by name; empty when it sends none (an older
+  /// bridge). A layer that is no object is left out.
+  static Map<String, LayerStatus> mapFromJson(Object? json) {
+    if (json is! Map) return const {};
+    final out = <String, LayerStatus>{};
+    for (final MapEntry(:key, :value) in json.entries) {
+      if (key is! String || value is! Map) continue;
+      final state = asStr(value['state'], 'ok');
+      out[key] = LayerStatus(
+        state: states.contains(state) ? state : 'ok',
+        points: asNum(value['points'])?.round(),
+        voxel: asNum(value['voxel']),
+        reason: asStr(value['reason']).split('\n').first.trim(),
+      );
+    }
+    return Map.unmodifiable(out);
+  }
+
+  /// `off` (no session wants it), `ok` (sent lately), `waiting` (wanted, nothing to send yet) or
+  /// `unavailable` (this robot has no such layer).
+  final String state;
+
+  /// The map's voxels kept, and their size in metres; null when the robot does not say.
+  final int? points;
+  final double? voxel;
+
+  /// Why the layer waits or is unavailable: one line in English, as the robot says it; empty when
+  /// it says nothing.
+  final String reason;
+
+  /// Waiting or unavailable: the map's toggle carries a note, never an error.
+  bool get pending => state == 'waiting' || state == 'unavailable';
+}
+
+/// One obstacle of the field view: the safety scan's nearest point in one sector, in the robot
+/// frame, and how it holds the robot back.
+class FieldPoint {
+  const FieldPoint(this.x, this.y, this.level);
+
+  final double x;
+  final double y;
+
+  /// 2 in the stop zone (it stops the robot), 1 in the limited zone (it slows it), 0 outside.
+  final int level;
+}
+
+/// What the protective field does now and why (`M_FV_NA_1`, docs/protocol-v2.md): its zones as
+/// the controller uses them, the obstacles in them and the directions it cannot see. Robot frame
+/// (x ahead, y left), metres, angles in radians.
+class FieldView {
+  const FieldView({
+    required this.state,
+    required this.at,
+    this.speed = 0,
+    this.heading,
+    this.stop = 0,
+    this.limited = 0,
+    this.stopZone = const [],
+    this.limitedZone = const [],
+    this.points = const [],
+    this.blind = const [],
+    this.sector = 0,
+  });
+
+  /// The words of `state`.
+  static const states = {'off', 'clear', 'limited', 'stop', 'stale', 'blind'};
+
+  /// The view in [json], come at [at]; null when it is no field view (no object, another `t`, no
+  /// known `state`). A broken zone, point or angle is left out.
+  static FieldView? fromJson(Object? json, {required DateTime at}) {
+    if (json is! Map) return null;
+    final t = json['t'];
+    if (t != null && t != 'field') return null;
+    final state = json['state'];
+    if (state is! String || !states.contains(state)) return null;
+    return FieldView(
+      state: state,
+      at: at,
+      speed: asNum(json['speed']) ?? 0,
+      heading: asNum(json['heading']),
+      stop: asNum(json['stop']) ?? 0,
+      limited: asNum(json['limited']) ?? 0,
+      stopZone: _polygon(json['stop_zone']),
+      limitedZone: _polygon(json['limited_zone']),
+      points: _points(json['points']),
+      blind: [
+        if (json['blind'] case final List angles)
+          for (final angle in angles) ?asNum(angle),
+      ],
+      sector: math.max(0, asNum(json['sector']) ?? 0),
+    );
+  }
+
+  static List<(double, double)> _polygon(Object? json) {
+    if (json is! List) return const [];
+    final out = <(double, double)>[];
+    for (final vertex in json) {
+      if (vertex is! List || vertex.length < 2) continue;
+      final x = asNum(vertex[0]), y = asNum(vertex[1]);
+      if (x != null && y != null) out.add((x, y));
+    }
+    // fewer than three corners close no area
+    return out.length < 3 ? const [] : out;
+  }
+
+  static List<FieldPoint> _points(Object? json) {
+    if (json is! List) return const [];
+    final out = <FieldPoint>[];
+    for (final point in json) {
+      if (point is! List || point.length < 3) continue;
+      final x = asNum(point[0]), y = asNum(point[1]), level = asNum(point[2]);
+      if (x != null && y != null && level != null) out.add(FieldPoint(x, y, level.round()));
+    }
+    return out;
+  }
+
+  /// `off`, `clear`, `limited`, `stop`, `stale` or `blind`, as the robot's `control/status`.
+  final String state;
+
+  /// When it came, by the client's clock: a view older than 2 s is no longer shown.
+  final DateTime at;
+
+  /// The commanded speed (m/s) the zones are drawn for; 0 while standing.
+  final double speed;
+
+  /// The direction of the commanded motion in the robot frame; null while standing or turning
+  /// in place.
+  final double? heading;
+
+  /// How far beyond the body (m) an obstacle along the motion stops the robot, and slows it.
+  final double stop;
+  final double limited;
+
+  /// The body swept [stop] and [limited] along [heading]: counter-clockwise polygons, closed
+  /// implicitly; [limitedZone] contains [stopZone]. Empty while the field is stale or off.
+  final List<(double, double)> stopZone;
+  final List<(double, double)> limitedZone;
+
+  /// The safety scan's nearest obstacle per sector.
+  final List<FieldPoint> points;
+
+  /// The centre angles of the sectors without data (a LiDAR blocked or silent), each [sector]
+  /// wide.
+  final List<double> blind;
+  final double sector;
+}

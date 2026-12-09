@@ -35,10 +35,14 @@ Drive it, see through its cameras, teach it a route and let it patrol.
   the robot has not confirmed within 0.3 s turns into a red warning to use the robot's own stop.
 - **See.** Live camera over WebRTC, about 0.1 s behind, with AprilTags and people boxed on
   the picture. Pan, tilt and zoom on robots with a PTZ camera.
-- **Map.** Lidar, the route, the robot and its trail. Pinch, drag and twist.
+- **Map.** Lidar, the route, the robot and its trail. Pinch, drag and twist. On a robot that
+  offers them: the map it builds as it goes, and its protective field (what slows or stops it),
+  each switched on or off on the map.
 - **Patrol.** Record a route, mark stop points, then start, pause and resume the patrol. On a
   robot with Dharma's docking, "Start & end at the dock" lets the robot leave its dock, run the
-  route and dock again by itself; End stops it wherever it is.
+  route and dock again by itself; End stops it wherever it is. On a robot with NeuPAN, the patrol
+  settings choose who drives the routes, Standard or NeuPAN (which steers around obstacles on the
+  LiDAR), and the map shows NeuPAN's plan ahead of the robot.
 - **Inspect.** The robot's AI looks at what it sees and reports findings; you choose what
   it looks for.
 - **Monitor.** Battery, link, localization, the robot's internet, CPU, GPU and temperature.

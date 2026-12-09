@@ -1,4 +1,5 @@
-/// Binary streams of the teleop protocol: camera JPEG, lidar points and the loaded route.
+/// Binary streams of the teleop protocol: camera JPEG, lidar points and the loaded route; over
+/// protocol v2 also the map, the protective field's view and NeuPAN's plan.
 library;
 
 import 'dart:convert';
@@ -9,6 +10,14 @@ import 'messages.dart';
 const streamCamera = 1;
 const streamLidar = 2;
 const streamRoute = 3;
+
+/// The streams only protocol v2 carries (docs/protocol-v2.md, types 5, 6 and 7): the map of the
+/// registered clouds (`M_LM_NA_1`), the protective field's view (`M_FV_NA_1`) and NeuPAN's plan
+/// (`M_NP_NA_1`). v1 has no stream id for them; their numbers here (0x100 and the v2 type) lie
+/// beyond its stream byte, so no v1 chunk is ever taken for one.
+const streamMap = 0x100 + 5;
+const streamField = 0x100 + 6;
+const streamPlan = 0x100 + 7;
 
 /// `PSH1` magic, u8 stream, u32 frame, u16 chunk index, u16 chunk count (little-endian).
 const headerSize = 13;
@@ -103,7 +112,8 @@ class Reassembler {
   }
 }
 
-/// Lidar payload: int16 x, y, z in centimetres per point, robot frame (base_link).
+/// Lidar payload: int16 x, y, z in centimetres per point, robot frame (base_link). The map's
+/// payload is the same in the map frame.
 Float32List decodePoints(Uint8List payload) {
   final count = payload.length ~/ 6;
   final out = Float32List(count * 3);
@@ -118,6 +128,21 @@ Float32List decodePoints(Uint8List payload) {
   final view = ByteData.sublistView(payload);
   for (var i = 0; i < count * 3; i++) {
     out[i] = view.getInt16(i * 2, Endian.little) / 100.0;
+  }
+  return out;
+}
+
+/// NeuPAN's plan payload: float32 x, y pairs in metres, little-endian, map frame: the poses it
+/// drives next, nearest first. Empty for an empty frame (no plan); null for a frame that is not
+/// whole pairs of finite numbers, which is no plan to draw.
+Float32List? decodePlan(Uint8List payload) {
+  if (payload.length % 8 != 0) return null;
+  final view = ByteData.sublistView(payload);
+  final out = Float32List(payload.length ~/ 4);
+  for (var i = 0; i < out.length; i++) {
+    final value = view.getFloat32(i * 4, Endian.little);
+    if (!value.isFinite) return null;
+    out[i] = value;
   }
   return out;
 }
@@ -138,5 +163,15 @@ List<RoutePoint> decodeRoute(Uint8List payload) {
     return route;
   } on FormatException {
     return const [];
+  }
+}
+
+/// Field view payload: one JSON object `{"t": "field", "state": ..., ...}` in the robot frame
+/// ([FieldView]), come at [at]; null when it is none.
+FieldView? decodeField(Uint8List payload, {required DateTime at}) {
+  try {
+    return FieldView.fromJson(jsonDecode(utf8.decode(payload)), at: at);
+  } on FormatException {
+    return null;
   }
 }

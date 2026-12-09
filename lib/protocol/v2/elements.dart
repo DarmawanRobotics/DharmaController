@@ -53,11 +53,16 @@ Map<String, dynamic>? decodeJson(Uint8List element) {
   }
 }
 
-/// The v1 stream a segment type carries; null for a type that is not a stream.
+/// The stream a segment type carries: v1's stream for the camera, the lidar and the route, and
+/// for the map, the field view and NeuPAN's plan, which v1 does not carry, ids of their own
+/// beyond its stream byte; null for a type that is not a stream.
 int? streamOf(TypeId type) => switch (type) {
   TypeId.cameraFrame => streamCamera,
   TypeId.lidarScan => streamLidar,
   TypeId.routePoints => streamRoute,
+  TypeId.lidarMap => streamMap,
+  TypeId.fieldView => streamField,
+  TypeId.neupanPlan => streamPlan,
   _ => null,
 };
 

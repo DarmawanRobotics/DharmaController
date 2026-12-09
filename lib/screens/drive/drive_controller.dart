@@ -6,8 +6,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/services.dart';
 import '../../l10n/l10n.dart' show categoryLabel;
+import '../../l10n/layer_words.dart';
 import '../../net/teleop_client.dart';
-import '../../protocol/docking.dart';
+import '../../protocol/messages.dart';
 import '../../robots/robot_actions.dart';
 import '../../theme/theme.dart';
 import '../../widgets/map/map_viewport.dart';
@@ -67,6 +68,10 @@ class DriveController extends ChangeNotifier {
 
   /// Pages and dialogs open over the screen; the sticks rest meanwhile.
   int covers = 0;
+
+  /// Pages open over the screen (settings, sites and routes, patrol): the map is out of view,
+  /// and the layers the robot offers are switched off meanwhile.
+  int pages = 0;
 
   /// What the map shows, for both views and the buttons under the small one.
   final viewport = MapViewport();
@@ -241,17 +246,18 @@ class DriveController extends ChangeNotifier {
     show(Toast(s.t('finding', {'what': what}), color: Palette.caution, icon: Icons.report_rounded));
   }
 
-  /// Streams for the settings (here or on the settings page) and the link. The camera comes over
-  /// WebRTC when the robot offers it for this camera, and as JPEG frames only where WebRTC shows
-  /// nothing: a camera it cannot play, and its gaps ([WebRtcVideo.needsJpeg]: after a failure
-  /// until a frame plays again, and once an attempt has gone 2 s without one). The JPEG frames
-  /// cost the robot an encoder and the bridge the sealing of every frame.
-  void syncStreams() => syncStreamsOf(s);
+  /// Streams for the settings (here or on the settings page), the map's layers and the link. The
+  /// camera comes over WebRTC when the robot offers it for this camera, and as JPEG frames only
+  /// where WebRTC shows nothing: a camera it cannot play, and its gaps ([WebRtcVideo.needsJpeg]:
+  /// after a failure until a frame plays again, and once an attempt has gone 2 s without one).
+  /// The JPEG frames cost the robot an encoder and the bridge the sealing of every frame. The
+  /// layers the robot offers are off while a page covers the map ([layerWishes]).
+  void syncStreams() => syncStreamsOf(s, mapInView: pages == 0);
 
   /// [syncStreams] for the session of [s], with or without a drive screen: the start screen asks
   /// for the streams at the robot's welcome, so a robot without WebRTC gets the JPEG frames at
-  /// once, not after the drive screen's first frame.
-  static void syncStreamsOf(Services s) {
+  /// once, not after the drive screen's first frame. [mapInView]: [layerWishes].
+  static void syncStreamsOf(Services s, {bool mapInView = true}) {
     final settings = s.settings;
     final client = s.client;
     // the first camera before any choice, so the robot streams the default one; also instead of
@@ -261,9 +267,7 @@ class DriveController extends ChangeNotifier {
     final renamed =
         cameras.isNotEmpty && client.isLive && !cameras.any((c) => c.id == client.cameraName);
     if (renamed) client.cameraName = cameras.first.id;
-    (bool, bool, bool, double) asked() =>
-        (client.cameraEnabled, client.videoEnabled, client.lidarEnabled, client.cameraFps);
-    final before = asked();
+    final before = askedOf(client);
     // WebRTC carries each camera the robot names a path for (else its default camera only); the
     // others come as JPEG frames
     final onDefault = cameras.isEmpty || client.cameraName == cameras.first.id;
@@ -289,22 +293,99 @@ class DriveController extends ChangeNotifier {
     // needed; the hellos while the link is lost keep what the session asked for
     final jpeg = settings.video && client.isLive && (target == null || s.video.needsJpeg);
     final webrtc = target != null;
+    final (lidar, map, field) = layerWishes(s, mapInView: mapInView);
     if (client.cameraEnabled != jpeg ||
         client.videoEnabled != webrtc ||
-        client.lidarEnabled != settings.lidar ||
+        client.lidarEnabled != lidar ||
+        client.mapEnabled != map ||
+        client.fieldEnabled != field ||
         client.cameraFps != settings.cameraFps) {
       client.setStreams(
         camera: jpeg,
         video: webrtc,
-        lidar: settings.lidar,
+        lidar: lidar,
+        map: map,
+        field: field,
         fps: settings.cameraFps,
       );
-    } else if (renamed && asked() == before) {
+    } else if (renamed && askedOf(client) == before) {
       // no stream changed, here nor in the video's listeners meanwhile (the video starting calls
       // this again): the same streams go out with the camera
       client.setStreams();
     }
   }
+
+  /// What [client] asks of the robot's streams now, to tell whether a change sent a selection.
+  static Object askedOf(TeleopClient client) => (
+    client.cameraEnabled,
+    client.videoEnabled,
+    client.lidarEnabled,
+    client.mapEnabled,
+    client.fieldEnabled,
+    client.cameraFps,
+  );
+
+  /// What the map's layers ask of the robot: the live scan, the map and the field view.
+  ///
+  /// The live scan follows the display setting as it always did; on a robot that offers it as a
+  /// layer also its toggle, and it is off while the map is out of view ([mapInView] false: a page
+  /// over the drive screen). The map and the field view follow their toggles and [mapInView]; the
+  /// client asks for them only from a robot that offers them ([TeleopClient.layers]). The app in
+  /// the background ends the session, which switches them all off on the robot by itself.
+  static (bool lidar, bool map, bool field) layerWishes(Services s, {bool mapInView = true}) {
+    final settings = s.settings;
+    final robot = settings.robot.id;
+    bool wanted(String layer) => mapInView && settings.layerOn(robot, layer);
+    final lidarLayer = s.client.layers?.contains(Layers.lidar) ?? false;
+    return (
+      settings.lidar && (!lidarLayer || wanted(Layers.lidar)),
+      wanted(Layers.map),
+      wanted(Layers.field),
+    );
+  }
+
+  /// The toggles of the map's layers, in their order (Peta, LiDAR, Field): the layers the robot
+  /// offers in its welcome (none from an older bridge, nor in a v1 session), the live scan only
+  /// while the display setting shows lidar points at all.
+  List<String> get layerToggles {
+    final offered = client.welcome == null ? null : client.layers;
+    if (offered == null) return const [];
+    return [
+      for (final layer in Layers.all)
+        if (offered.contains(layer) && (layer != Layers.lidar || s.settings.lidar)) layer,
+    ];
+  }
+
+  /// The map of this robot shows [layer] ([AppSettings.layerOn]).
+  bool layerOn(String layer) => s.settings.layerOn(s.settings.robot.id, layer);
+
+  /// Switches [layer] on or off on this robot's map; the robot hears of it at once.
+  void toggleLayer(String layer) {
+    HapticFeedback.selectionClick();
+    s.settings.setLayer(s.settings.robot.id, layer, !layerOn(layer));
+  }
+
+  /// The note on the toggles: the first layer switched on that the robot says waits or is
+  /// unavailable (the state's `layers`), and why, in words; null while none does.
+  String? get layerNote {
+    for (final layer in layerToggles) {
+      final status = client.state.layers[layer];
+      if (status == null || !status.pending || !layerOn(layer)) continue;
+      final text = s.t(status.state == 'waiting' ? 'layer_waiting' : 'layer_unavailable', {
+        'layer': s.t('layer_$layer'),
+      });
+      return status.reason.isEmpty ? text : '$text: ${layerReasonText(s.t, status.reason)}';
+    }
+    return null;
+  }
+
+  /// The robot offers its field view and the driver wants it on this robot's map: the map draws
+  /// the field and a banner says what it does.
+  bool get fieldShown => layerToggles.contains(Layers.field) && layerOn(Layers.field);
+
+  /// The robot's own charging program has the robot: its field is off, and the map draws none of
+  /// the field view it may still send.
+  bool get fieldResting => client.state.dockLocked;
 
   /// Runs [name] and shows how it ended; [busyAs]: the name it is busy under (the robot action
   /// a `robot_command` carries), else [name]. [stateShows]: whether the robot's state shows
@@ -441,13 +522,11 @@ class DriveController extends ChangeNotifier {
   /// none of its JPEG frames while its WebRTC may still play in time.
   void pickCamera(String id) {
     if (id == client.cameraName) return;
-    (bool, bool, bool, double) asked() =>
-        (client.cameraEnabled, client.videoEnabled, client.lidarEnabled, client.cameraFps);
-    final before = asked();
+    final before = askedOf(client);
     client.cameraName = id; // goes out with the streams syncStreams asks for
     syncStreams();
     // no stream changed, so syncStreams sent nothing: the same ones go out with the new camera
-    if (asked() == before) client.setStreams();
+    if (askedOf(client) == before) client.setStreams();
   }
 
   /// Takes the PTZ camera's pose into the route being recorded, at the robot's place now.
@@ -663,13 +742,22 @@ class DriveController extends ChangeNotifier {
   }
 
   /// Runs [open] (a page or a dialog over this screen) with the sticks at rest until it closes.
-  Future<T> cover<T>(Future<T> Function() open) async {
+  /// A [page] hides the map until it closes: the layers the robot offers are off meanwhile.
+  Future<T> cover<T>(Future<T> Function() open, {bool page = false}) async {
     covers++;
+    if (page) {
+      pages++;
+      syncStreams();
+    }
     client.drive(0, 0, 0);
     try {
       return await open();
     } finally {
       covers--;
+      if (page) {
+        pages--;
+        if (mounted) syncStreams();
+      }
     }
   }
 

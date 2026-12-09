@@ -12,10 +12,20 @@ import 'package:flutter_test/flutter_test.dart';
 /// A robot on the loopback that speaks protocol v2 (docs/protocol-v2.md) and records what the
 /// handheld says, as the v1 messages the same things would be.
 class RobotV2 {
-  RobotV2({required this.key, this.password = '', this.out});
+  RobotV2({required this.key, this.password = '', this.out, Map<String, Object?>? welcome})
+    : welcome =
+          welcome ??
+          {
+            'name': 'robot',
+            'commands': ['estop', 'set_mode'],
+          };
 
   final Uint8List key;
   final String password;
+
+  /// What it says when it takes a session (estop and set_mode by default); a test may change it
+  /// between sessions.
+  Map<String, Object?> welcome;
 
   /// A robot in memory instead of on the loopback: what it sends goes here, what the handheld
   /// sends comes in through [take]. No socket then.
@@ -178,10 +188,7 @@ class RobotV2 {
       answer({'reason': 'busy', 'msg': busy}, negative: true);
     } else {
       _channel = channel;
-      answer({
-        'name': 'robot',
-        'commands': ['estop', 'set_mode'],
-      });
+      answer(welcome);
     }
     _waiting.remove(channel.session);
   }
@@ -239,10 +246,11 @@ class RobotV2 {
     ),
   );
 
-  void state({bool estop = false, int? seq}) => say(
+  /// A state; [more]: any other fields (`field`, `layers`, ...).
+  void state({bool estop = false, int? seq, Map<String, Object?> more = const {}}) => say(
     TypeId.robotState,
     Cause.periodic,
-    encodeJson({'seq': seq ?? ++_seq, 'mode': 'remote', 'estop': estop}),
+    encodeJson({'seq': seq ?? ++_seq, 'mode': 'remote', 'estop': estop, ...more}),
   );
 
   /// Answers the command [id]: [ok] null says it is running, else how it ended.
@@ -253,10 +261,12 @@ class RobotV2 {
     negative: ok == false,
   );
 
-  /// Sends a camera frame, a lidar scan or the route in segments.
-  void frame(TypeId type, int number, Uint8List payload) {
+  /// Sends a camera frame, a lidar scan, the route, the map or a field view in segments; the
+  /// segments in [lose] are lost on the way.
+  void frame(TypeId type, int number, Uint8List payload, {Set<int> lose = const {}}) {
     final count = (payload.length / segmentSize).ceil().clamp(1, 0xFFFF);
     for (var i = 0; i < count; i++) {
+      if (lose.contains(i)) continue;
       final from = i * segmentSize;
       final to = (from + segmentSize).clamp(0, payload.length);
       say(
