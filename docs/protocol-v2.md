@@ -521,17 +521,19 @@ repeated after the stop, and a late answer to it releases nothing on the handhel
   `commands`; the field view's `settings` (6) say the sizes in use at any time, also after a
   change by someone else or a restart, and they are the truth, not what the handheld last sent.
   The handheld offers it only when the welcome lists `field_size` and the robot offers the
-  `field` layer: a small control beside the Field toggle opens a panel over the left of the
-  drive screen. It is no page: the map, the big view while the panel shows, keeps its zones, its
-  robot and its layers. Opening it sends `field_size {}` and keeps the sizes read then (the
-  answer's `data`, or the view's `settings` when they come first). Four steppers, 1 cm (the turn
-  1°, shown in degrees, sent in radians) within the ranges, each with the size in use and the
-  change, the margin in use marked by `in_remote`, and metre sizes below 0.05 m in amber (the
-  robot ignores its own legs up to 0.05 m beside the body). "Terapkan" (Apply) sends the changed
-  sizes only; "Reset" sends the sizes read at the opening that differ from those in use; both
-  are off while the robot is asked. After an answer the panel shows the view's `settings` (the
-  answer's `data` until they come), never what was sent, and says the sizes apply until the app
-  is closed. The close button and Back close it. A v1 session gets no control (no field layer).
+  `field` layer: a Field tab in its settings (Settings > Field, after Patroli), not on the drive
+  screen. Opening the tab sends `field_size {}` and keeps the sizes read then (the answer's
+  `data`, or the view's `settings` when they come first; the layers are off while the settings
+  cover the drive screen, so mostly the answer). Four steppers, − and + a glove's square, 1 cm
+  (the turn 1°, shown in degrees, sent in radians) within the ranges, each with the size in use
+  and the change; the front gap in use is marked by `in_remote` when the view says it, else by
+  the state's `mode`, and metre sizes below 0.05 m are amber (the robot ignores its own legs up
+  to 0.05 m beside the body). "Terapkan" (Apply) sends the changed sizes only; "Reset" sends the
+  sizes read at the opening that differ from those in use; both are off while the robot is
+  asked, and the tab says it asks as the path controller's switch does. After an answer the tab
+  shows the answer's `data` (the view's `settings` when they come), never what was sent, a
+  refusal in the robot's words, and that the sizes apply until the app is closed. A v1 session
+  gets no tab (no field layer).
 - **Path controller (NeuPAN).** A robot that can drive its routes with NeuPAN, which steers
   around an obstacle on the raw LiDAR points instead of stopping at it, lists the controllers it
   has in the welcome, `"controllers": ["holonomic", "neupan"]`, with the one driving,

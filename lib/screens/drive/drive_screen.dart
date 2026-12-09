@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -26,7 +25,6 @@ import 'widgets/action_rail.dart';
 import 'widgets/gait_menu.dart';
 import 'widgets/bottom_bar.dart';
 import 'widgets/camera_badges.dart';
-import 'widgets/field_size_panel.dart';
 import 'widgets/info_strip.dart';
 import 'widgets/layer_toggles.dart';
 import 'widgets/link_overlay.dart';
@@ -80,7 +78,7 @@ class _DriveScreenState extends State<DriveScreen> {
   late final Listenable _viewButtons;
 
   /// The toggles of the map's layers, built again when what they show changes: the layers the
-  /// robot offers, which are on, the note of one that waits, the control of the field's size.
+  /// robot offers, which are on, the note of one that waits.
   late final Selected<Object?> _layers;
 
   /// The notices follow the robot and the field view, which comes on its own.
@@ -100,10 +98,7 @@ class _DriveScreenState extends State<DriveScreen> {
     _bottom = Selected(client, () => BottomBar.pick(c));
     _rail = Listenable.merge([c, client]);
     _viewButtons = Listenable.merge([c.viewport, client]);
-    _layers = Selected(
-      Listenable.merge([client, s.settings, c.fieldSize]),
-      () => LayerToggles.pick(c),
-    );
+    _layers = Selected(Listenable.merge([client, s.settings]), () => LayerToggles.pick(c));
     _notices = Listenable.merge([client, client.fieldView]);
     _input.start();
     _lifecycle = AppLifecycleListener(onInactive: c.rest, onPause: c.suspend, onResume: c.resume);
@@ -184,13 +179,7 @@ class _DriveScreenState extends State<DriveScreen> {
     return PopScope<Object?>(
       canPop: false,
       onPopInvokedWithResult: (didPop, result) {
-        if (didPop) return;
-        // Back closes the panel of the field's size first
-        if (c.fieldSizeShown) {
-          c.closeFieldSize();
-        } else {
-          _leave();
-        }
+        if (!didPop) _leave();
       },
       child: Scaffold(
         backgroundColor: Palette.night,
@@ -223,7 +212,7 @@ class _DriveScreenState extends State<DriveScreen> {
     BuildProbe.hit('drive.layout');
     if (c.gaitsOpen) _gaitsShown = true;
     if (c.actionsOpen) _actionsShown = true;
-    final mapMain = c.mapMain;
+    final mapMain = s.settings.mainView == 'map';
     final side = (size.width * 0.27).clamp(168.0, 250.0);
     final insetHeight = side * 0.6;
     const viewTop = DriveLayout.topHeight;
@@ -231,11 +220,6 @@ class _DriveScreenState extends State<DriveScreen> {
     final buttonsEnd = viewTop + insetHeight + 6 + ViewButtons.heightFor(side);
     final layers = c.layerToggles.isNotEmpty;
     final columnEnd = layers ? buttonsEnd + 6 + LayerToggles.heightFor(side) : buttonsEnd;
-    // the control of the field's size beside the Field toggle, on a robot that offers it
-    final sizeExtra = layers ? LayerToggles.extraWidth(c, side) : 0.0;
-    // the panel of the field's size over the left column, the map the big view beside it
-    final panel = c.fieldSizeShown;
-    final panelEnd = 8 + FieldSizePanel.widthFor(side);
 
     // The touch sticks mirror each other, as far from the left edge as from the right one (where
     // the rail is). With room under the small view they sit in the two lower corners, beside the
@@ -248,10 +232,7 @@ class _DriveScreenState extends State<DriveScreen> {
         size.height - 28 - stick >= columnEnd &&
         size.width - 2 * (stickEdge + stick + 8) >= 300;
     final stickBottom = sticksLow ? 28.0 : DriveLayout.bottomHeight + 34;
-    // beside the column, clear of the control of the field's size and of its panel while it shows
-    final stickLeft = sticksLow
-        ? stickEdge
-        : math.max(side + 18 + sizeExtra, panel ? panelEnd + 10 : 0.0);
+    final stickLeft = sticksLow ? stickEdge : side + 18;
     final besideSticks = sticksLow ? stickEdge + stick + 8 : 8.0;
 
     // the two views show the robot's every state: each listens to it itself
@@ -259,12 +240,7 @@ class _DriveScreenState extends State<DriveScreen> {
       listenable: client,
       builder: (context, _) => _camera(mapMain),
     );
-    // the panel of the field's size covers the left column: the map's robot keeps clear of it
-    final mapLeft = panel ? panelEnd + 16 : side + 16;
-    final map = ListenableBuilder(
-      listenable: client,
-      builder: (context, _) => _map(mapMain, mapLeft),
-    );
+    final map = ListenableBuilder(listenable: client, builder: (context, _) => _map(mapMain, side));
 
     return Stack(
       children: [
@@ -301,9 +277,7 @@ class _DriveScreenState extends State<DriveScreen> {
             left: 8,
             top: buttonsEnd + 6,
             // the note may run past the small view, clear of the touch sticks
-            width: c.touchSticks
-                ? side + sizeExtra
-                : (size.width / 2 - 8).clamp(side + sizeExtra, size.width),
+            width: c.touchSticks ? side : (size.width / 2 - 8).clamp(side, size.width),
             child: ListenableBuilder(
               listenable: _layers,
               builder: (context, _) => LayerToggles(c: c, width: side),
@@ -387,7 +361,7 @@ class _DriveScreenState extends State<DriveScreen> {
         // touch square would otherwise take the touches of "hold to release" on a short screen
         Positioned(
           key: const ValueKey('notices'),
-          left: panel ? panelEnd + 10 : side + 18,
+          left: side + 18,
           right: DriveLayout.railWidth + 4,
           top: viewTop,
           child: ListenableBuilder(
@@ -451,21 +425,6 @@ class _DriveScreenState extends State<DriveScreen> {
             ),
           ),
         ),
-
-        // the field's size beside the map: over the left column, above the touch sticks where they
-        // stand in the corners
-        if (panel)
-          Positioned(
-            key: const ValueKey('field-size'),
-            left: 8,
-            top: viewTop,
-            width: panelEnd - 8,
-            bottom: sticksLow ? stickBottom + stick + 8 : DriveLayout.bottomHeight,
-            child: ListenableBuilder(
-              listenable: c.fieldSize,
-              builder: (context, _) => FieldSizePanel(c: c),
-            ),
-          ),
 
         // a finger's height; its plate leaves the edge of the views below free
         Positioned(
@@ -549,9 +508,9 @@ class _DriveScreenState extends State<DriveScreen> {
   }
 
   /// The map with the robot, its route, trail and scans, the layers the robot offers (its map of
-  /// the registered clouds, its field view) and NeuPAN's plan; [left]: what the left column (or
-  /// the panel of the field's size) leaves free of the big map.
-  Widget _map(bool mapMain, double left) {
+  /// the registered clouds, its field view) and NeuPAN's plan; [side] is the width of the left
+  /// column.
+  Widget _map(bool mapMain, double side) {
     BuildProbe.hit('drive.map');
     final state = client.state;
     return MapView(
@@ -573,7 +532,7 @@ class _DriveScreenState extends State<DriveScreen> {
       fieldShown: !c.fieldResting,
       plan: client.planPoints,
       insets: EdgeInsets.only(
-        left: left,
+        left: side + 16,
         top: DriveLayout.topHeight + 40,
         bottom: DriveLayout.bottomHeight + 36,
         right: DriveLayout.railWidth + 8,
