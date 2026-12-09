@@ -249,9 +249,9 @@ All notable changes to this app are written down here. The format follows
   REMOTE (0..2 m), the side gap (0..1 m), each by 0.01 m, and the turn gap in degrees (sent in
   radians, 0..1 rad). Each shows the size in use and the change, the front gap in use is marked
   (the field view's `in_remote`, else the robot's mode), and metre sizes below 0.05 m are amber
-  with a hint. "Terapkan" (Apply) sends the changed sizes only, "Reset" the sizes read at the
-  opening; while the robot is asked the tab says so, and a refusal shows in the robot's words.
-  The tab shows what the robot says it uses (the answer's `data`, the field view's new
+  with a hint. "Terapkan" (Apply) sends the changed sizes only, "Reset ke profil" (Reset to
+  profile) the robot profile's sizes back (see Changed); while the robot is asked the tab says
+  so, and a refusal shows in the robot's words. The tab shows what the robot says it uses (the answer's `data`, the field view's new
   `settings` when they come), never what was sent, and that the robot saves the sizes
   permanently (in its `~/.dharma/tuning.yaml`, read at every start). Nothing of it shows on the drive screen. With the Field tab the settings' tabs are a
   finger high where a glove's height does not fit (a G12); where even that does not fit (a
@@ -259,6 +259,15 @@ All notable changes to this app are written down here. The format follows
 
 ### Changed
 
+- Settings > Field follows the robot's saved field size (docs/briefs/field-size.md, Dharma
+  #74): the note reads "Tersimpan di robot" (Saved on the robot). An answer whose `data` says
+  `saved: false` shows "Berlaku sekarang, TIDAK tersimpan" (Applies now, NOT saved) with the
+  robot's message, the sizes still from the data; `saved: true` or none shows nothing more.
+  "Reset" is now "Reset ke profil" (Reset to profile): it asks first, then sends
+  `field_size {"reset": true}` alone, on whenever the robot is not asked instead of only when
+  the sizes differ from the ones read at the opening. Its answer shows "Kembali ke profil robot
+  setelah Dharma restart" (Back to the robot profile after Dharma restarts) with the robot's
+  message, the sizes in use unchanged; a refusal shows word for word.
 - A command the robot refuses for a reason the app knows (a route running, a recording, docking,
   a mapping, an unknown or the active site, a missing service) says so in the handheld's words, on
   the drive screen and on the routes page; any other refusal stays as the robot said it. The

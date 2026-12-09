@@ -567,28 +567,37 @@ repeated after the stop, and a late answer to it releases nothing on the handhel
   change: `margin` (m, 0..2, the gap kept ahead of the body in AUTO), `remote_margin` (m, 0..2,
   the same in REMOTE), `lateral_margin` (m, 0..1, extra width beside the body, both sides) and
   `yaw_margin` (rad, 0..1, how far a turn stops short of a contact). `"args": {}` only reads
-  them. The ok answer's `data` is always the four sizes after the command,
-  `{"margin": 0.07, "remote_margin": 0.05, "lateral_margin": 0.06, "yaw_margin": 0.15}`; a
-  refusal says why (an unknown name, not a number, out of range, the mux's own reason), and the
-  handheld shows it as the robot says it. The sizes are permanent (Dharma #74): the robot stores
-  them in `~/.dharma/tuning.yaml` and reads them at every start, so they outlast the session, the
-  app and a restart of the robot (the robot profile's sizes are only the defaults under them). The command is always in the welcome's
+  them. The ok answer's `data` is always the four sizes after the command, with `saved` after a
+  change: `{"margin": 0.07, "remote_margin": 0.05, "lateral_margin": 0.06, "yaw_margin": 0.15,
+  "saved": true}` ("protective field size set and saved"); a refusal says why (an unknown name,
+  not a number, out of range, the mux's own reason), and the handheld shows it as the robot says
+  it. The sizes are permanent (Dharma #74): the robot stores them in `~/.dharma/tuning.yaml` and
+  reads them at every start, so they outlast the session, the app and a restart of Dharma and of
+  the robot (the robot profile's sizes are only the defaults under them). `saved: false`
+  (message `protective field size set, not saved: <reason>`) means the sizes apply now but are
+  lost at the next restart; `saved: true` or no `saved` means nothing more. `"args": {"reset":
+  true}`, alone, removes the saved sizes: the answer is `saved sizes removed: the robot
+  profile's apply after Dharma restarts`, and the sizes in use stay until Dharma restarts. The command is always in the welcome's
   `commands`; the field view's `settings` (6) say the sizes in use at any time, also after a
   change by someone else or a restart, and they are the truth, not what the handheld last sent.
   The handheld offers it only when the welcome lists `field_size` and the robot offers the
   `field` layer: a Field tab in its settings (Settings > Field, after Patroli), not on the drive
-  screen. Opening the tab sends `field_size {}` and keeps the sizes read then (the answer's
+  screen. Opening the tab sends `field_size {}` and shows the sizes read then (the answer's
   `data`, or the view's `settings` when they come first; the layers are off while the settings
   cover the drive screen, so mostly the answer). Four steppers, − and + a glove's square, 1 cm
   (the turn 1°, shown in degrees, sent in radians) within the ranges, each with the size in use
   and the change; the front gap in use is marked by `in_remote` when the view says it, else by
   the state's `mode`, and metre sizes below 0.05 m are amber (the robot ignores its own legs up
-  to 0.05 m beside the body). "Terapkan" (Apply) sends the changed sizes only; "Reset" sends the
-  sizes read at the opening that differ from those in use; both are off while the robot is
-  asked, and the tab says it asks as the path controller's switch does. After an answer the tab
-  shows the answer's `data` (the view's `settings` when they come), never what was sent, a
-  refusal in the robot's words, and that the robot saves the sizes permanently. A v1 session
-  gets no tab (no field layer).
+  to 0.05 m beside the body). "Terapkan" (Apply) sends the changed sizes only; "Reset ke profil"
+  (Reset to profile) asks first, then sends `{"reset": true}` alone, whatever the sizes; both are
+  off while the robot is asked, and the tab says it asks as the path controller's switch does.
+  After an answer the tab shows the answer's `data` (the view's `settings` when they come), never
+  what was sent, a refusal in the robot's words, and that the robot saves the sizes ("Tersimpan
+  di robot", Saved on the robot). `saved: false` shows a warning, "Berlaku sekarang, TIDAK
+  tersimpan" (Applies now, NOT saved), with the robot's message; a reset that went through shows
+  "Kembali ke profil robot setelah Dharma restart" (Back to the robot profile after Dharma
+  restarts) with the robot's message, the sizes in use unchanged. A v1 session gets no tab (no
+  field layer).
 - **Path controller (NeuPAN).** A robot that can drive its routes with NeuPAN, which steers
   around an obstacle on the raw LiDAR points instead of stopping at it, lists the controllers it
   has in the welcome, `"controllers": ["holonomic", "neupan"]`, with the one driving,
