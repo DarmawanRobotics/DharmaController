@@ -12,8 +12,9 @@ import 'map_painter.dart';
 import 'map_viewport.dart';
 
 /// Top-down map in the map frame: the map of the robot's registered clouds, the loaded route with
-/// its waypoints and stop points, where the robot has been, the lidar returns, the protective
-/// field's view, NeuPAN's plan, the lane path shift takes beside the route and the robot itself.
+/// its waypoints and stop points, where the robot has been, the lidar returns, the site's tags,
+/// the protective field's view, NeuPAN's plan, the lane path shift takes beside the route and the
+/// robot itself.
 ///
 /// The big map zooms with a pinch, moves with a drag and turns with a two-finger twist (nearly
 /// north snaps north); a double tap follows the robot again. The small one only shows. Without a
@@ -41,6 +42,7 @@ class MapView extends StatefulWidget {
     this.fieldShown = true,
     this.plan,
     this.pathShift,
+    this.tags = const [],
   });
 
   final MapViewport viewport;
@@ -88,6 +90,10 @@ class MapView extends StatefulWidget {
   /// Path shift: while it has the robot beside the loaded route, the lane it takes is drawn along
   /// the route (the state's, so the map is painted again with the robot's next state).
   final PathShift? pathShift;
+
+  /// The active site's tags (the state's): those surveyed are drawn where they are saved, above
+  /// the route and below the zones and the robot.
+  final List<SiteTag> tags;
 
   @override
   State<MapView> createState() => _MapViewState();
@@ -352,6 +358,7 @@ class _MapViewState extends State<MapView> {
                       field: widget.fieldShown ? widget.field?.value : null,
                       plan: widget.plan?.value,
                       pathShift: widget.pathShift,
+                      tags: widget.tags,
                     ),
                   ),
                   if (!widget.compact &&

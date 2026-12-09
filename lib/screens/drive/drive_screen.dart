@@ -519,8 +519,8 @@ class _DriveScreenState extends State<DriveScreen> {
   }
 
   /// The map with the robot, its route, trail and scans, the layers the robot offers (its map of
-  /// the registered clouds, its field view), NeuPAN's plan and the lane path shift takes beside
-  /// the route; [side] is the width of the left column.
+  /// the registered clouds, its field view), NeuPAN's plan, the lane path shift takes beside
+  /// the route and the site's tags; [side] is the width of the left column.
   Widget _map(bool mapMain, double side) {
     BuildProbe.hit('drive.map');
     final state = client.state;
@@ -543,6 +543,7 @@ class _DriveScreenState extends State<DriveScreen> {
       fieldShown: !c.fieldResting,
       plan: client.planPoints,
       pathShift: state.pathShift,
+      tags: state.siteTags ?? const [],
       insets: EdgeInsets.only(
         left: side + 16,
         top: DriveLayout.topHeight + 40,

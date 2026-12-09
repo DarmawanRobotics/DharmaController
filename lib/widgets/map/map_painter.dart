@@ -31,6 +31,7 @@ class MapPainter extends CustomPainter {
     this.field,
     this.plan,
     this.pathShift,
+    this.tags = const [],
   });
 
   /// Kept by the map's State from paint to paint: the trail's path, the laid-out labels.
@@ -78,6 +79,10 @@ class MapPainter extends CustomPainter {
   /// is drawn along the route ahead of the robot, with a faint band out to its limit; null for
   /// none. Equal path shifts are no change.
   final PathShift? pathShift;
+
+  /// The active site's tags: each one surveyed drawn where it is saved, a small square with a
+  /// tick the way it faces and its name; equal lists are no change.
+  final List<SiteTag> tags;
 
   /// How far ahead of the robot path shift's lane is drawn along the route, in metres: the
   /// stretch it passes an obstacle on, not the rest of the route.
@@ -177,6 +182,10 @@ class MapPainter extends CustomPainter {
     if (route.length > 1) _route(canvas, toScreen);
     for (final m in marks) {
       _stopPoint(canvas, toScreen(m.dx, m.dy));
+    }
+    // the site's tags over the route, under the zones and the robot
+    for (final tag in tags) {
+      if (tag.placed) _tag(canvas, tag, toScreen(tag.x!, tag.y!));
     }
     // the field over the robot as it stands now, NeuPAN's plan over it, the robot on top
     final field = this.field;
@@ -701,6 +710,47 @@ class MapPainter extends CustomPainter {
     );
   }
 
+  /// A site's tag on the map: violet, apart from the route, the plan and the zones.
+  static Color get tagColor => Palette.light ? const Color(0xFF7C3AED) : const Color(0xFFC4B5FD);
+
+  /// Half the side of a tag's square on screen, and how far its tick reaches from its middle.
+  double get _tagHalf => compact ? 3.0 : 5.0;
+  double get tagTick => _tagHalf * 2.6;
+
+  /// [tag] at [at]: a small square turned the way it faces, a tick from its middle that way
+  /// (screen y down, the map turned [rotation]), and its name beside it on the big map.
+  void _tag(Canvas canvas, SiteTag tag, Offset at) {
+    final facing = tag.yaw! + rotation;
+    final c = math.cos(facing), s = math.sin(facing);
+    Offset turn(double x, double y) => at + Offset(x * c - y * s, -(x * s + y * c));
+    final h = _tagHalf;
+    final square = Path()
+      ..moveTo(turn(h, h).dx, turn(h, h).dy)
+      ..lineTo(turn(-h, h).dx, turn(-h, h).dy)
+      ..lineTo(turn(-h, -h).dx, turn(-h, -h).dy)
+      ..lineTo(turn(h, -h).dx, turn(h, -h).dy)
+      ..close();
+    final color = tagColor;
+    canvas
+      ..drawPath(square, Paint()..color = color.withValues(alpha: 0.35))
+      ..drawPath(
+        square,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = compact ? 1.2 : 1.6
+          ..color = color,
+      )
+      ..drawLine(
+        at,
+        turn(tagTick, 0),
+        Paint()
+          ..strokeWidth = compact ? 1.5 : 2
+          ..strokeCap = StrokeCap.round
+          ..color = color,
+      );
+    if (!compact) _label(canvas, tag.name, at + Offset(h + 4, h + 2), color: color);
+  }
+
   /// The line of NeuPAN's plan: cyan, apart from the route's colour.
   static Color get planColor => Palette.light ? const Color(0xFF0891B2) : const Color(0xFF22D3EE);
 
@@ -832,5 +882,6 @@ class MapPainter extends CustomPainter {
       !identical(old.cloud, cloud) ||
       !identical(old.field, field) ||
       !identical(old.plan, plan) ||
-      old.pathShift != pathShift;
+      old.pathShift != pathShift ||
+      !listEquals(old.tags, tags);
 }
