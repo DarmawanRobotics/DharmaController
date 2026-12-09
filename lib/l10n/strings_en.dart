@@ -674,4 +674,18 @@ const stringsEn = <String, String>{
   'field_banner_stale': 'No safety scan data: the robot stops',
   'field_banner_off': 'Field off: avoid obstacles yourself',
   'field_banner_charging': 'Charging',
+  // the protective field's size, from the control beside the Field toggle
+  'field_size': 'Field size',
+  'field_size_margin': 'Front gap (AUTO)',
+  'field_size_remote_margin': 'Front gap (REMOTE)',
+  'field_size_lateral_margin': 'Side gap',
+  'field_size_yaw_margin': 'Turn gap',
+  'field_size_in_use': 'in use',
+  'field_size_apply': 'Apply',
+  'field_size_reset': 'Reset',
+  'field_size_asking': 'Asking the robot…',
+  'field_size_session': 'Applies until the app is closed',
+  'field_size_profile': 'The permanent sizes are in the robot profile.',
+  'field_size_low':
+      "Amber: under 0.05 m, where the scan ignores the robot's own legs beside the body.",
 };

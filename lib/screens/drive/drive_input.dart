@@ -136,7 +136,8 @@ class DriveInput {
       case GamepadButton.start:
         c.setMode(client.state.remote ? 'auto' : 'remote');
       case GamepadButton.back:
-        c.swapViews();
+        // Back closes the panel of the field's size first
+        c.fieldSizeShown ? c.closeFieldSize() : c.swapViews();
       case GamepadButton.dpadUp when !c.ptzShown:
         c.setGear(s.settings.gear + 1);
       case GamepadButton.dpadDown when !c.ptzShown:

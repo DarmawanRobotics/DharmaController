@@ -14,6 +14,7 @@ import '../../theme/theme.dart';
 import '../../widgets/map/map_viewport.dart';
 import '../../widgets/toast.dart';
 import 'battery_estimate.dart';
+import 'field_size_control.dart';
 import 'ptz_control.dart';
 import 'rejected_scans.dart';
 import 'robot_offer.dart';
@@ -54,6 +55,9 @@ class DriveController extends ChangeNotifier {
 
   /// The pan-tilt-zoom camera's speeds.
   late final ptz = PtzControl(s);
+
+  /// The protective field's size, in a panel beside the map ([toggleFieldSize]).
+  late final fieldSize = FieldSizeControl(s);
 
   /// The commands under way.
   final Set<String> busy = {};
@@ -133,6 +137,7 @@ class DriveController extends ChangeNotifier {
     s.video.removeListener(syncStreams);
     s.video.want(null, '');
     viewport.dispose();
+    fieldSize.dispose();
     super.dispose();
   }
 
@@ -142,11 +147,13 @@ class DriveController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Opens or closes the drawer with every action of the robot (the gait menu closes).
+  /// Opens or closes the drawer with every action of the robot (the gait menu and the panel of
+  /// the field's size close).
   void toggleActions() => _update(() {
     actionsOpen = !actionsOpen;
     gaitsOpen = false;
     if (!actionsOpen) advancedOpen = false;
+    fieldSize.close();
   });
 
   void closeActions() => _update(() {
@@ -157,11 +164,12 @@ class DriveController extends ChangeNotifier {
   /// Opens or closes the drawer's advanced part.
   void toggleAdvanced() => _update(() => advancedOpen = !advancedOpen);
 
-  /// Opens or closes the gait menu (the actions drawer closes).
+  /// Opens or closes the gait menu (the actions drawer and the panel of the field's size close).
   void toggleGaits() => _update(() {
     gaitsOpen = !gaitsOpen;
     actionsOpen = false;
     advancedOpen = false;
+    fieldSize.close();
   });
 
   void closeGaits() => _update(() => gaitsOpen = false);
@@ -174,8 +182,12 @@ class DriveController extends ChangeNotifier {
   /// Something the screen shows changed outside this class (the sticks).
   void refresh() => notifyListeners();
 
+  /// The map is the big view: as the driver set it, and always while the panel of the field's
+  /// size shows (the zones are what it changes).
+  bool get mapMain => s.settings.mainView == 'map' || fieldSizeShown;
+
   /// A PTZ camera's picture is the big view.
-  bool get ptzShown => s.settings.mainView != 'map' && (offer.camera?.ptz ?? false);
+  bool get ptzShown => !mapMain && (offer.camera?.ptz ?? false);
 
   /// The touch sticks drive: the phone is the controller (or a pad that is not there yet).
   bool get touchSticks => s.sticks.showTouch(s.settings);
@@ -386,6 +398,36 @@ class DriveController extends ChangeNotifier {
   /// The robot's own charging program has the robot: its field is off, and the map draws none of
   /// the field view it may still send.
   bool get fieldResting => client.state.dockLocked;
+
+  /// The robot takes `field_size` and offers its field view: the control beside the Field toggle
+  /// opens the panel of the field's size. Without it nothing of the field's size shows.
+  bool get offersFieldSize =>
+      layerToggles.contains(Layers.field) && (client.welcome?.has('field_size') ?? false);
+
+  /// The panel of the field's size shows: open, on a robot that offers it.
+  bool get fieldSizeShown => fieldSize.open && offersFieldSize;
+
+  /// Opens the panel of the field's size beside the map, or closes it. It is no page: the map
+  /// stays in view (the big one meanwhile) and its layers stay on; opening it switches the Field
+  /// layer on and closes the drawers.
+  void toggleFieldSize() {
+    if (fieldSize.open) {
+      closeFieldSize();
+      return;
+    }
+    if (!offersFieldSize) return;
+    HapticFeedback.selectionClick();
+    if (!layerOn(Layers.field)) s.settings.setLayer(s.settings.robot.id, Layers.field, true);
+    _update(() {
+      actionsOpen = false;
+      advancedOpen = false;
+      gaitsOpen = false;
+      fieldSize.show();
+    });
+  }
+
+  /// Closes the panel of the field's size (its close button, Back).
+  void closeFieldSize() => _update(fieldSize.close);
 
   /// Runs [name] and shows how it ended; [busyAs]: the name it is busy under (the robot action
   /// a `robot_command` carries), else [name]. [stateShows]: whether the robot's state shows
