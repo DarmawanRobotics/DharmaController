@@ -108,6 +108,24 @@ All notable changes to this app are written down here. The format follows
     raw `dock`), the sticks, AUTO / REMOTE, Berdiri, Duduk, the gaits and Ambil kendali are
     locked; the e-stop stays, and the banner warns that it aborts the charging program. After
     undocking: "Dorong stik atau tekan Berdiri untuk jalan".
+- A patrol from the dock, when the robot offers `dock_patrol` (the Dharma bridge runs it: leave
+  the dock, run the loaded route, dock again at the site's charging point):
+  - A toggle "Mulai & akhiri di dock" (Start & end at the dock; "Dari dock" on the bar) right
+    before Start, lit when on. It is on while the robot rests on the dock or charges; a tap sets
+    it for the next start only, and a start, a new session or another robot forgets that.
+  - With it on, Start switches to AUTO when needed and sends `dock_patrol` instead of
+    `nav_start`, with the charging lock, the confirmations and the refusals of any start; the
+    app never chains undock, start and dock itself.
+  - While it runs a banner shows its phase (Keluar dari dock, Menyiapkan patroli, Patroli,
+    Kembali ke dock, Docking), what it waits for and the route; the bar's End (`nav_stop`) ends
+    it in every phase, Pause and Resume show only while it patrols, and Start is off. The site
+    changes are off too, with the reason.
+  - Its end (Selesai di dock, Gagal with why, Dibatalkan) shows once, for 10 s, also when the
+    link was lost meanwhile; after Gagal or Dibatalkan it offers "Kembali ke dock" (`dock_start`).
+    An end found when a session starts shows nothing.
+  - After a lost link the app follows the robot's state and does not wait for the answer of
+    `dock_patrol`, which went with the old session.
+  - A robot without `dock_patrol` starts patrols as before.
 - The routes page shows the robot's answers itself (a load, delete or rename that failed); before,
   they only showed on the drive screen under it.
 

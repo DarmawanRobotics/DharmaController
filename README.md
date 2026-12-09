@@ -36,7 +36,9 @@ Drive it, see through its cameras, teach it a route and let it patrol.
 - **See.** Live camera over WebRTC, about 0.1 s behind, with AprilTags and people boxed on
   the picture. Pan, tilt and zoom on robots with a PTZ camera.
 - **Map.** Lidar, the route, the robot and its trail. Pinch, drag and twist.
-- **Patrol.** Record a route, mark stop points, then start, pause and resume the patrol.
+- **Patrol.** Record a route, mark stop points, then start, pause and resume the patrol. On a
+  robot with Dharma's docking, "Start & end at the dock" lets the robot leave its dock, run the
+  route and dock again by itself; End stops it wherever it is.
 - **Inspect.** The robot's AI looks at what it sees and reports findings; you choose what
   it looks for.
 - **Monitor.** Battery, link, localization, the robot's internet, CPU, GPU and temperature.
