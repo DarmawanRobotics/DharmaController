@@ -56,6 +56,7 @@ class SiteDetail extends StatelessWidget {
     this.runningLine,
     this.refusal,
     this.notice,
+    this.tags,
   });
 
   final SiteInfo site;
@@ -81,6 +82,9 @@ class SiteDetail extends StatelessWidget {
 
   /// What the last action here left undone (used, not localized at the start point), in words.
   final String? notice;
+
+  /// The active site's tags, under everything else; null for none.
+  final Widget? tags;
 
   @override
   Widget build(BuildContext context) {
@@ -135,6 +139,7 @@ class SiteDetail extends StatelessWidget {
                 _line(notice!, Palette.caution, key: const ValueKey('site-notice'), rows: 3),
               if (busy != null) _line(busy, Palette.caution, key: const ValueKey('site-busy')),
               if (site.active) ..._active(free) else ..._other(free),
+              if (site.active) ?tags,
             ],
           ),
         ),

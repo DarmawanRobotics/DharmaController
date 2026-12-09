@@ -123,7 +123,11 @@ class _Refusing extends CommandClient {
   final Map<String, String> refusals;
 
   @override
-  Future<CommandResult> command(String name, [Map<String, Object?> args = const {}]) {
+  Future<CommandResult> command(
+    String name, [
+    Map<String, Object?> args = const {},
+    Duration? timeout,
+  ]) {
     final refusal = refusals[name == 'robot_command' ? args['name'] : name];
     if (refusal == null) return super.command(name, args);
     asked.add((name, args));

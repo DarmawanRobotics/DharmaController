@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/services.dart';
@@ -13,6 +14,7 @@ import '../../widgets/toast.dart';
 import 'route_words.dart';
 import 'site_flows.dart';
 import 'sites_book.dart';
+import 'tag_flows.dart';
 import 'widgets/route_detail.dart';
 import 'widgets/route_name_dialog.dart';
 import 'widgets/route_row.dart';
@@ -41,7 +43,7 @@ class RoutesScreen extends StatefulWidget {
   State<RoutesScreen> createState() => _RoutesScreenState();
 }
 
-class _RoutesScreenState extends State<RoutesScreen> with SiteFlows {
+class _RoutesScreenState extends State<RoutesScreen> with SiteFlows, TagFlows {
   // Without sites: the robot's routes in one list.
   List<RouteInfo>? _routes;
   String? _error;
@@ -51,8 +53,8 @@ class _RoutesScreenState extends State<RoutesScreen> with SiteFlows {
   SitesBook? _book;
 
   /// What the page shows of the robot's state, with sites: why a site change would wait, how it
-  /// localizes, the site it maps, the active site.
-  Selected<(String?, String, String?, String?)>? _live;
+  /// localizes, the site it maps, the active site, its tags.
+  Selected<(String?, String, String?, String?, _Tags)>? _live;
 
   /// The active site the state said last: when it changes, everything is listed again.
   String? _lastSite;
@@ -94,7 +96,13 @@ class _RoutesScreenState extends State<RoutesScreen> with SiteFlows {
       _lastSite = _client.state.site;
       _live = Selected(_client, () {
         final state = _client.state;
-        return (siteBusyKey(state), state.localizationKind, state.mapping?.site, state.site);
+        return (
+          siteBusyKey(state),
+          state.localizationKind,
+          state.mapping?.site,
+          state.site,
+          _Tags(state.siteTags),
+        );
       })..addListener(_onLive);
     }
     // after the first frame: asking the robot marks the screen below busy, which rebuilds it
@@ -127,6 +135,8 @@ class _RoutesScreenState extends State<RoutesScreen> with SiteFlows {
     final site = _live!.value.$4;
     final was = _lastSite;
     _lastSite = site;
+    // another site's tags: what was said of the last one's goes
+    if (site != was) tagNotice = null;
     _rebuild();
     if (site != null && was != null && site != was) book.refresh();
   }
@@ -531,6 +541,7 @@ class _RoutesScreenState extends State<RoutesScreen> with SiteFlows {
       runningLine: what == 'use' ? t('site_switching', {'site': site.site}) : null,
       refusal: refusedSite == site.site ? refusal : null,
       notice: noticeSite == site.site ? notice : null,
+      tags: site.active ? tagList(enabled: running == null) : null,
       actions: site.active
           ? SiteActions(
               // shown, and off: the active site is neither renamed nor deleted
@@ -609,4 +620,18 @@ class _RoutesScreenState extends State<RoutesScreen> with SiteFlows {
       t: t,
     );
   }
+}
+
+/// The site's tags as the page compares them: by what they say (a state's list is new with every
+/// state).
+class _Tags {
+  const _Tags(this.tags);
+
+  final List<SiteTag>? tags;
+
+  @override
+  bool operator ==(Object other) => other is _Tags && listEquals(other.tags, tags);
+
+  @override
+  int get hashCode => Object.hashAll(tags ?? const []);
 }

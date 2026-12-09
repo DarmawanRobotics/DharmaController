@@ -69,7 +69,11 @@ class CommandClient extends TeleopClient {
   final asked = <(String, Map<String, Object?>)>[];
 
   @override
-  Future<CommandResult> command(String name, [Map<String, Object?> args = const {}]) {
+  Future<CommandResult> command(
+    String name, [
+    Map<String, Object?> args = const {},
+    Duration? timeout,
+  ]) {
     asked.add((name, args));
     return Future.value(const CommandResult(true, 'ok', null, true));
   }

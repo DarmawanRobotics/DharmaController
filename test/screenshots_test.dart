@@ -182,6 +182,7 @@ Future<CommandResult> _robot(
   Map<String, Object?> args = const {},
   String? label,
   bool quiet = false,
+  Duration? timeout,
 }) async {
   return switch (name) {
     'inspection_models' => const CommandResult(true, '', [

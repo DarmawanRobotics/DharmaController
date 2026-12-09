@@ -36,6 +36,10 @@ const stackCommands = {
   'mapping_stop',
   'rename_site',
   'delete_site',
+  // the active site's tags, one at a time: name, marker id and size
+  'record_tag',
+  'edit_tag',
+  'delete_tag',
   // charging from the site's charging point, and a patrol that starts and ends on the dock
   'mark_dock',
   'dock_start',

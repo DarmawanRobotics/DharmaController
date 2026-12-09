@@ -13,6 +13,7 @@ export 'neupan.dart';
 export 'path_shift.dart';
 export 'perception.dart';
 export 'robot_state.dart';
+export 'site_tags.dart';
 export 'sites.dart';
 export 'telemetry.dart';
 export 'welcome.dart';
