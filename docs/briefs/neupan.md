@@ -22,6 +22,8 @@ field stays on the robot as the last brake.
 - `solve_ms`: the last optimisation time (ms). Show it small; above 100 ms colour it amber.
 - `min_distance`: closest obstacle point to the body (m), `null` when none in range.
 - `ok`: false when the solver failed and the robot holds (show "NeuPAN: holding").
+- `lane` (added 2026-12-09, Dharma #82): m beside the route NeuPAN drives now, + = left; see
+  `path-shift.md` for how to show it.
 
 ## Command
 
