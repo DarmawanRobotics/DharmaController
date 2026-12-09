@@ -8,6 +8,19 @@ All notable changes to this app are written down here. The format follows
 
 ### Added
 
+- Tags per site from the app (the state's `tags`, `record_tag`, `edit_tag`, `delete_tag`;
+  docs/briefs/tag-record.md): under the active site on the sites page, a **Tag** list with each
+  tag's name, ID, size in cm, a "Dock" badge and "Tersimpan" or "Belum direkam". "Tambah tag"
+  asks for Nama, ID (0-586), Ukuran in cm of the black square and "Tag charger (dock)", checks
+  the robot's rules first (each error under its field), and records with **Rekam**, on only
+  while the robot is localized ("Lokalisasi dulu"); "Mencari tag…" spins while the robot looks,
+  up to 70 s. A row opens its edit sheet: rename, size, ID, dock (only what changed is sent) and
+  Hapus after "Hapus tag <name>?". Refusals show word for word; a tag declared but not recorded,
+  or no longer surveyed after an edit, shows a warning with "Rekam ulang". The map draws each
+  surveyed tag as a small square with a tick for its facing and its name. Every tag is
+  tag36h11: no family is asked for or sent.
+- A command may wait longer than the client's own timeouts for its answer (`record_tag`: 70 s).
+
 - Path shift on the route (the state's `path_shift`, Dharma #82): while the standard controller
   slides the robot beside its route to pass an obstacle, the drive screen shows a chip under the
   route's pill, "Geser 0.45 m kanan" (Shift 0.45 m right; "kiri", left, for +), amber while

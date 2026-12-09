@@ -268,7 +268,7 @@ before, no layer toggles, and asks for nothing new.
   none while `stale` or `off`. Points: level 1 amber (4 px), level 2 red (5 px) with a halo, level
   0 left to the live scan. Blind sectors: red hatched wedges from the robot out to 1.5 m, each
   centre ± `sector`/2, neighbours as one. Order: the map, the live scan, the trail, path shift's
-  lane and band, the route,
+  lane and band, the route, the site's tags,
   the zones, the blind wedges, the points, NeuPAN's plan (7), the robot on top. For 2 s after a
   view came its `state` counts over the state's `field` (a blind field: the view says `blind`
   where the state says `stale` for older handhelds). A banner says it: `limited` "Melambat: ada
@@ -451,6 +451,60 @@ repeated after the stop, and a late answer to it releases nothing on the handhel
     (`mapping_stop {"save": false}`, after a confirmation drawn as a deletion). It shows the
     robot's refusals in its own words, and greys out what the busy rule would refuse as far as
     the state tells.
+- **Tags of a site.** When the welcome's `commands` has `record_tag`, `edit_tag` or
+  `delete_tag` (docs/briefs/tag-record.md), the operator records the active site's AprilTags one
+  at a time from the sites page, by name, marker id and size; each site has its own. Every tag is
+  `tag36h11`: the handheld never asks for a family and never sends one.
+  - *State.* The state carries `"tags": [{"name": "Pintu lobby", "frame": "tag36h11:5", "id": 5,
+    "family": "tag36h11", "size": 0.162, "role": "", "surveyed": true, "x": 3.214, "y": -1.07,
+    "yaw": 1.571}, ...]`, the active site's tags sorted by name, at most 50, absent until the
+    robot knows them; it changes when a tag is recorded, edited or deleted and when another site
+    is loaded. `size` is the edge of the black square in m; `role` is `""` or `"dock"` (the
+    charger's tag, at most one per site); `surveyed` says the tag has a saved map pose, and only
+    then `x`, `y` (m, map frame) and `yaw` (rad, the way the printed tag faces) are there.
+    `frame` is the robot's own key: the handheld shows it nowhere and never sends it. Absent, the
+    handheld knows nothing of the site's tags; an empty list is none. An entry without a name,
+    a whole `id` or a numeric `size` is left out. (An older robot's `tags`, rows of an id and the
+    corners of a tag in the camera picture, are still read as before.)
+  - `record_tag {"name": "Pintu lobby", "id": 5, "size": 0.162, "role": "dock"}`: `name` 1-48
+    characters, no line break, no space at either end, unique in the site; `id` an integer
+    0..586 not used by another tag of the site; `size` m, 0.01..2.0; `role` optional (`""` or
+    `"dock"`; left out, a new tag has none and an old one keeps its own); `replace` optional
+    (true declares an existing name anew with another id or size; the handheld does not send it).
+    The robot waits up to 10 s for the tag to come into a camera's view (at most 4 m away), then
+    records it for 2 s, and answers only then, without `running` first: the handheld waits 70 s
+    for this answer (the client's per-command timeout, counted from the first send). Ok with a
+    message such as `Pintu lobby recorded as tag36h11:5 from 18 detections (0.4 cm, 0.3 deg)`
+    and `data` the saved tag (as in `tags`, plus `z`). `<name> declared but not recorded: <why>;
+    record_tag again to record it`: the tag stays in the list with `surveyed: false`. Refused
+    before anything: no active site, `not localized: localize first, a tag is saved as a map
+    pose`, a site change or another recording running, the name or id taken, a second dock tag,
+    an existing name with another id or size without `replace`, a bad arg.
+  - `edit_tag {"name": "Pintu lobby", "to": "Pintu depan"}`: `name` the tag, and any of `to` (a
+    new name, the pose kept), `id`, `size`, `role`. A new `id` or `size` clears the pose:
+    `<name> changed, not surveyed any more: record it again`. Refused: `no tag <name>`, `<to> is
+    the name of another tag`, the rules above.
+  - `delete_tag {"name": "Pintu depan"}` removes the tag and its pose from the site; refused with
+    `no tag <name>`. The older `record_tags` (every tag in view) stays; the handheld's page does
+    not use it for this.
+  - *The handheld.* Under the active site's tools, a **Tag** list (each control only when its
+    command is offered): per tag its name, `ID 5 · 16.2 cm`, a "Dock" badge for the charger's,
+    and "Tersimpan" (surveyed) or "Belum direkam"; "Belum ada tag" for an empty list. "Tambah tag"
+    opens a form: Nama, ID (0-586), Ukuran in cm (of the black square, sent as cm / 100 m), the
+    box "Tag charger (dock)", the hint "Arahkan kamera depan robot ke tag, jarak < 4 m", and
+    **Rekam**, on only while the state says it is localized (`localization` neither empty nor
+    `none`), else "Lokalisasi dulu" beside it. The form checks the rules above first, the name and
+    id against `tags` and one dock tag per site, each error under its field; nothing goes while
+    one is broken. While `record_tag` runs the form shows a spinner, "Mencari tag…", with Rekam
+    and Batal off. A tapped row opens its edit sheet (the same fields, Simpan, Hapus): Simpan sends
+    `edit_tag` with only what changed; Hapus asks "Hapus tag <name>?" first. Answers: a refusal
+    stays in the form or sheet word for word; an ok closes it and shows the robot's message; the
+    two answers above (declared but not recorded; changed, not surveyed any more) show as a warning
+    with "Rekam ulang", which sends `record_tag` again (the same arguments, or the tag's name, id
+    and size after the edit). The map draws each surveyed tag at `x`, `y`: a small violet square
+    turned the way it faces, a tick from its middle along `yaw`, and its name (the big map only);
+    above the route, below the field's zones and the robot, painted again only when `tags`
+    changes.
 - **Charging from the charging point.** When the welcome's `commands` has `dock_start`:
   `dock_start` (the robot walks to the charging point with its normal safety, turns to its
   heading, then starts the robot's own charging program and leaves it alone), `dock_stop` (the
