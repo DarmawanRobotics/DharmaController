@@ -37,8 +37,8 @@ Drive it, see through its cameras, teach it a route and let it patrol.
   the picture. Pan, tilt and zoom on robots with a PTZ camera.
 - **Map.** Lidar, the route, the robot and its trail. Pinch, drag and twist. On a robot that
   offers them: the map it builds as it goes, and its protective field (what slows or stops it),
-  each switched on or off on the map. Settings > Field sizes the protective field for the
-  session.
+  each switched on or off on the map. Settings > Field sizes the protective field, saved on
+  the robot permanently.
 - **Patrol.** Record a route, mark stop points, then start, pause and resume the patrol. On a
   robot with Dharma's docking, "Start & end at the dock" lets the robot leave its dock, run the
   route and dock again by itself; End stops it wherever it is. On a robot with NeuPAN, the patrol

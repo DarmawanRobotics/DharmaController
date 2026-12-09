@@ -677,7 +677,7 @@ const stringsId = <String, String>{
   'field_size_apply': 'Terapkan',
   'field_size_reset': 'Reset',
   'field_size_asking': 'Menunggu jawaban robot…',
-  'field_size_session': 'Berlaku sampai aplikasi ditutup',
+  'field_size_session': 'Tersimpan permanen di robot',
   'field_size_low':
       'Kuning: di bawah 0,05 m, tempat scan mengabaikan kaki robot sendiri di samping badan.',
 };

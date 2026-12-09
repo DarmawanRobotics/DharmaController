@@ -316,7 +316,7 @@ void main() {
       expect(_text(tester, 'field-size-lateral_margin-now'), '0.06 m');
       expect(_text(tester, 'field-size-yaw_margin-now'), '8.6°');
       final title = _rect(tester, find.text('Protective field size'));
-      final note = _rect(tester, find.text('Applies until the app is closed'));
+      final note = _rect(tester, find.text('Saved on the robot permanently'));
       expect(note.top, greaterThan(title.bottom));
       expect(note.bottom, lessThan(_rect(tester, _key('field-size-margin')).top));
       // the buttons at the card's end, a dialog's answers: Reset, then Terapkan
@@ -674,7 +674,7 @@ void main() {
     expect(tr('id', 'section_field'), 'Field');
     expect(tr('id', 'field_size_apply'), 'Terapkan');
     expect(tr('id', 'field_size_reset'), 'Reset');
-    expect(tr('id', 'field_size_session'), 'Berlaku sampai aplikasi ditutup');
-    expect(tr('en', 'field_size_session'), 'Applies until the app is closed');
+    expect(tr('id', 'field_size_session'), 'Tersimpan permanen di robot');
+    expect(tr('en', 'field_size_session'), 'Saved on the robot permanently');
   });
 }

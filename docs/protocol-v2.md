@@ -508,16 +508,16 @@ repeated after the stop, and a late answer to it releases nothing on the handhel
   `stop` (an obstacle stops it), `stale` or `blind` (no scan to trust), `off`. A robot that
   lists the `field` layer also sends what the field sees (the field view, "Layers").
 - **Protective field size.** `{"name": "field_size", "args": {"lateral_margin": 0.06}}` changes
-  the field's size for this session. The arguments are all optional, and only the ones given
+  the field's size, permanently. The arguments are all optional, and only the ones given
   change: `margin` (m, 0..2, the gap kept ahead of the body in AUTO), `remote_margin` (m, 0..2,
   the same in REMOTE), `lateral_margin` (m, 0..1, extra width beside the body, both sides) and
   `yaw_margin` (rad, 0..1, how far a turn stops short of a contact). `"args": {}` only reads
   them. The ok answer's `data` is always the four sizes after the command,
   `{"margin": 0.07, "remote_margin": 0.05, "lateral_margin": 0.06, "yaw_margin": 0.15}`; a
   refusal says why (an unknown name, not a number, out of range, the mux's own reason), and the
-  handheld shows it as the robot says it. The sizes last for the session: when it ends (the app
-  closed, the link lost for 3 s) the robot sets them back to what they were before its first
-  change. The permanent sizes are in the robot profile. The command is always in the welcome's
+  handheld shows it as the robot says it. The sizes are permanent (Dharma #74): the robot stores
+  them in `~/.dharma/tuning.yaml` and reads them at every start, so they outlast the session, the
+  app and a restart of the robot (the robot profile's sizes are only the defaults under them). The command is always in the welcome's
   `commands`; the field view's `settings` (6) say the sizes in use at any time, also after a
   change by someone else or a restart, and they are the truth, not what the handheld last sent.
   The handheld offers it only when the welcome lists `field_size` and the robot offers the
@@ -532,7 +532,7 @@ repeated after the stop, and a late answer to it releases nothing on the handhel
   sizes read at the opening that differ from those in use; both are off while the robot is
   asked, and the tab says it asks as the path controller's switch does. After an answer the tab
   shows the answer's `data` (the view's `settings` when they come), never what was sent, a
-  refusal in the robot's words, and that the sizes apply until the app is closed. A v1 session
+  refusal in the robot's words, and that the robot saves the sizes permanently. A v1 session
   gets no tab (no field layer).
 - **Path controller (NeuPAN).** A robot that can drive its routes with NeuPAN, which steers
   around an obstacle on the raw LiDAR points instead of stopping at it, lists the controllers it

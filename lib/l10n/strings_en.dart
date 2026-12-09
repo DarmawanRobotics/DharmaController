@@ -685,7 +685,7 @@ const stringsEn = <String, String>{
   'field_size_apply': 'Apply',
   'field_size_reset': 'Reset',
   'field_size_asking': 'Asking the robot…',
-  'field_size_session': 'Applies until the app is closed',
+  'field_size_session': 'Saved on the robot permanently',
   'field_size_low':
       "Amber: under 0.05 m, where the scan ignores the robot's own legs beside the body.",
 };

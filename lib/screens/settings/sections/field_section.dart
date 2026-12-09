@@ -12,8 +12,8 @@ import '../widgets/settings_page.dart';
 /// Field layer ([offeredBy]). Opening the tab reads the sizes. Each size has its name, the size in
 /// use, the change when there is one, and − and + a glove wide; Terapkan sends the changed sizes,
 /// Reset the ones read when the tab opened. It shows what the robot says it uses
-/// ([FieldSizeControl]), never what was sent, and a refusal in its words; the sizes last until
-/// the app is closed.
+/// ([FieldSizeControl]), never what was sent, and a refusal in its words; the robot keeps the
+/// sizes permanently.
 class FieldSection extends StatefulWidget {
   const FieldSection({super.key, required this.services});
 
@@ -65,7 +65,7 @@ class _FieldSectionState extends State<FieldSection> {
         return SettingsPage(
           title: t('field_size'),
           children: [
-            // this session only: the robot sets them back after it
+            // the robot keeps them: stored on it and read at every start
             Text(t('field_size_session'), style: Txt.small),
             const SizedBox(height: Gap.m),
             for (final name in FieldSize.names) _row(name),

@@ -229,8 +229,8 @@ All notable changes to this app are written down here. The format follows
   with a hint. "Terapkan" (Apply) sends the changed sizes only, "Reset" the sizes read at the
   opening; while the robot is asked the tab says so, and a refusal shows in the robot's words.
   The tab shows what the robot says it uses (the answer's `data`, the field view's new
-  `settings` when they come), never what was sent, and that the sizes apply until the app is
-  closed. Nothing of it shows on the drive screen. With the Field tab the settings' tabs are a
+  `settings` when they come), never what was sent, and that the robot saves the sizes
+  permanently (in its `~/.dharma/tuning.yaml`, read at every start). Nothing of it shows on the drive screen. With the Field tab the settings' tabs are a
   finger high where a glove's height does not fit (a G12); where even that does not fit (a
   Retroid) they scroll, and "Leave the robot" stays at the column's foot.
 
