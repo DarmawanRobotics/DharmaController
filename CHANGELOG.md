@@ -8,6 +8,16 @@ All notable changes to this app are written down here. The format follows
 
 ### Added
 
+- Path shift on the route (the state's `path_shift`, Dharma #82): while the standard controller
+  slides the robot beside its route to pass an obstacle, the drive screen shows a chip under the
+  route's pill, "Geser 0.45 m kanan" (Shift 0.45 m right; "kiri", left, for +), amber while
+  the robot still slides to its target and plain once there, "-" for a size the robot cannot
+  give. The map draws the lane as a dashed line beside the route from the robot 5 m ahead, in
+  the route's colour, fainter, over a faint band out to the limit on both sides. Nothing shows
+  from an older robot (no key), while path shift is not active, or on the route (offset 0).
+- NeuPAN's lane (`neupan.lane`): next to NeuPAN's figures, "NeuPAN 0.50 m kanan" (NeuPAN 0.50 m
+  right) while it drives beside the route; nothing while it is on it or the robot does not say.
+
 - The map's layers, on a robot whose welcome lists them in `layers` (protocol v2 only):
   - **Peta**: the map the robot builds from its registered clouds (`M_LM_NA_1`, type 5), grey
     under everything else, the higher points lighter. Each frame is the whole map: it replaces the

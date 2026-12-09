@@ -267,7 +267,8 @@ before, no layer toggles, and asks for nothing new.
   15 %, line 60 %) and the stop zone red (`#E5484D`, fill 20 %, line 70 %, stronger while `stop`);
   none while `stale` or `off`. Points: level 1 amber (4 px), level 2 red (5 px) with a halo, level
   0 left to the live scan. Blind sectors: red hatched wedges from the robot out to 1.5 m, each
-  centre ± `sector`/2, neighbours as one. Order: the map, the live scan, the trail and the route,
+  centre ± `sector`/2, neighbours as one. Order: the map, the live scan, the trail, path shift's
+  lane and band, the route,
   the zones, the blind wedges, the points, NeuPAN's plan (7), the robot on top. For 2 s after a
   view came its `state` counts over the state's `field` (a blind field: the view says `blind`
   where the state says `stale` for older handhelds). A banner says it: `limited` "Melambat: ada
@@ -551,6 +552,27 @@ repeated after the stop, and a late answer to it releases nothing on the handhel
   The drive screen shows `solve_ms` and `min_distance` small in its line along the bottom, amber
   above 100 ms, and "NeuPAN: holding" while `ok` is `false`. A robot whose welcome does not list
   `neupan` (an older bridge) sees the handheld as before: nothing of NeuPAN is shown or sent.
+  The `neupan` object also carries `lane` (m or `null`, Dharma #82): the line NeuPAN drives
+  beside the route now, **+ = left** of the route's direction, - = right. While it is a number
+  other than 0 the drive screen shows it next to NeuPAN's figures, "NeuPAN 0.50 m kanan"
+  (NeuPAN 0.50 m right), the size with two decimals.
+- **Path shift.** The standard controller's way past an obstacle on the loaded route: the robot
+  slides sideways off the route, passes and comes back. The state (not the welcome) carries
+  `"path_shift": {"active": true, "offset": -0.45, "target": -0.6, "limit": 0.8}` (Dharma #82):
+  `active`, true while path shift passes obstacles on the route (false with no route loaded and
+  under NeuPAN, which avoids by itself, see `neupan.lane`); `offset`, how far the robot is off
+  the route now, m, **+ = left** of the route's direction, - = right, 0 between passes;
+  `target`, the offset it slides to; `limit`, the furthest it may go (0.8 m on the S10, 1.5 m
+  while it searches a way around; 0 while not active). A number the robot cannot give is
+  `null`; an older robot sends no key. The handheld shows nothing without the key (or with one
+  that is no object), nor while `active` is false or `offset` is 0. Otherwise, on the drive
+  screen under the pill of what the route does, a chip "Geser 0.45 m kanan" (Shift 0.45 m
+  right; "kiri", left, for +), the size with two decimals and "-" for a `null` offset; amber
+  while `target` differs from `offset` (still sliding), plain once they match. On the map a
+  dashed line parallel to the loaded route at `offset`, from the robot's place on the route 5 m
+  ahead, in the route's colour at lower opacity, over a faint band out to `limit` on both sides;
+  drawn with the route, above the scan and below the field's zones. The chip and the map change
+  only when `path_shift` does, not with every state.
 - **NeuPAN's plan (7).** While NeuPAN drives a route the robot sends the poses it plans ahead,
   about 10 times a second: 10-20 of them, float32 x, y pairs in m, little-endian, in the map
   frame, as segments (6) under cause periodic. A frame is used only whole; an empty one clears
