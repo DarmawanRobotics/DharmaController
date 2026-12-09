@@ -688,9 +688,13 @@ const stringsEn = <String, String>{
   'field_size_yaw_margin': 'Turn gap',
   'field_size_in_use': 'in use',
   'field_size_apply': 'Apply',
-  'field_size_reset': 'Reset',
+  'field_size_reset': 'Reset to profile',
+  'field_size_reset_title': 'Reset to the robot profile?',
+  'field_size_reset_body': "The sizes saved on the robot are removed. The robot profile's sizes apply after Dharma restarts; until then the sizes in use stay.",
+  'field_size_reset_note': 'Back to the robot profile after Dharma restarts',
   'field_size_asking': 'Asking the robot…',
-  'field_size_session': 'Saved on the robot permanently',
+  'field_size_saved': 'Saved on the robot',
+  'field_size_unsaved': 'Applies now, NOT saved',
   'field_size_low':
       "Amber: under 0.05 m, where the scan ignores the robot's own legs beside the body.",
   // the active site's tags: recorded one at a time, by name, marker id and size

@@ -4,6 +4,7 @@ import '../../../app/services.dart';
 import '../../../net/teleop_client.dart';
 import '../../../protocol/messages.dart';
 import '../../../theme/theme.dart';
+import '../../../widgets/confirm_dialog.dart';
 import '../../../widgets/select.dart';
 import '../field_size_control.dart';
 import '../widgets/settings_page.dart';
@@ -11,9 +12,10 @@ import '../widgets/settings_page.dart';
 /// Field: the protective field's size (`field_size`), on a robot that takes it and offers the
 /// Field layer ([offeredBy]). Opening the tab reads the sizes. Each size has its name, the size in
 /// use, the change when there is one, and − and + a glove wide; Terapkan sends the changed sizes,
-/// Reset the ones read when the tab opened. It shows what the robot says it uses
-/// ([FieldSizeControl]), never what was sent, and a refusal in its words; the robot keeps the
-/// sizes permanently.
+/// Reset ke profil, after asking, removes the saved ones (`{"reset": true}`). It shows what the
+/// robot says it uses ([FieldSizeControl]), never what was sent, a refusal in its words, sizes
+/// that apply but were not saved, and that a reset takes effect after Dharma restarts; the robot
+/// keeps the sizes permanently.
 class FieldSection extends StatefulWidget {
   const FieldSection({super.key, required this.services});
 
@@ -66,7 +68,7 @@ class _FieldSectionState extends State<FieldSection> {
           title: t('field_size'),
           children: [
             // the robot keeps them: stored on it and read at every start
-            Text(t('field_size_session'), style: Txt.small),
+            Text(t('field_size_saved'), style: Txt.small),
             const SizedBox(height: Gap.m),
             for (final name in FieldSize.names) _row(name),
             if (low)
@@ -74,6 +76,22 @@ class _FieldSectionState extends State<FieldSection> {
                 t('field_size_low'),
                 key: const ValueKey('field-size-low'),
                 style: Txt.small.copyWith(color: Palette.caution),
+              ),
+            if (_f.unsaved case final message?)
+              _notice(
+                'field-size-unsaved',
+                Icons.warning_amber_rounded,
+                Palette.caution,
+                t('field_size_unsaved'),
+                message,
+              ),
+            if (_f.resetNote case final message?)
+              _notice(
+                'field-size-reset-note',
+                Icons.info_outline_rounded,
+                Palette.auto,
+                t('field_size_reset_note'),
+                message,
               ),
             const SizedBox(height: Gap.m),
             _actions(),
@@ -169,6 +187,47 @@ class _FieldSectionState extends State<FieldSection> {
     ),
   );
 
+  /// What the last answer said beyond the sizes: an icon in [color], [title] and under it the
+  /// robot's [message] word for word (none when it said nothing).
+  Widget _notice(String key, IconData icon, Color color, String title, String message) => Padding(
+    key: ValueKey(key),
+    padding: const EdgeInsets.only(top: Gap.s),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, size: 18, color: color),
+        const SizedBox(width: Gap.s),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: Txt.small.copyWith(color: color, fontWeight: FontWeight.w700),
+              ),
+              if (message.isNotEmpty)
+                Text(message, key: ValueKey('$key-message'), style: Txt.small),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+
+  /// Reset ke profil: asks first, then the robot removes the saved sizes.
+  Future<void> _reset() async {
+    final ok = await confirmAction(
+      context,
+      title: t('field_size_reset_title'),
+      body: t('field_size_reset_body'),
+      action: t('field_size_reset'),
+      cancel: t('cancel'),
+      icon: Icons.restart_alt_rounded,
+      actionKey: const ValueKey('field-size-reset-confirm'),
+    );
+    if (ok && mounted) _f.resetToProfile();
+  }
+
   /// − or + of [name], a glove's square.
   Widget _step(String name, String label, {required bool up, required bool enabled}) => Tooltip(
     message: '$label ${up ? '+' : '−'}',
@@ -184,7 +243,7 @@ class _FieldSectionState extends State<FieldSection> {
   );
 
   /// At the card's end: the robot asked (the path controller's hint) or its refusal in its words,
-  /// then Reset and Terapkan as a dialog's answers, a glove high.
+  /// then Reset ke profil and Terapkan as a dialog's answers, a glove high.
   Widget _actions() {
     final refusal = _f.refusal;
     return Row(
@@ -210,7 +269,7 @@ class _FieldSectionState extends State<FieldSection> {
         OutlinedButton.icon(
           key: const ValueKey('field-size-reset'),
           style: OutlinedButton.styleFrom(minimumSize: const Size(112, Hit.glove)),
-          onPressed: _f.canReset ? _f.reset : null,
+          onPressed: _f.canReset ? _reset : null,
           icon: const Icon(Icons.restart_alt_rounded, size: 18),
           label: Text(t('field_size_reset')),
         ),

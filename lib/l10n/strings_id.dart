@@ -680,9 +680,13 @@ const stringsId = <String, String>{
   'field_size_yaw_margin': 'Jarak putar',
   'field_size_in_use': 'dipakai',
   'field_size_apply': 'Terapkan',
-  'field_size_reset': 'Reset',
+  'field_size_reset': 'Reset ke profil',
+  'field_size_reset_title': 'Reset ke profil robot?',
+  'field_size_reset_body': 'Ukuran yang tersimpan di robot dihapus. Ukuran profil robot berlaku setelah Dharma restart; sampai saat itu ukuran yang dipakai tetap.',
+  'field_size_reset_note': 'Kembali ke profil robot setelah Dharma restart',
   'field_size_asking': 'Menunggu jawaban robot…',
-  'field_size_session': 'Tersimpan permanen di robot',
+  'field_size_saved': 'Tersimpan di robot',
+  'field_size_unsaved': 'Berlaku sekarang, TIDAK tersimpan',
   'field_size_low':
       'Kuning: di bawah 0,05 m, tempat scan mengabaikan kaki robot sendiri di samping badan.',
   // tag situs aktif: direkam satu per satu, dengan nama, ID marker dan ukuran

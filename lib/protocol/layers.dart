@@ -85,6 +85,7 @@ class FieldSize {
     required this.lateralMargin,
     required this.yawMargin,
     this.inRemote,
+    this.saved,
   });
 
   /// The sizes by their names, as `field_size`'s arguments and the robot's JSON say them.
@@ -95,13 +96,14 @@ class FieldSize {
     if (json is! Map) return null;
     final sizes = [for (final name in names) asNum(json[name])];
     if (sizes.contains(null)) return null;
-    final inRemote = json['in_remote'];
+    final inRemote = json['in_remote'], saved = json['saved'];
     return FieldSize(
       margin: sizes[0]!,
       remoteMargin: sizes[1]!,
       lateralMargin: sizes[2]!,
       yawMargin: sizes[3]!,
       inRemote: inRemote is bool ? inRemote : null,
+      saved: saved is bool ? saved : null,
     );
   }
 
@@ -119,6 +121,11 @@ class FieldSize {
   /// not say (the answer's data).
   final bool? inRemote;
 
+  /// The answer's data: false when the sizes apply now but the robot could not save them (they
+  /// are lost at the next restart), true when saved; null when it does not say (a read, the field
+  /// view, an older robot).
+  final bool? saved;
+
   /// The size named [name] ([names]).
   double operator [](String name) => switch (name) {
     'margin' => margin,
@@ -135,6 +142,7 @@ class FieldSize {
     lateralMargin: lateralMargin,
     yawMargin: yawMargin,
     inRemote: inRemote,
+    saved: saved,
   );
 }
 

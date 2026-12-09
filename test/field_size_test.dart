@@ -126,9 +126,10 @@ bool _enabled(WidgetTester tester, String key) {
   };
 }
 
-/// Taps [key] (scrolled into the card's view first) and lets the answer come.
+/// Taps [key] (scrolled into the card's view first, laid out there) and lets the answer come.
 Future<void> _tap(WidgetTester tester, String key) async {
   await tester.ensureVisible(_key(key));
+  await tester.pump();
   await tester.tap(_key(key));
   await tester.pump();
 }
@@ -180,8 +181,13 @@ void main() {
 
       // the answer's data: the four sizes, no in_remote
       final data = FieldSize.fromJson(_sizes)!;
-      expect((data.lateralMargin, data.inRemote), (0.06, null));
+      expect((data.lateralMargin, data.inRemote, data.saved), (0.06, null, null));
       expect(data.withInRemote(true).inRemote, isTrue);
+      // saved or not, when it says; anything else is unsaid
+      expect(FieldSize.fromJson({..._sizes, 'saved': true})!.saved, isTrue);
+      final unsaved = FieldSize.fromJson({..._sizes, 'saved': false})!;
+      expect((unsaved.saved, unsaved.withInRemote(true).saved), (false, false));
+      expect(FieldSize.fromJson({..._sizes, 'saved': 'no'})!.saved, isNull);
     });
 
     test('field_size is the stack\'s, never a robot action', () {
@@ -316,7 +322,7 @@ void main() {
       expect(_text(tester, 'field-size-lateral_margin-now'), '0.06 m');
       expect(_text(tester, 'field-size-yaw_margin-now'), '8.6°');
       final title = _rect(tester, find.text('Protective field size'));
-      final note = _rect(tester, find.text('Saved on the robot permanently'));
+      final note = _rect(tester, find.text('Saved on the robot'));
       expect(note.top, greaterThan(title.bottom));
       expect(note.bottom, lessThan(_rect(tester, _key('field-size-margin')).top));
       // the buttons at the card's end, a dialog's answers: Reset, then Terapkan
@@ -325,7 +331,7 @@ void main() {
       expect(reset.top, greaterThan(_rect(tester, _key('field-size-yaw_margin')).bottom));
       expect(apply.left, greaterThan(reset.right));
       expect(find.text('Apply'), findsOneWidget);
-      expect(find.text('Reset'), findsOneWidget);
+      expect(find.text('Reset to profile'), findsOneWidget);
       await tester.pump(const Duration(seconds: 3));
       expect(robot.count('field_size'), 1, reason: 'nothing but the read');
 
@@ -390,38 +396,122 @@ void main() {
       expect(_enabled(tester, 'field-size-margin-down'), isTrue);
     });
 
-    testWidgets('Reset sends the sizes read at the opening that differ from those in use', (
+    testWidgets('saved false: the sizes apply with a warning and the robot\'s message; saved true '
+        'or unsaid: none', (tester) async {
+      final (_, robot) = await _settings(tester);
+      expect(_key('field-size-unsaved'), findsNothing);
+      const why = 'protective field size set, not saved: tuning file is read-only';
+      robot.answers['field_size'] = SiteRobot.ok(why, {
+        ..._sizes,
+        'lateral_margin': 0.05,
+        'saved': false,
+      });
+      await _tap(tester, 'field-size-lateral_margin-down');
+      await _tap(tester, 'field-size-apply');
+      expect(robot.last('field_size'), {'lateral_margin': 0.05});
+      expect(_key('field-size-unsaved'), findsOneWidget);
+      expect(find.text('Applies now, NOT saved'), findsOneWidget);
+      expect(_text(tester, 'field-size-unsaved-message'), why);
+      // the sizes still come from the data
+      expect(_text(tester, 'field-size-lateral_margin-now'), '0.05 m');
+      expect(_key('field-size-refused'), findsNothing);
+      // above the buttons, under the sizes
+      expect(
+        _rect(tester, _key('field-size-unsaved')).top,
+        greaterThanOrEqualTo(_rect(tester, _key('field-size-yaw_margin')).bottom),
+      );
+      expect(
+        _rect(tester, _key('field-size-unsaved')).bottom,
+        lessThan(_rect(tester, _key('field-size-apply')).top),
+      );
+
+      // saved: the warning goes
+      robot.answers['field_size'] = SiteRobot.ok('protective field size set and saved', {
+        ..._sizes,
+        'saved': true,
+      });
+      await _tap(tester, 'field-size-lateral_margin-up');
+      await _tap(tester, 'field-size-apply');
+      expect(_key('field-size-unsaved'), findsNothing);
+      expect(_text(tester, 'field-size-lateral_margin-now'), '0.06 m');
+
+      // unsaid (an older robot): none either
+      robot.answers['field_size'] = SiteRobot.ok(why, {..._sizes, 'saved': false});
+      await _tap(tester, 'field-size-margin-up');
+      await _tap(tester, 'field-size-apply');
+      expect(_key('field-size-unsaved'), findsOneWidget);
+      robot.answers['field_size'] = SiteRobot.ok('protective field size set', _sizes);
+      await _tap(tester, 'field-size-margin-up');
+      await _tap(tester, 'field-size-apply');
+      expect(_key('field-size-unsaved'), findsNothing);
+    });
+
+    testWidgets('Reset to profile asks first: cancel sends nothing, confirm sends {"reset": true} '
+        'alone; the answer says the profile is back after a restart, the sizes stay', (
       tester,
     ) async {
       final (_, robot) = await _settings(tester);
-      expect(_enabled(tester, 'field-size-reset'), isFalse, reason: 'nothing differs');
-      // a change applied, and another handheld's: the robot says what is in use now
-      for (var i = 0; i < 3; i++) {
-        await _tap(tester, 'field-size-lateral_margin-down');
-      }
-      robot.answers['field_size'] = SiteRobot.ok('protective field size set', {
+      // not tied to what was read: on from the start, nothing differs
+      expect(_enabled(tester, 'field-size-reset'), isTrue);
+      await _tap(tester, 'field-size-reset');
+      await tester.pumpAndSettle();
+      expect(find.text('Reset to the robot profile?'), findsOneWidget);
+      expect(find.byKey(const ValueKey('field-size-reset-confirm')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('confirm-cancel')));
+      await tester.pumpAndSettle();
+      expect(find.text('Reset to the robot profile?'), findsNothing);
+      expect(robot.count('field_size'), 1, reason: 'cancelled: only the read');
+
+      // a change waiting goes with the reset, the sizes in use stay until Dharma restarts
+      await _tap(tester, 'field-size-margin-up');
+      const done = "saved sizes removed: the robot profile's apply after Dharma restarts";
+      robot.answers['field_size'] = SiteRobot.ok(done, _sizes);
+      await _tap(tester, 'field-size-reset');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('field-size-reset-confirm')));
+      await tester.pumpAndSettle();
+      expect(robot.count('field_size'), 2);
+      expect(robot.last('field_size'), {'reset': true});
+      expect(_key('field-size-reset-note'), findsOneWidget);
+      expect(find.text('Back to the robot profile after Dharma restarts'), findsOneWidget);
+      expect(_text(tester, 'field-size-reset-note-message'), done);
+      expect(_text(tester, 'field-size-margin-now'), '0.07 m');
+      expect(_key('field-size-margin-edit'), findsNothing);
+      expect(_enabled(tester, 'field-size-reset'), isTrue, reason: 'again, if asked');
+
+      // an answer without data: the sizes in use stay as they were
+      robot.answers['field_size'] = SiteRobot.ok(done);
+      await _tap(tester, 'field-size-reset');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('field-size-reset-confirm')));
+      await tester.pumpAndSettle();
+      expect(_text(tester, 'field-size-lateral_margin-now'), '0.06 m');
+      expect(_key('field-size-reset-note'), findsOneWidget);
+
+      // a change applied after it: the note goes
+      await _tap(tester, 'field-size-margin-up');
+      robot.answers['field_size'] = SiteRobot.ok('protective field size set and saved', {
         ..._sizes,
-        'lateral_margin': 0.03,
+        'margin': 0.08,
+        'saved': true,
       });
       await _tap(tester, 'field-size-apply');
-      expect(_text(tester, 'field-size-lateral_margin-now'), '0.03 m');
-      expect(_enabled(tester, 'field-size-reset'), isTrue);
-      robot.fieldView.value = _view({..._sizes, 'lateral_margin': 0.03, 'yaw_margin': 0.3});
-      await tester.pump();
+      expect(_key('field-size-reset-note'), findsNothing);
+    });
 
-      robot.answers['field_size'] = SiteRobot.ok('protective field size set', _sizes);
+    testWidgets('a refused Reset to profile shows word for word, no note', (tester) async {
+      final (_, robot) = await _settings(tester);
+      const why = 'cannot remove the saved sizes: permission denied';
+      robot.answers['field_size'] = SiteRobot.refused(why);
       await _tap(tester, 'field-size-reset');
-      expect(robot.last('field_size'), {'lateral_margin': 0.06, 'yaw_margin': 0.15});
-      expect(_text(tester, 'field-size-lateral_margin-now'), '0.06 m');
-      expect(_enabled(tester, 'field-size-reset'), isFalse);
-
-      // opened again with a field view here: the view is what was read, not the answer after it
-      robot.fieldView.value = _view({..._sizes, 'margin': 0.1});
-      await _openTab(tester, 'display');
-      await _openTab(tester, 'field');
-      expect(_text(tester, 'field-size-margin-now'), '0.07 m', reason: 'the answer came after');
-      await _tap(tester, 'field-size-reset');
-      expect(robot.last('field_size'), {'margin': 0.1});
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('field-size-reset-confirm')));
+      await tester.pumpAndSettle();
+      expect(robot.last('field_size'), {'reset': true});
+      expect(find.text(why), findsOneWidget);
+      expect(_key('field-size-refused'), findsOneWidget);
+      expect(_key('field-size-reset-note'), findsNothing);
+      expect(_text(tester, 'field-size-margin-now'), '0.07 m');
     });
 
     testWidgets('a refusal shows word for word; the buttons and the steps are off while the robot '
@@ -471,7 +561,7 @@ void main() {
       expect(find.text('the field is not running'), findsOneWidget);
       expect(_text(tester, 'field-size-margin-now'), '–');
       expect(_enabled(tester, 'field-size-margin-up'), isFalse);
-      expect(_enabled(tester, 'field-size-reset'), isFalse);
+      expect(_enabled(tester, 'field-size-reset'), isTrue, reason: 'not tied to the sizes');
     });
 
     testWidgets('it shows what the robot says, never what was sent: the answer\'s data, then the '
@@ -615,7 +705,7 @@ void main() {
             );
             expect(tester.takeException(), isNull);
             expect(find.text(s.t('field_size')), findsOneWidget);
-            expect(find.text(s.t('field_size_session')), findsOneWidget);
+            expect(find.text(s.t('field_size_saved')), findsOneWidget);
             final screen = Offset.zero & (size / 2);
             // every tab a finger high at least, leaving the robot in view
             for (final tile in find.byType(TabTile).evaluate()) {
@@ -647,7 +737,35 @@ void main() {
             }
             await expectLater(tester, meetsGuideline(const TapTargets()));
 
+            // applied but not saved: the warning with the robot's message
+            robot.answers['field_size'] = SiteRobot.ok(
+              'protective field size set, not saved: [Errno 30] Read-only file system: '
+              "'/home/dharma/.dharma/tuning.yaml'",
+              {..._sizes, 'lateral_margin': 0.04, 'saved': false},
+            );
+            await _tap(tester, 'field-size-apply');
+            expect(_key('field-size-unsaved'), findsOneWidget);
+            expect(tester.takeException(), isNull);
+            await expectLater(tester, meetsGuideline(const TapTargets()));
+
+            // Reset to profile: the question, then the note after a restart
+            robot.answers['field_size'] = SiteRobot.ok(
+              "saved sizes removed: the robot profile's apply after Dharma restarts",
+              _sizes,
+            );
+            await _tap(tester, 'field-size-reset');
+            await tester.pumpAndSettle();
+            expect(find.text(s.t('field_size_reset_title')), findsOneWidget);
+            expect(tester.takeException(), isNull);
+            await expectLater(tester, meetsGuideline(const TapTargets()));
+            await tester.tap(find.byKey(const ValueKey('field-size-reset-confirm')));
+            await tester.pumpAndSettle();
+            expect(_key('field-size-reset-note'), findsOneWidget);
+            expect(tester.takeException(), isNull);
+            await expectLater(tester, meetsGuideline(const TapTargets()));
+
             // the robot asked, then its refusal beside the buttons
+            await _tap(tester, 'field-size-yaw_margin-up');
             final held = robot.hold('field_size');
             await _tap(tester, 'field-size-apply');
             expect(find.text(s.t('field_size_asking')), findsOneWidget);
@@ -667,14 +785,19 @@ void main() {
   test('its words in both languages, the brief\'s in Indonesian', () {
     bool ours(String key) => key.startsWith('field_size') || key == 'section_field';
     final en = stringsEn.keys.where(ours).toSet();
-    expect(en, hasLength(12));
+    expect(en, hasLength(16));
     expect(stringsId.keys.where(ours).toSet(), en);
     expect(tr('id', 'field_size'), 'Ukuran field pengaman');
     expect(tr('en', 'field_size'), 'Protective field size');
     expect(tr('id', 'section_field'), 'Field');
     expect(tr('id', 'field_size_apply'), 'Terapkan');
-    expect(tr('id', 'field_size_reset'), 'Reset');
-    expect(tr('id', 'field_size_session'), 'Tersimpan permanen di robot');
-    expect(tr('en', 'field_size_session'), 'Saved on the robot permanently');
+    expect(tr('id', 'field_size_reset'), 'Reset ke profil');
+    expect(tr('en', 'field_size_reset'), 'Reset to profile');
+    expect(tr('id', 'field_size_saved'), 'Tersimpan di robot');
+    expect(tr('en', 'field_size_saved'), 'Saved on the robot');
+    expect(tr('id', 'field_size_unsaved'), 'Berlaku sekarang, TIDAK tersimpan');
+    expect(tr('en', 'field_size_unsaved'), 'Applies now, NOT saved');
+    expect(tr('id', 'field_size_reset_note'), 'Kembali ke profil robot setelah Dharma restart');
+    expect(tr('en', 'field_size_reset_note'), 'Back to the robot profile after Dharma restarts');
   });
 }
