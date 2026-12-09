@@ -8,6 +8,29 @@ All notable changes to this app are written down here. The format follows
 
 ### Added
 
+- Tags in view and localizing from a tag (the state's `tags_seen`, `localize`, Dharma #87;
+  docs/briefs/tag-record.md): while a camera sees tags of the site, the drive screen shows a
+  chip "Tag: Test" under the route's pill, the names only (never an id, frame or family), cut
+  short when long; the map rings each surveyed tag in view, fills it stronger and names it, on
+  the small map too. Beside the chip, and on the sites page's tag list, **Lokalisasi tag** sends
+  `localize` without arguments: the robot localizes once from the most precise known tag in view
+  and its answer shows as it says it (ok, or a refusal such as `no usable tag: ...`). Offered only
+  while a tag is in view and the robot offers `localize`; nothing localizes from a tag by the app
+  otherwise.
+- Tag localization mode in Settings > Patrol (`tag_localization`, on a robot that offers it):
+  **Manual** (tags localize the robot only on Lokalisasi tag) or **Auto** (any tag in view
+  localizes and corrects the robot by itself), read with `tag_localization {}` when the tab
+  opens and sent as `{"mode": "manual"}` / `{"mode": "auto"}`; neither is marked while the robot
+  says `mixed`, with a note. Refusals show word for word; the robot keeps the mode.
+- Tag rows (Dharma #86): "Terekam" with the tag's x, y in m, or "Belum direkam"; a **Rekam
+  ulang** per row sends `record_tag` with the tag's name, id and size and `"replace": true`,
+  after "Posisi lama dihapus, lalu tag direkam ulang?" for a surveyed tag. An entry of an older
+  tags file (id -1, size 0) shows "-" for its id and size and **Rekam tag**, the form with its
+  name and the id in its frame; its edit sheet changes only the name and the dock role. A name
+  declared otherwise (`... : replace declares it anew`) asks "Ganti tag ini?" and sends the
+  same tag again with `"replace": true`. The localization source names the tag the robot is
+  localized from ("Tag Lobby door" for `tag:tag36h11:5`) in the status bar and over the tag list.
+
 - Tags per site from the app (the state's `tags`, `record_tag`, `edit_tag`, `delete_tag`;
   docs/briefs/tag-record.md): under the active site on the sites page, a **Tag** list with each
   tag's name, ID, size in cm, a "Dock" badge and "Tersimpan" or "Belum direkam". "Tambah tag"
@@ -258,6 +281,19 @@ All notable changes to this app are written down here. The format follows
   Retroid) they scroll, and "Leave the robot" stays at the column's foot.
 
 ### Changed
+
+- Tags (docs/briefs/tag-record.md, Dharma #86): `tags` no longer comes with every state, so the
+  client keeps the session's last list (a state with `tags` replaces it, one without leaves it)
+  and forgets it when the session ends; until the first one the list reads "Tag belum
+  tersedia". The tag page shows only when the robot offers `record_tag`, `edit_tag` and
+  `delete_tag`. `record_tag` waits up to 90 s (was 70 s); the form shows the family as the fixed
+  label `tag36h11`, "ukur sisi kotak hitam, bukan kertasnya" under Ukuran, that the robot must
+  see the tag (at most 4 m, not too oblique) and stand still, "Mencari tag... maks 10 detik"
+  while it waits, and enables Rekam only with an active site and a localized robot. A name may
+  not look like a frame (`tag36h11:9`) or be another tag's frame. The edit sheet warns that
+  another id or size clears the survey. "Tersimpan" is now "Terekam". A kept-not-recorded
+  answer for a tag surveyed before (`not recorded again, its previous pose stays: ...`) offers
+  Rekam ulang too, with `"replace": true` when the robot is localized from that tag.
 
 - Settings > Field follows the robot's saved field size (docs/briefs/field-size.md, Dharma
   #74): the note reads "Tersimpan di robot" (Saved on the robot). An answer whose `data` says
