@@ -8,6 +8,29 @@ All notable changes to this app are written down here. The format follows
 
 ### Added
 
+- The map's layers, on a robot whose welcome lists them in `layers` (protocol v2 only):
+  - **Peta**: the map the robot builds from its registered clouds (`M_LM_NA_1`, type 5), grey
+    under everything else, the higher points lighter. Each frame is the whole map: it replaces the
+    one before (also when the robot re-anchors it), an empty one clears it, and one that comes
+    incomplete leaves the map before. No map comes while the robot is not localized.
+  - **LiDAR**: the live scan as before, now switched per robot too.
+  - **Field**: the protective field's view (`M_FV_NA_1`, type 6), robot frame, over the robot as
+    it stands now (around it when not localized): the zones (green while the way is clear, else
+    the limited zone yellow and the stop zone red), the obstacles that slow (amber) and stop (red)
+    the robot, and the directions its sensors miss as red hatched wedges. A banner says what the
+    field does: slowing down, stopping, sensors that miss some directions (and what the robot
+    does about it in AUTO and in REMOTE), no safety scan, field off; "Charging", and no zones,
+    while the robot's own charging program runs. The view's word counts over the state's for 2 s
+    after a view came (`blind` where the state says `stale`).
+  - Three toggles under the map's buttons, all on by default and kept per robot; a robot that
+    does not list a layer gets no toggle of it (no Peta without FAST-LIO). A layer switched on
+    that the robot says waits or is unavailable (the state's `layers`) gets a small note under
+    them, e.g. "Peta belum tersedia: belum terlokalisasi".
+  - The layers are asked for with the stream keys `map` and `field`, and are off while a page
+    covers the drive screen. The session open asks for them once the same robot offered them in
+    this run of the app; else a stream selection asks right after the welcome.
+  - An older bridge (no `layers`) and a v1 session get exactly the streams of before and show
+    no toggles: v1 has no stream for the map or the field view.
 - Sites (one per mall: its map, its tags, its charging point and its routes), when the robot
   offers `list_sites` (the Dharma bridge from DarmawanRobotics/Dharma#63 on). The routes page
   becomes "Situs & rute" (Sites & routes):
