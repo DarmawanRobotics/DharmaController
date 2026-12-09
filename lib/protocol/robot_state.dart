@@ -48,6 +48,7 @@ class RobotState {
     this.field,
     this.speedScale,
     this.docking,
+    this.dockPatrol,
     this.site,
     this.mapping,
     this.tags = const [],
@@ -100,6 +101,7 @@ class RobotState {
       field: json['field'] is String ? json['field'] as String : null,
       speedScale: asNum(json['speed_scale']),
       docking: DockingStatus.fromJson(json['docking']),
+      dockPatrol: DockPatrol.fromJson(json['dock_patrol']),
       site: json['site'] is String ? json['site'] as String : null,
       mapping: MappingState.fromJson(json['mapping']),
       tags: tagsFrom(json['tags']),
@@ -147,6 +149,10 @@ class RobotState {
   /// Charging from the charging point; null on a robot without the docking.
   final DockingStatus? docking;
 
+  /// The last patrol from the dock since the bridge started, running or ended; null before one
+  /// ran, and on a robot without it.
+  final DockPatrol? dockPatrol;
+
   /// The active site (one place the robot works, a mall): its routes are the ones recorded,
   /// listed and loaded. Empty when none is active; null from a robot without sites.
   final String? site;
@@ -193,6 +199,9 @@ class RobotState {
   /// The robot's own docking or charging program has the robot (`docking.state` program or
   /// undocking): no drive command, mode change or motion goes out; STOP aborts it.
   bool get dockLocked => docking?.locks ?? false;
+
+  /// A patrol from the dock runs now (an ended one is only the last, kept until the next).
+  bool get dockPatrolRunning => dockPatrol?.running ?? false;
   bool get localized => localization.isNotEmpty && localization != 'none';
 
   /// Where map->odom comes from: none, start (identity at the start pose), tag, pose (RViz), other.

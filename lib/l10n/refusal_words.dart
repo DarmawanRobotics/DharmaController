@@ -1,5 +1,6 @@
 /// The robot's refusals of the site commands (docs/protocol-v2.md, "Sites") in the handheld's own
-/// words: the busy rule, a site that is not the active one, a missing site manager, ...
+/// words: the busy rule, a site that is not the active one, a missing site manager, ...; and the
+/// refusal of a start while a patrol from the dock runs.
 library;
 
 /// Looks up interface text: a key and the values of its `{name}` places.
@@ -12,6 +13,7 @@ const _exact = {
   'the robot is docking: wait for it or stop docking first': 'site_busy_docking',
   'a site change is running: wait for it': 'site_busy_change',
   'tags are being recorded: wait for record_tags': 'site_busy_tags',
+  'a dock patrol is running: nav_stop ends it': 'site_busy_dock_patrol',
   'no site status: the site manager does not run': 'no_site_manager',
   'not mapping: start mapping first': 'not_mapping',
   'no control status': 'control_status_missing',

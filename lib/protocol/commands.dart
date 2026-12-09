@@ -36,11 +36,12 @@ const stackCommands = {
   'mapping_stop',
   'rename_site',
   'delete_site',
-  // charging from the site's charging point
+  // charging from the site's charging point, and a patrol that starts and ends on the dock
   'mark_dock',
   'dock_start',
   'dock_stop',
   'dock_cancel',
+  'dock_patrol',
   // the X30's (x30_bridge): not the robot driver's actions
   'dock',
   'undock',

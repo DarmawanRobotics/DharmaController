@@ -8,6 +8,7 @@ import '../../../widgets/segments.dart';
 import '../../../widgets/toast.dart';
 import '../drive_controller.dart';
 import 'avoidance_banner.dart';
+import 'dock_patrol_banner.dart';
 import 'docking_banner.dart';
 import 'estop_banner.dart';
 import 'link_overlay.dart';
@@ -15,10 +16,10 @@ import 'mode_switch.dart';
 import 'status_pill.dart';
 import 'stop_banner.dart';
 
-/// The camera choice (when the camera is the big view), the recording or patrol state, the
-/// docking, the e-stop or a STOP the robot has not confirmed (one banner at a time), obstacle
-/// avoidance off, why the robot does not move as asked, a missing controller and the last
-/// message.
+/// The camera choice (when the camera is the big view), the recording or patrol state, a patrol
+/// from the dock (its phase while it runs, for a while how it ended), the docking, the e-stop or
+/// a STOP the robot has not confirmed (one banner at a time), obstacle avoidance off, why the
+/// robot does not move as asked, a missing controller and the last message.
 class Notices extends StatelessWidget {
   const Notices({super.key, required this.c, required this.mapMain});
 
@@ -85,6 +86,20 @@ class Notices extends StatelessWidget {
           IgnorePointer(
             key: const ValueKey('status'),
             child: Padding(padding: const EdgeInsets.only(bottom: 8), child: status),
+          ),
+        // a patrol from the dock: its phase from the state while it runs (also while the link is
+        // lost), then for a while how it ended
+        if (c.dockPatrol case final patrol?)
+          Padding(
+            key: const ValueKey('dock-patrol'),
+            padding: const EdgeInsets.only(bottom: 8),
+            child: DockPatrolBanner(c: c, patrol: patrol),
+          )
+        else if (c.dockPatrolEnd case final end?)
+          Padding(
+            key: const ValueKey('dock-patrol-end'),
+            padding: const EdgeInsets.only(bottom: 8),
+            child: DockPatrolEndBanner(c: c, end: end),
           ),
         // charging from the charging point: always, it says why the controls are locked
         if (!(client.state.docking?.idle ?? true))

@@ -14,8 +14,10 @@ import 'mode_switch.dart';
 /// AUTO / REMOTE on the left, the settings on the right, and in the middle only the tools that
 /// apply now: recording a route (finish, stop point, PTZ pose, tags), a patrol under way (pause
 /// or resume, end), mapping a site (save, finish, cancel), else record, tags, localize, routes
-/// (or sites), start; and the inspection page. With sites the tags and, once the robot is
-/// localized, localizing are in the active site's detail on the sites page, not here.
+/// (or sites), "Mulai & akhiri di dock" when the robot offers a patrol from the dock, start; and
+/// the inspection page. With sites the tags and, once the robot is localized, localizing are in
+/// the active site's detail on the sites page, not here. A patrol from the dock under way has
+/// End in every phase, and pause or resume only while its route runs.
 class BottomBar extends StatelessWidget {
   const BottomBar({
     super.key,
@@ -53,6 +55,8 @@ class BottomBar extends StatelessWidget {
       state.recording,
       state.nav,
       state.dockLocked,
+      c.dockPatrol?.phase,
+      c.fromDock,
       state.mapping?.site,
       look.color,
       look.icon,
@@ -71,11 +75,16 @@ class BottomBar extends StatelessWidget {
     final recording = state.recording;
     final paused = state.navPaused;
     final patrolling = !DriveController.idleNav.contains(state.nav) || paused;
+    // a patrol from the dock under way: ended from here in every phase, paused only while its
+    // route runs; nothing starts meanwhile
+    final dockPatrol = c.dockPatrol;
+    final pauses = patrolling && (dockPatrol == null || dockPatrol.phase == 'patrolling');
     // a recording or a patrol keeps its own tools (the way to end it) while a site is mapped
     final mapping = has('mapping_stop') ? state.mapping : null;
     final inspection = inspectionLook(state.inspection);
     // the robot's own charging program has the robot: no start or resume of a patrol
     final locked = c.dockLocked;
+    final starting = busy('nav_start') || busy('dock_patrol');
     Widget tool(
       IconData icon,
       String label,
@@ -83,6 +92,8 @@ class BottomBar extends StatelessWidget {
       Color? tint,
       bool active = false,
       bool isBusy = false,
+      String? tooltip,
+      bool? toggled,
       Key? key,
     }) => Tile(
       key: key,
@@ -95,6 +106,8 @@ class BottomBar extends StatelessWidget {
       width: Hit.glove,
       height: Hit.min,
       framed: false,
+      tooltip: tooltip,
+      toggled: toggled,
     );
 
     final tools = <Widget>[
@@ -141,8 +154,8 @@ class BottomBar extends StatelessWidget {
             () => c.run('record_tags', label: s.t('tags_recorded')),
             isBusy: busy('record_tags'),
           ),
-      ] else if (patrolling) ...[
-        if (has('nav_pause'))
+      ] else if (patrolling || dockPatrol != null) ...[
+        if (pauses && has('nav_pause'))
           tool(
             paused ? Icons.play_arrow_rounded : Icons.pause_rounded,
             s.t(paused ? 'act_resume' : 'act_pause'),
@@ -151,12 +164,14 @@ class BottomBar extends StatelessWidget {
             active: !paused,
             isBusy: busy('nav_pause') || busy('nav_resume'),
           ),
+        // a patrol from the dock ends the same way, in every phase (the robot stays where it is)
         if (has('nav_stop'))
           tool(
             Icons.stop_rounded,
             s.t('act_end'),
             () => c.run('nav_stop', label: s.t('nav_ended')),
             isBusy: busy('nav_stop'),
+            key: const ValueKey('bar-end'),
           ),
       ] else if (mapping != null) ...[
         if (has('mapping_save'))
@@ -214,14 +229,28 @@ class BottomBar extends StatelessWidget {
           tool(Icons.location_city_rounded, s.t('act_sites'), onOpenRoutes)
         else if (has('list_routes') && has('load_route'))
           tool(Icons.route_rounded, s.t('act_routes'), onOpenRoutes),
-        if (has('nav_start'))
+        if (has('nav_start')) ...[
+          // "Mulai & akhiri di dock": lit when Start runs a patrol from the dock
+          if (c.offersDockPatrol)
+            tool(
+              Icons.ev_station_rounded,
+              s.t('dock_patrol_toggle'),
+              starting ? null : c.toggleFromDock,
+              tint: c.fromDock ? Palette.auto : null,
+              active: c.fromDock,
+              tooltip: s.t('dock_patrol_toggle_full'),
+              toggled: c.fromDock,
+              key: const ValueKey('bar-from-dock'),
+            ),
           tool(
             Icons.play_arrow_rounded,
             s.t('act_start'),
             locked ? null : c.navPrimary,
             tint: Palette.auto,
-            isBusy: busy('nav_start'),
+            isBusy: starting,
+            key: const ValueKey('bar-start'),
           ),
+        ],
       ],
       if (!recording && (has('inspection_set') || has('people_set') || has('nav_speed')))
         tool(inspection.icon, s.t('act_inspection'), onOpenPatrol, tint: inspection.color),

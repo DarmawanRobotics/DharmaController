@@ -39,3 +39,47 @@ class DockingStatus {
   /// Dharma drives the robot to the charging point now: a cancel stops it.
   bool get approaching => state == 'going' || state == 'aligning';
 }
+
+/// A patrol from the dock (`state.dock_patrol`): the bridge leaves the dock, runs the loaded
+/// route and docks again at the active site's charging point by itself; the handheld starts it,
+/// shows where it is and ends it. The state keeps the last one until the next one starts, so an
+/// end phase is not a patrol under way.
+class DockPatrol {
+  const DockPatrol({required this.phase, this.message = '', this.route = ''});
+
+  /// The phases while it runs: the robot's own program leaves the dock (undocking), the bridge
+  /// waits for AUTO and localization and starts the route (starting), the route runs
+  /// (patrolling), docking drives to the charging point (returning), then aligns and starts the
+  /// robot's own charging program (docking).
+  static const runningPhases = {'undocking', 'starting', 'patrolling', 'returning', 'docking'};
+
+  /// The phases it ends in: on the dock (docked), failed ([message] says why), or ended by the
+  /// operator (cancelled).
+  static const endPhases = {'docked', 'failed', 'cancelled'};
+
+  /// From the state's `dock_patrol` object, or null when the state has none (no patrol from the
+  /// dock ran since the bridge started, or a bridge without it).
+  static DockPatrol? fromJson(Object? json) {
+    if (json is! Map) return null;
+    return DockPatrol(
+      phase: asStr(json['phase']),
+      message: asStr(json['message']),
+      route: asStr(json['route']),
+    );
+  }
+
+  /// One of [runningPhases] or [endPhases]; another one (of a later bridge) is neither.
+  final String phase;
+
+  /// What the phase waits for, docking's words while it drives to the dock, or why it ended.
+  final String message;
+
+  /// The route's file (`20261015_093012.csv`).
+  final String route;
+
+  /// It runs: ending it is the way to start anything else.
+  bool get running => runningPhases.contains(phase);
+
+  /// It has ended: on the dock, failed or cancelled.
+  bool get ended => endPhases.contains(phase);
+}

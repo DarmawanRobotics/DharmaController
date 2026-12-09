@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/services.dart';
 import '../../l10n/l10n.dart' show categoryLabel;
 import '../../net/teleop_client.dart';
+import '../../protocol/docking.dart';
 import '../../robots/robot_actions.dart';
 import '../../theme/theme.dart';
 import '../../widgets/map/map_viewport.dart';
@@ -98,6 +99,22 @@ class DriveController extends ChangeNotifier {
   /// The docking state at the last telemetry, to tell when leaving the dock has ended.
   String _docking = 'idle';
 
+  /// "Mulai & akhiri di dock" as the operator set it for the next start; null: as [fromDockDefault]
+  /// says.
+  bool? _fromDockSet;
+
+  /// A patrol from the dock was seen running in this session (across a lost link too): its end
+  /// is news.
+  bool _dockPatrolRan = false;
+
+  /// How the last patrol from the dock ended, while the notice of it shows.
+  DockPatrol? dockPatrolEnd;
+  Timer? _dockPatrolEndTimer;
+
+  /// How long the notice of a patrol from the dock's end shows: long enough to read why it failed
+  /// and to tap "Kembali ke dock".
+  static const dockPatrolEndFor = Duration(seconds: 10);
+
   /// False once the screen is gone: what was under way then changes nothing any more.
   bool mounted = true;
 
@@ -105,6 +122,7 @@ class DriveController extends ChangeNotifier {
   void dispose() {
     mounted = false;
     _toastTimer?.cancel();
+    _dockPatrolEndTimer?.cancel();
     client.removeListener(followClient);
     s.settings.removeListener(syncStreams);
     s.video.removeListener(syncStreams);
@@ -171,11 +189,14 @@ class DriveController extends ChangeNotifier {
     );
   }
 
-  /// Follows the robot's recording flag and inspection findings; a reconnect (no telemetry yet)
-  /// changes nothing.
+  /// Follows the robot's recording flag, inspection findings and a patrol from the dock; a
+  /// reconnect (no telemetry yet) changes nothing. A new session (the robot left, the app sent to
+  /// the background, another robot) forgets the patrol from the dock seen and the toggle set; a
+  /// lost link keeps them.
   void followClient() {
     syncStreams();
     final state = client.state;
+    if (!client.isLive) _forgetDockPatrol();
     if (client.status != LinkStatus.connected || state.seq == 0) {
       _seenReports = null;
       rejectedScans.reset();
@@ -189,13 +210,16 @@ class DriveController extends ChangeNotifier {
     rejectedScans.see(state.mapping, DateTime.now());
     _noticeFinding();
     _noticeUndocked();
+    _followDockPatrol();
   }
 
-  /// Leaving the dock has ended: the robot is the driver's again, say how to walk off.
+  /// Leaving the dock has ended: the robot is the driver's again, say how to walk off. Not in a
+  /// patrol from the dock: the robot goes on by itself.
   void _noticeUndocked() {
     final docking = client.state.docking?.state ?? 'idle';
     final was = _docking;
     _docking = docking;
+    if (dockPatrol != null) return;
     if (was == 'undocking' && !const {'undocking', 'program', 'failed'}.contains(docking)) {
       show(
         Toast(s.t('dock_undocked_hint'), color: Palette.auto, icon: Icons.directions_walk_rounded),
@@ -283,13 +307,16 @@ class DriveController extends ChangeNotifier {
   }
 
   /// Runs [name] and shows how it ended; [busyAs]: the name it is busy under (the robot action
-  /// a `robot_command` carries), else [name].
+  /// a `robot_command` carries), else [name]. [stateShows]: whether the robot's state shows
+  /// what [name] started; an answer lost with the link (a failure made here, not the robot's) is
+  /// then no failure to tell.
   Future<CommandResult> run(
     String name, {
     Map<String, Object?> args = const {},
     String? label,
     bool quiet = false,
     String? busyAs,
+    bool Function()? stateShows,
   }) async {
     final key = busyAs ?? name;
     _update(() => busy.add(key));
@@ -298,6 +325,8 @@ class DriveController extends ChangeNotifier {
     _update(() => busy.remove(key));
     // dropped by what came after it (a release by a STOP): the STOP's own toast stays
     if (result.cancelled) return result;
+    // the answer went with the link, and the state says it runs: the state is what counts
+    if (!result.ok && !result.fromRobot && (stateShows?.call() ?? false)) return result;
     if (!result.ok || !quiet) {
       final text = label ?? name;
       show(
@@ -448,9 +477,21 @@ class DriveController extends ChangeNotifier {
   }
 
   /// Start, pause or resume the patrol; starting or resuming hands the robot to AUTO first.
+  /// Starting with "Mulai & akhiri di dock" on runs a patrol from the dock (`dock_patrol`)
+  /// instead of the route alone (`nav_start`). While a patrol from the dock runs nothing starts:
+  /// its pause and resume go while its route runs.
   Future<void> navPrimary() async {
     final state = client.state;
     final starting = state.navPaused || idleNav.contains(state.nav);
+    // as the operator saw it at the tap, whatever the state does while AUTO is asked for
+    final fromDock = this.fromDock;
+    final patrol = dockPatrol;
+    if (patrol != null && (patrol.phase != 'patrolling' || (starting && !state.navPaused))) {
+      show(
+        Toast(s.t('site_busy_dock_patrol'), color: Palette.caution, icon: Icons.ev_station_rounded),
+      );
+      return;
+    }
     // the robot's own charging program has the robot: no start or resume (a pause still goes)
     if (starting && dockLocked) {
       _sayDockLocked();
@@ -470,7 +511,17 @@ class DriveController extends ChangeNotifier {
     } else if (!idleNav.contains(state.nav)) {
       await run('nav_pause', label: s.t('nav_paused'));
     } else {
-      await run('nav_start', label: s.t('nav_started'));
+      // the bridge runs the whole patrol from the dock itself; after a lost link its state tells
+      // where it is, never this answer
+      final result = fromDock
+          ? await run(
+              'dock_patrol',
+              label: s.t('dock_patrol_started'),
+              stateShows: () => client.state.dockPatrolRunning,
+            )
+          : await run('nav_start', label: s.t('nav_started'));
+      // the toggle was set for this start only
+      if (result.ok && mounted && _fromDockSet != null) _update(() => _fromDockSet = null);
     }
   }
 
@@ -523,6 +574,82 @@ class DriveController extends ChangeNotifier {
     final ok = await confirm(s.t('${key}_title'), s.t('${key}_body'), s.t(key));
     if (!ok || !mounted) return;
     await run(key, label: s.t('${key}_done'));
+  }
+
+  /// The robot runs a patrol from the dock itself (`dock_patrol`, offered while its docking
+  /// runs). Without it the handheld starts patrols as before and shows nothing of one.
+  bool get offersDockPatrol => client.welcome?.has('dock_patrol') ?? false;
+
+  /// The patrol from the dock running now, when the robot offers it; null otherwise (also when
+  /// the state shows only how the last one ended).
+  DockPatrol? get dockPatrol {
+    final patrol = client.state.dockPatrol;
+    return offersDockPatrol && patrol != null && patrol.running ? patrol : null;
+  }
+
+  /// "Mulai & akhiri di dock" until the operator sets it: on while the robot rests on the dock
+  /// (docked, or charging).
+  bool get fromDockDefault {
+    final docking = client.state.docking;
+    return docking != null && (docking.state == 'docked' || docking.charging == true);
+  }
+
+  /// Start runs a patrol from the dock: the toggle as the operator set it for the next start, else
+  /// [fromDockDefault]; never when the robot does not offer it.
+  bool get fromDock => offersDockPatrol && (_fromDockSet ?? fromDockDefault);
+
+  /// A tap on the toggle: the other way, for the next start only.
+  void toggleFromDock() {
+    if (!offersDockPatrol) return;
+    HapticFeedback.selectionClick();
+    _update(() => _fromDockSet = !fromDock);
+  }
+
+  /// After a patrol from the dock failed or was cancelled the robot stands where it was: back to
+  /// the dock (`dock_start`), asked first like the drawer's Dock. The notice goes.
+  Future<void> dockAgain() async {
+    _showDockPatrolEnd(null);
+    await dock('dock_start');
+  }
+
+  /// Follows a patrol from the dock: a patrol under way spends the toggle and takes the place of
+  /// the last one's notice; its end shows once, when this session saw it run (a lost link in
+  /// between too). The state keeps the last one until the next, so an end phase the session did
+  /// not see coming is no news.
+  void _followDockPatrol() {
+    final state = client.state;
+    // a patrol runs (from the dock or not): the toggle was for its start
+    final patrolling = !idleNav.contains(state.nav) || state.navPaused || state.dockPatrolRunning;
+    if (patrolling && _fromDockSet != null) _update(() => _fromDockSet = null);
+    final patrol = offersDockPatrol ? state.dockPatrol : null;
+    if (patrol == null) {
+      _dockPatrolRan = false;
+    } else if (patrol.running) {
+      _dockPatrolRan = true;
+      if (dockPatrolEnd != null) _showDockPatrolEnd(null);
+    } else if (patrol.ended && _dockPatrolRan) {
+      _dockPatrolRan = false;
+      HapticFeedback.mediumImpact();
+      _showDockPatrolEnd(patrol);
+    }
+  }
+
+  /// A new session: nothing seen of a patrol from the dock, the toggle as the robot's state says.
+  void _forgetDockPatrol() {
+    _dockPatrolRan = false;
+    if (_fromDockSet != null) _update(() => _fromDockSet = null);
+    if (dockPatrolEnd != null) _showDockPatrolEnd(null);
+  }
+
+  /// Shows how a patrol from the dock ended for [dockPatrolEndFor]; null takes the notice away.
+  void _showDockPatrolEnd(DockPatrol? end) {
+    _dockPatrolEndTimer?.cancel();
+    _dockPatrolEndTimer = end == null
+        ? null
+        : Timer(dockPatrolEndFor, () {
+            if (mounted) _update(() => dockPatrolEnd = null);
+          });
+    _update(() => dockPatrolEnd = end);
   }
 
   void show(Toast toast, {bool long = false}) {
