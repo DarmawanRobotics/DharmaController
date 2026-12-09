@@ -19,8 +19,10 @@ bool routeRunning(String nav) => _routeRunning.contains(nav);
 
 /// Why the robot would refuse to change sites now, as the l10n key of the reason, or null: the
 /// robot's busy rule as the handheld sees it in the state, only to grey out the buttons and say
-/// why. The robot decides; its own refusal is what counts.
+/// why. The robot decides; its own refusal is what counts. A patrol from the dock comes first:
+/// its route and its docking are parts of it, and ending it is what frees the robot.
 String? siteBusyKey(RobotState state) {
+  if (state.dockPatrolRunning) return 'site_busy_dock_patrol';
   if (routeRunning(state.nav)) return 'site_busy_route';
   if (state.recording) return 'site_busy_recording';
   final docking = state.docking?.state ?? 'idle';

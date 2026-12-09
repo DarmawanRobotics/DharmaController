@@ -461,6 +461,22 @@ const stringsEn = <String, String>{
   'mark_dock_save': 'Save charging point',
   'mark_dock_done': 'Charging point saved',
   'mark_dock_done_at': 'Charging point saved at ({x}, {y})',
+  // a patrol that starts and ends on the dock (dock_patrol): the toggle before Start, the banner
+  // while it runs (its phase), the notice of its end
+  'dock_patrol': 'Patrol from the dock',
+  'dock_patrol_toggle': 'From dock',
+  'dock_patrol_toggle_full': 'Start & end at the dock',
+  'dock_patrol_started': 'Patrol from the dock started',
+  'dock_patrol_undocking': 'Leaving the dock',
+  'dock_patrol_starting': 'Preparing the patrol',
+  'dock_patrol_patrolling': 'Patrolling',
+  'dock_patrol_returning': 'Returning to the dock',
+  'dock_patrol_docking': 'Docking',
+  'dock_patrol_docked': 'Done at the dock',
+  'dock_patrol_failed': 'Failed',
+  'dock_patrol_cancelled': 'Cancelled',
+  'dock_patrol_end': 'Patrol from the dock: {how}',
+  'dock_patrol_back': 'Back to the dock',
   // sites: one per place the robot works (a mall), each with its map, tags, charging point and
   // routes
   'sites_title': 'Sites & routes',
@@ -562,6 +578,7 @@ const stringsEn = <String, String>{
   'site_busy_mapping': 'Mapping {site}: stop mapping first',
   'site_busy_change': 'A site change is running: wait for it',
   'site_busy_tags': 'Tags are being recorded: wait for them',
+  'site_busy_dock_patrol': 'A patrol from the dock is running: end it first',
   'site_not_active': '{site} is not the active site: use it first',
   'site_not_active_map':
       '{site} is not the active site: use it first, or map it again from the start',

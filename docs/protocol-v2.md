@@ -295,8 +295,9 @@ repeated after the stop, and a late answer to it releases nothing on the handhel
     phase: the state's `docking` is `going`, `aligning`, `program`, `docked` or `undocking`) or
     `the robot's charge task runs (<state>)`, `mapping <site>: stop mapping first`, `a site change
     is running: wait for it` (a `load_site` or `mapping_start` of this bridge has not ended),
-    `tags are being recorded: wait for record_tags`. A site change or `record_tags` whose session
-    ended runs on without an answer and holds the rule until it ends. STOP, driving in REMOTE,
+    `tags are being recorded: wait for record_tags`. They are refused too while a patrol from the
+    dock runs (below); the handheld's own rule counts that first. A site change or `record_tags`
+    whose session ended runs on without an answer and holds the rule until it ends. STOP, driving in REMOTE,
     `list_sites`, `mapping_save` and `mapping_stop` are never blocked, and not being localized
     blocks nothing.
   - `list_sites {}` answers ok `<n> sites` with `"data"` a list sorted by name, e.g.
@@ -378,11 +379,51 @@ repeated after the stop, and a late answer to it releases nothing on the handhel
   `"docking": {"state", "message", "charging"}`, `state` one of `idle`, `going`, `aligning`,
   `program`, `docked`, `undocking`, `failed`. While it is `program` or `undocking` (the bridge
   also derives it from the robot's charge state, e.g. after a raw `dock` driver command) the
-  handheld sends no joystick, no `set_mode`, no `nav_start` or `nav_resume` and no robot action
+  handheld sends no joystick, no `set_mode`, no `nav_start`, `dock_patrol` or `nav_resume` and no
+  robot action
   but the motor stop and the robot's own `dock`, `undock`, `charge` and `exit_charge`; the e-stop
   stays, and aborts the robot's charging program, and `nav_pause`, `nav_stop`, `dock_stop` and
   `dock_cancel` still go. A stick still pushed when it ends drives only after it rested once, and
   a touch stick held through it only after the thumb lifted.
+- **A patrol from the dock.** When the welcome's `commands` has `dock_patrol` (offered exactly
+  when `dock_start` is): `{"name": "dock_patrol", "args": {}}` runs the whole patrol in the
+  bridge. The robot's own program leaves the dock, the loaded route runs, then docking drives to
+  the active site's charging point and starts the robot's charging program. It answers `running`,
+  then ok `dock patrol started: leaving the dock` (it was on the dock) or `dock patrol started:
+  the route runs, then docking` (it was not). A refusal comes before anything moves, in one line
+  shown as it is (`no route loaded: load_route first`, `the active site has no charging point:
+  mark_dock sets it`, `a dock patrol is running: nav_stop ends it`, the busy rule's words, ...);
+  a failure after its first step says which (`undocking failed: <why>`, `starting the route
+  failed: <why>`, or how it ended meanwhile).
+  - The state carries `"dock_patrol": {"phase", "message", "route"}` once a patrol from the dock
+    ran since the bridge started (absent before). `phase` is `undocking`, `starting`,
+    `patrolling`, `returning` or `docking` while it runs, and `docked`, `failed` or `cancelled`
+    once it ended: the last one is kept until the next, so an end phase is no running patrol, and
+    neither is a phase the handheld does not know. `message` says what the phase waits for
+    (`waiting to start the route: REMOTE mode`), docking's words while docking drives, or why it
+    ended (`ended by nav_stop`, `the route ended OFF_PATH: ...`); `route` is the route file.
+    `docking` and `nav` keep their meaning beside it.
+  - `nav_stop` (End) ends it in every running phase as `cancelled`: it stops the route and cancels
+    docking, and the robot stays where it is; `dock_cancel` does the same. STOP ends it as
+    `failed`, `e-stop engaged`. `nav_pause` and `nav_resume` work during `patrolling` as on any
+    route. While it runs `nav_start` and a second `dock_patrol` are refused with `a dock patrol is
+    running: nav_stop ends it`, and so are site changes.
+  - The handheld shows a toggle "Mulai & akhiri di dock" (Start & end at the dock) right before
+    Start. It is on while the robot rests on the dock (`docking.state` `docked`, or
+    `docking.charging` true); a tap sets it for the next start only, and a start, a new session
+    or another robot forgets that. With it on, Start sends `set_mode {"mode": "auto"}` in REMOTE,
+    then `dock_patrol {}` instead of `nav_start`, with the charging lock and the confirmations of
+    any start. It never chains `dock_stop`, `nav_start` and `dock_start` itself. While it runs a
+    banner shows the phase, `message` and `route`, the bar has End (`nav_stop`) in every phase,
+    Pause and Resume only in `patrolling`, and no Start. A change from a running phase to an end
+    phase shows one notice for 10 s (`failed` with its `message`), with "Kembali ke dock" (Back
+    to the dock, `dock_start`, asked first) after `failed` or `cancelled` when the robot offers
+    `dock_start`; an end phase a session finds at its start shows none.
+  - *A lost link.* The sequence runs in the bridge: a lost link does not stop it, and the robot
+    finishes the route and docks. A new session drops the command's answer, so after a reconnect
+    the handheld takes the phase from the state's `dock_patrol` and never waits for the answer:
+    an answer lost that way is no failure while the state shows the patrol running. A run seen
+    before the link went still gets its end notice when the state shows the end.
 - **Protective field.** The state's `field`: `clear`, `limited` (an obstacle slows the robot;
   `speed_scale`, 0..1, says how much of the asked speed it keeps, when the bridge sends it),
   `stop` (an obstacle stops it), `stale` or `blind` (no scan to trust), `off`.

@@ -17,6 +17,8 @@ class Tile extends StatelessWidget {
     this.width = 64,
     this.height = 46,
     this.framed = true,
+    this.tooltip,
+    this.toggled,
   });
 
   final IconData icon;
@@ -39,6 +41,14 @@ class Tile extends StatelessWidget {
   /// A raised box with an edge; off for the tools of the bottom bar.
   final bool framed;
 
+  /// The whole name when [label] is a short one: a long press shows it, and a screen reader says
+  /// it instead of [label].
+  final String? tooltip;
+
+  /// A tile that switches something on and off: whether it is on now; null for one that runs an
+  /// action.
+  final bool? toggled;
+
   @override
   Widget build(BuildContext context) {
     final enabled = onPressed != null;
@@ -47,9 +57,11 @@ class Tile extends StatelessWidget {
     final color = enabled ? tint : off;
     final small = height < 40;
     final size = small ? 16.0 : 19.0;
-    return Semantics(
+    final tooltip = this.tooltip;
+    final tile = Semantics(
       button: true,
-      label: label,
+      toggled: toggled,
+      label: tooltip ?? label,
       child: Material(
         color: active
             ? tint.withValues(alpha: 0.16)
@@ -93,12 +105,16 @@ class Tile extends StatelessWidget {
                   // only a label too long for the tile gets smaller; it is never cut
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
-                    child: Text(
-                      label.toUpperCase(),
-                      maxLines: 1,
-                      style: Txt.micro.copyWith(
-                        letterSpacing: 0.4,
-                        color: enabled ? Palette.text : off,
+                    // with a whole name the short one is not said as well
+                    child: ExcludeSemantics(
+                      excluding: tooltip != null,
+                      child: Text(
+                        label.toUpperCase(),
+                        maxLines: 1,
+                        style: Txt.micro.copyWith(
+                          letterSpacing: 0.4,
+                          color: enabled ? Palette.text : off,
+                        ),
                       ),
                     ),
                   ),
@@ -109,5 +125,8 @@ class Tile extends StatelessWidget {
         ),
       ),
     );
+    return tooltip == null
+        ? tile
+        : Tooltip(message: tooltip, excludeFromSemantics: true, child: tile);
   }
 }

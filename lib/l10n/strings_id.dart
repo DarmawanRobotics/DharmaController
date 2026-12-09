@@ -454,6 +454,22 @@ const stringsId = <String, String>{
   'mark_dock_save': 'Simpan titik cas',
   'mark_dock_done': 'Titik cas disimpan',
   'mark_dock_done_at': 'Titik cas disimpan di ({x}, {y})',
+  // a patrol that starts and ends on the dock (dock_patrol): the toggle before Start, the banner
+  // while it runs (its phase), the notice of its end
+  'dock_patrol': 'Patroli dari dock',
+  'dock_patrol_toggle': 'Dari dock',
+  'dock_patrol_toggle_full': 'Mulai & akhiri di dock',
+  'dock_patrol_started': 'Patroli dari dock dimulai',
+  'dock_patrol_undocking': 'Keluar dari dock',
+  'dock_patrol_starting': 'Menyiapkan patroli',
+  'dock_patrol_patrolling': 'Patroli',
+  'dock_patrol_returning': 'Kembali ke dock',
+  'dock_patrol_docking': 'Docking',
+  'dock_patrol_docked': 'Selesai di dock',
+  'dock_patrol_failed': 'Gagal',
+  'dock_patrol_cancelled': 'Dibatalkan',
+  'dock_patrol_end': 'Patroli dari dock: {how}',
+  'dock_patrol_back': 'Kembali ke dock',
   // sites: one per place the robot works (a mall), each with its map, tags, charging point and
   // routes
   'sites_title': 'Situs & rute',
@@ -555,6 +571,7 @@ const stringsId = <String, String>{
   'site_busy_mapping': 'Sedang memetakan {site}: hentikan pemetaan dulu',
   'site_busy_change': 'Pergantian situs sedang berjalan: tunggu sampai selesai',
   'site_busy_tags': 'Tag sedang direkam: tunggu sampai selesai',
+  'site_busy_dock_patrol': 'Patroli dari dock sedang berjalan: akhiri dulu',
   'site_not_active': '{site} bukan situs aktif: pakai situs itu dulu',
   'site_not_active_map':
       '{site} bukan situs aktif: pakai situs itu dulu, atau petakan ulang dari awal',
