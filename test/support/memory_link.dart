@@ -32,8 +32,16 @@ typedef Sent = ({Duration at, Map<String, dynamic> message, int? counter, bool l
 /// The client reads the wall clock: the fake time, moved by [wallStep]. [steady]: it counts time
 /// as the app does instead, through the client's default clock, which the link swaps for a
 /// [SteadyClock] started on that wall clock until the test ends.
+///
+/// [commands]: what the robot's welcome offers (v1).
 class MemoryLink {
-  MemoryLink(this.tester, {this.v2 = false, bool dispose = true, bool steady = false}) {
+  MemoryLink(
+    this.tester, {
+    this.v2 = false,
+    bool dispose = true,
+    bool steady = false,
+    this.commands = const ['estop', 'estop_release', 'set_mode'],
+  }) {
     final clock = tester.binding.clock;
     DateTime wall() => clock.now().add(wallStep);
     final from = clock.now();
@@ -59,6 +67,7 @@ class MemoryLink {
 
   final WidgetTester tester;
   final bool v2;
+  final List<String> commands;
   late final TeleopClient client;
   RobotV2? _robot;
 
@@ -175,12 +184,7 @@ class MemoryLink {
     final message = jsonDecode(utf8.decode(datagram)) as Map<String, dynamic>;
     final lost = lose?.call(message) ?? false;
     sent.add((at: at, message: message, counter: null, lost: lost));
-    if (!lost && message['t'] == 'hello') {
-      _say({
-        't': 'welcome',
-        'commands': ['estop', 'estop_release', 'set_mode'],
-      });
-    }
+    if (!lost && message['t'] == 'hello') _say({'t': 'welcome', 'commands': commands});
   }
 
   void _say(Map<String, Object?> message) => _toClient(utf8.encode(jsonEncode(message)));
