@@ -583,7 +583,7 @@ void main() {
 
   testWidgets('a lost link mid-patrol: the banner from the state, the answer never waited for, '
       'the end told after it', (tester) async {
-    final link = MemoryLink(tester, dispose: false, commands: _offer);
+    final link = MemoryLink(tester, dispose: false, welcome: {'commands': _offer});
     final c = await controllerFor(tester, link.client);
     await _show(tester, c);
     await link.up(mode: 'auto');

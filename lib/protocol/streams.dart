@@ -1,5 +1,5 @@
-/// Binary streams of the teleop protocol: camera JPEG, lidar points and the loaded route; over v2
-/// also NeuPAN's plan.
+/// Binary streams of the teleop protocol: camera JPEG, lidar points and the loaded route; over
+/// protocol v2 also the map, the protective field's view and NeuPAN's plan.
 library;
 
 import 'dart:convert';
@@ -11,9 +11,12 @@ const streamCamera = 1;
 const streamLidar = 2;
 const streamRoute = 3;
 
-/// NeuPAN's plan (protocol v2 type 7, `M_NP_NA_1`): a stream of v2 only, v1 has no stream byte
-/// for it. The client keys its segments with this number, above any byte, so no v1 chunk can
-/// name it.
+/// The streams only protocol v2 carries (docs/protocol-v2.md, types 5, 6 and 7): the map of the
+/// registered clouds (`M_LM_NA_1`), the protective field's view (`M_FV_NA_1`) and NeuPAN's plan
+/// (`M_NP_NA_1`). v1 has no stream id for them; their numbers here (0x100 and the v2 type) lie
+/// beyond its stream byte, so no v1 chunk is ever taken for one.
+const streamMap = 0x100 + 5;
+const streamField = 0x100 + 6;
 const streamPlan = 0x100 + 7;
 
 /// `PSH1` magic, u8 stream, u32 frame, u16 chunk index, u16 chunk count (little-endian).
@@ -109,7 +112,8 @@ class Reassembler {
   }
 }
 
-/// Lidar payload: int16 x, y, z in centimetres per point, robot frame (base_link).
+/// Lidar payload: int16 x, y, z in centimetres per point, robot frame (base_link). The map's
+/// payload is the same in the map frame.
 Float32List decodePoints(Uint8List payload) {
   final count = payload.length ~/ 6;
   final out = Float32List(count * 3);
@@ -159,5 +163,15 @@ List<RoutePoint> decodeRoute(Uint8List payload) {
     return route;
   } on FormatException {
     return const [];
+  }
+}
+
+/// Field view payload: one JSON object `{"t": "field", "state": ..., ...}` in the robot frame
+/// ([FieldView]), come at [at]; null when it is none.
+FieldView? decodeField(Uint8List payload, {required DateTime at}) {
+  try {
+    return FieldView.fromJson(jsonDecode(utf8.decode(payload)), at: at);
+  } on FormatException {
+    return null;
   }
 }

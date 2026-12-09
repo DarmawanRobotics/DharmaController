@@ -265,8 +265,7 @@ void main() {
       WidgetTester tester, {
       Map<String, Object?> welcome = _welcome,
     }) async {
-      final link = MemoryLink(tester, v2: true);
-      link.robotV2!.welcome = welcome;
+      final link = MemoryLink(tester, v2: true, welcome: welcome);
       await link.up();
       expect(link.client.welcome!.controllers, welcome['controllers'] ?? isEmpty);
       return link;
@@ -427,8 +426,8 @@ void main() {
   // clears the line.
   testWidgets('the brief\'s test without the robot', (tester) async {
     _screenAt(tester, _handhelds['753x423']!);
-    final link = MemoryLink(tester, v2: true);
-    final robot = link.robotV2!..welcome = _welcome;
+    final link = MemoryLink(tester, v2: true, welcome: _welcome);
+    final robot = link.robotV2!;
     await link.up(mode: 'auto');
     _say(link, _state());
     final s = await servicesFor(tester, link.client, prefs: {'language': 'en', 'main_view': 'map'});

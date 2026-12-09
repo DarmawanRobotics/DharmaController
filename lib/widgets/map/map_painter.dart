@@ -27,15 +27,13 @@ class MapPainter extends CustomPainter {
     required this.compact,
     required this.area,
     required this.cache,
+    this.cloud,
+    this.field,
     this.plan,
   });
 
   /// Kept by the map's State from paint to paint: the trail's path, the laid-out labels.
   final MapPaintCache cache;
-
-  /// NeuPAN's plan: x, y pairs in the map frame, the poses it drives next; null for none. A new
-  /// plan is a new list.
-  final Float32List? plan;
 
   /// The part of the canvas that shows; [center] is drawn in its middle.
   final Rect area;
@@ -62,6 +60,32 @@ class MapPainter extends CustomPainter {
   final double rotation;
   final Color modeColor;
   final bool compact;
+
+  /// The map of the registered clouds: x, y, z per point in metres, map frame; null for none.
+  /// Drawn under everything else, and only with a [pose] (without one no map comes).
+  final Float32List? cloud;
+
+  /// The protective field's view, robot frame: drawn over the robot as it stands now ([pose]),
+  /// around the robot when it is not localized; null for none.
+  final FieldView? field;
+
+  /// NeuPAN's plan: x, y pairs in the map frame, the poses it drives next; null for none. A new
+  /// plan is a new list.
+  final Float32List? plan;
+
+  /// The colours of the map and of the field view: its points grey, the zones green while the
+  /// way is clear, else the limited zone yellow and the stop zone red, as the obstacles in them.
+  static const _cloudGrey = Color(0xFF9AA0A6);
+  static const _clearGreen = Color(0xFF30A46C);
+  static const _limitedYellow = Color(0xFFF6C343);
+  static const _limitedEdge = Color(0xFF8A6100);
+  static const _stopRed = Color(0xFFE5484D);
+
+  /// The map's points in this many shades by height, the higher ones lighter (on the dark look).
+  static const _cloudShades = 3;
+
+  /// How far a blind sector's wedge reaches from the robot, in metres.
+  static const _blindReach = 1.5;
 
   /// Height (floor blue to head-high red) and range colours, a turbo-like ramp.
   static const _ramp = [
@@ -111,6 +135,10 @@ class MapPainter extends CustomPainter {
     final at = toScreen(pose.x, pose.y);
     if (!compact) _rings(canvas, size, at);
 
+    // the map of the registered clouds, under the live scan and everything else
+    final cloud = this.cloud;
+    if (cloud != null && cloud.length >= 3) _mapCloud(canvas, cloud);
+
     for (var i = 0; i < scans.length; i++) {
       final scan = scans[i];
       final from = scan.pose ?? pose;
@@ -138,9 +166,189 @@ class MapPainter extends CustomPainter {
     for (final m in marks) {
       _stopPoint(canvas, toScreen(m.dx, m.dy));
     }
+    // the field over the robot as it stands now, NeuPAN's plan over it, the robot on top
+    final field = this.field;
+    if (field != null) _field(canvas, field, _robotFrame(pose));
     if (plan != null) _plan(canvas, at, toScreen);
     _robot(canvas, at, pose.yaw + rotation);
     if (!compact) _scaleBar(canvas, size);
+  }
+
+  /// The robot frame (x ahead, y left, metres) of the robot at [from] on the canvas: the same
+  /// affine map as a scan's points.
+  Offset Function(double x, double y) _robotFrame(Pose from) {
+    final rc = math.cos(rotation), rs = math.sin(rotation);
+    final theta = rotation + from.yaw;
+    final a = scale * math.cos(theta), b = -scale * math.sin(theta);
+    final dx = from.x - center.dx, dy = from.y - center.dy;
+    final tx = area.center.dx + (dx * rc - dy * rs) * scale;
+    final ty = area.center.dy - (dx * rs + dy * rc) * scale;
+    return (x, y) => Offset(a * x + b * y + tx, b * x - a * y + ty);
+  }
+
+  /// The map's points in map metres, drawn through the view's transform as small as on screen
+  /// whatever the zoom: grey, the higher ones lighter on the dark look (deeper on the light one).
+  void _mapCloud(Canvas canvas, Float32List cloud) {
+    final shades = cache.cloud(cloud, _cloudShades);
+    final grey = Palette.light ? Color.lerp(_cloudGrey, Palette.text, 0.35)! : _cloudGrey;
+    final paint = Paint()
+      ..strokeWidth = (compact ? 1.4 : 2.0) / scale
+      ..strokeCap = StrokeCap.square;
+    canvas
+      ..save()
+      ..transform(
+        mapToCanvas(center: center, scale: scale, rotation: rotation, origin: area.center),
+      );
+    for (var k = 0; k < shades.length; k++) {
+      if (shades[k].isEmpty) continue;
+      paint.color = Color.lerp(grey, Palette.text, k * 0.15)!.withValues(alpha: 0.5);
+      canvas.drawRawPoints(ui.PointMode.points, shades[k], paint);
+    }
+    canvas.restore();
+  }
+
+  /// The field view through [toScreen] (robot frame to the canvas): its zones (green while the
+  /// way is clear, else the limited one yellow and the stop one red, stronger while it stops the
+  /// robot; none while the field is stale or off), the sectors it cannot see, then the obstacles
+  /// that slow the robot (amber) and those that stop it (red, with a halo). Level 0 is left to
+  /// the live scan.
+  void _field(Canvas canvas, FieldView field, Offset Function(double x, double y) toScreen) {
+    final width = compact ? 1.0 : 1.5;
+    switch (field.state) {
+      case 'clear':
+        _zone(canvas, field.limitedZone, toScreen, _clearGreen, 0.10, 0.40, width);
+        _zone(canvas, field.stopZone, toScreen, _clearGreen, 0.10, 0.40, width);
+      case 'limited' || 'stop' || 'blind':
+        final stopping = field.state == 'stop';
+        _zone(canvas, field.limitedZone, toScreen, _limitedYellow, 0.15, 0.60, width);
+        _zone(
+          canvas,
+          field.stopZone,
+          toScreen,
+          _stopRed,
+          stopping ? 0.30 : 0.20,
+          stopping ? 0.95 : 0.70,
+          stopping ? width * 1.8 : width,
+        );
+    }
+    if (field.blind.isNotEmpty) _blind(canvas, field, toScreen);
+    final k = compact ? 0.7 : 1.0;
+    final amber = Paint()..color = _limitedYellow;
+    final amberEdge = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1
+      ..color = _limitedEdge;
+    for (final point in field.points) {
+      if (point.level != 1) continue;
+      final at = toScreen(point.x, point.y);
+      canvas
+        ..drawCircle(at, 2 * k, amber)
+        ..drawCircle(at, 2 * k, amberEdge);
+    }
+    final halo = Paint()..color = _stopRed.withValues(alpha: 0.3);
+    final red = Paint()..color = _stopRed;
+    for (final point in field.points) {
+      if (point.level < 2) continue;
+      final at = toScreen(point.x, point.y);
+      canvas
+        ..drawCircle(at, 6 * k, halo)
+        ..drawCircle(at, 2.5 * k, red);
+    }
+  }
+
+  /// A zone of the field: [polygon] (robot frame) filled and outlined in [color].
+  void _zone(
+    Canvas canvas,
+    List<(double, double)> polygon,
+    Offset Function(double x, double y) toScreen,
+    Color color,
+    double fill,
+    double stroke,
+    double width,
+  ) {
+    if (polygon.length < 3) return;
+    final path = Path();
+    for (var i = 0; i < polygon.length; i++) {
+      final (x, y) = polygon[i];
+      final at = toScreen(x, y);
+      i == 0 ? path.moveTo(at.dx, at.dy) : path.lineTo(at.dx, at.dy);
+    }
+    path.close();
+    canvas
+      ..drawPath(path, Paint()..color = color.withValues(alpha: fill))
+      ..drawPath(
+        path,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = width
+          ..strokeJoin = StrokeJoin.round
+          ..color = color.withValues(alpha: stroke),
+      );
+  }
+
+  /// The sectors the field cannot see as red hatched wedges from the robot out to
+  /// [_blindReach]; neighbouring sectors make one wedge.
+  void _blind(Canvas canvas, FieldView field, Offset Function(double x, double y) toScreen) {
+    final centre = toScreen(0, 0);
+    final fill = Paint()..color = _stopRed.withValues(alpha: 0.12);
+    final hatch = Paint()
+      ..strokeWidth = compact ? 1 : 1.2
+      ..color = _stopRed.withValues(alpha: 0.6);
+    final edge = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1
+      ..color = _stopRed.withValues(alpha: 0.7);
+    final gap = compact ? 4.0 : 6.0;
+    for (final (from, to) in blindArcs(field.blind, field.sector)) {
+      final path = Path()..moveTo(centre.dx, centre.dy);
+      final steps = math.max(2, ((to - from) / 0.08).ceil());
+      for (var i = 0; i <= steps; i++) {
+        final angle = from + (to - from) * i / steps;
+        final at = toScreen(math.cos(angle) * _blindReach, math.sin(angle) * _blindReach);
+        path.lineTo(at.dx, at.dy);
+      }
+      path.close();
+      canvas.drawPath(path, fill);
+      // hatched: lines across it, as far apart on screen whatever the zoom
+      final box = path.getBounds();
+      canvas
+        ..save()
+        ..clipPath(path);
+      for (var x = box.left - box.height; x < box.right; x += gap) {
+        canvas.drawLine(Offset(x, box.bottom), Offset(x + box.height, box.top), hatch);
+      }
+      canvas
+        ..restore()
+        ..drawPath(path, edge);
+    }
+  }
+
+  /// The arcs (from, to; radians, robot frame) of the blind sectors centred at [blind], each
+  /// [sector] wide (1 degree when the robot does not say): sectors next to each other make one
+  /// arc, also across the back of the robot, where the angles turn from pi to -pi.
+  @visibleForTesting
+  static List<(double, double)> blindArcs(List<double> blind, double sector) {
+    if (blind.isEmpty) return const [];
+    final width = sector > 0 ? sector : math.pi / 180;
+    final half = width / 2;
+    final angles = [for (final a in blind) math.atan2(math.sin(a), math.cos(a))]..sort();
+    final arcs = <(double, double)>[];
+    var first = angles.first, last = angles.first;
+    for (final angle in angles.skip(1)) {
+      if (angle - last <= width * 1.5) {
+        last = angle;
+        continue;
+      }
+      arcs.add((first - half, last + half));
+      first = last = angle;
+    }
+    arcs.add((first - half, last + half));
+    // the last arc reaches round the back of the robot to the first
+    if (arcs.length > 1 && angles.first + 2 * math.pi - angles.last <= width * 1.5) {
+      final (from, _) = arcs.removeLast();
+      arcs[0] = (from - 2 * math.pi, arcs[0].$2);
+    }
+    return arcs;
   }
 
   /// The view's map from map metres to the canvas, as a 4x4 matrix (column-major): what toScreen
@@ -443,7 +651,8 @@ class MapPainter extends CustomPainter {
   void _label(Canvas canvas, String text, Offset at, {Color? color}) =>
       cache.label(text, Txt.small.copyWith(color: color ?? Palette.text)).paint(canvas, at);
 
-  /// Not localized: lidar around the robot, robot low in the middle looking up.
+  /// Not localized: lidar and the field view around the robot, robot low in the middle looking
+  /// up. No map: it has no place without a pose.
   void _robotCentric(Canvas canvas, Size size) {
     final at = Offset(area.center.dx, area.top + area.height * 0.62);
     _rings(canvas, size, at);
@@ -462,6 +671,11 @@ class MapPainter extends CustomPainter {
         age: scans.length - 1 - i,
       );
     }
+    // the robot frame around the robot, which looks up the screen: ahead is up, left is left
+    final field = this.field;
+    if (field != null) {
+      _field(canvas, field, (x, y) => Offset(at.dx - scale * y, at.dy - scale * x));
+    }
     _robot(canvas, at, math.pi / 2);
     if (!compact) _scaleBar(canvas, size);
   }
@@ -473,7 +687,6 @@ class MapPainter extends CustomPainter {
       !identical(old.trail, trail) ||
       old.colorMode != colorMode ||
       old.route != route ||
-      !identical(old.plan, plan) ||
       old.trailLength != trailLength ||
       old.markCount != markCount ||
       old.pose?.x != pose?.x ||
@@ -484,5 +697,8 @@ class MapPainter extends CustomPainter {
       old.rotation != rotation ||
       old.modeColor != modeColor ||
       old.compact != compact ||
-      old.area != area;
+      old.area != area ||
+      !identical(old.cloud, cloud) ||
+      !identical(old.field, field) ||
+      !identical(old.plan, plan);
 }

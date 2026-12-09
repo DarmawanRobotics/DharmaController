@@ -126,7 +126,8 @@ final class Left extends FromRobot {
   const Left();
 }
 
-/// One piece of a camera frame, a lidar scan, the route or NeuPAN's plan (v2 only).
+/// One piece of a camera frame, a lidar scan or the route; over v2 also of the map, a field view
+/// or NeuPAN's plan.
 final class Piece extends FromRobot {
   const Piece(this.chunk);
 

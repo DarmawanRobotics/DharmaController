@@ -147,7 +147,7 @@ handheld for 3 s. The keys go with it. A sender must end the session before its 
 
   | Cause | Name | Used for |
   |---|---|---|
-  | 1 | periodic | state, camera, lidar, NeuPAN's plan |
+  | 1 | periodic | state, camera, lidar, map, field view, NeuPAN's plan |
   | 3 | spontaneous | the route, when it changed |
   | 5 | request | the route, at the start of a session |
   | 6 | activation | everything the handheld asks |
@@ -166,11 +166,13 @@ handheld for 3 s. The keys go with it. A sender must end the session before its 
 | 2 | `M_CF_NA_1` camera frame | robot | segment of a JPEG | 1 |
 | 3 | `M_LS_NA_1` lidar scan | robot | segment of the points (int16 x, y, z in cm) | 1 |
 | 4 | `M_RP_NA_1` route points | robot | segment of the v1 route JSON | 3, 5 |
+| 5 | `M_LM_NA_1` lidar map | robot | segment of the map's points (int16 x, y, z in cm) | 1 |
+| 6 | `M_FV_NA_1` field view | robot | segment of the field view JSON | 1 |
 | 7 | `M_NP_NA_1` NeuPAN's plan | robot | segment of float32 x, y pairs (m, map frame) | 1 |
 | 45 | `C_JS_NA_1` joystick | handheld | 3 x float32: vx m/s, vy m/s, wz rad/s | 6 |
 | 46 | `C_PT_NA_1` pan-tilt-zoom | handheld | 3 x float32: pan, tilt, zoom, each -1..1 | 6 |
 | 47 | `C_NC_NA_1` named command | both | JSON | 6, 7, 10 |
-| 48 | `C_SS_NA_1` stream selection | handheld | JSON, the fields of v1 `streams` | 6 |
+| 48 | `C_SS_NA_1` stream selection | handheld | JSON, the fields of v1 `streams` (and the layers' `map`, `field`) | 6 |
 | 100 | `C_SO_NA_1` session open | both | JSON | 6, 7 |
 | 104 | `C_TS_NA_1` test | both | uint64, milliseconds | 6, 7 |
 
@@ -209,6 +211,79 @@ inside the session. The video credentials travel in the clear on the robot's net
 video itself is not sealed: they open the cameras only, never the driving. With `"auth": "none"`
 anyone on the robot's network can watch the cameras; driving still takes the key and the
 password.
+
+**Layers.** The confirmation's `layers` lists what the robot draws on the handheld's map
+besides the route and the trail: `lidar` (the live scan, type 3), `map` (the map of its
+registered clouds, type 5) and `field` (its protective field's view, type 6), e.g.
+`"layers": ["lidar", "map", "field"]`. A robot whose odometry is not FAST-LIO (`method:
+external`) lists no `map`. An older bridge sends no `layers`: the handheld shows the live scan as
+before, no layer toggles, and asks for nothing new.
+
+- *Asking.* The session open's `streams` and the stream selection take the booleans `map` and
+  `field`; a key left out keeps its value, and a session wants neither until it asks. `lidar`
+  stays the key of the live scan. The handheld sends `map` and `field` only to a robot that
+  lists them: in the session open once the same robot (address and port) listed them in this run
+  of the app, else in a stream selection right after the welcome. A robot that lists none gets
+  exactly the keys of before. The driver switches each layer on the map: Peta (map), LiDAR (the
+  live scan, also kept under the display setting for lidar points) and Field, all on by default
+  and kept per robot. A layer is off while the map is not on screen: a page over the drive
+  screen (a dialog does not count), or the app in the background, which ends the session.
+- *Map (5).* Segments (section 6) of int16 x, y, z in cm, little-endian, 6 bytes a point, no
+  header, in the map frame: at most 12,000 points, every 2 s while the map changes and every 10 s
+  while it does not. Each frame is the whole map: it replaces the one before, never added to
+  (also when the robot re-anchors its map), and an empty frame clears it. A frame that stays
+  incomplete is lost alone: the handheld keeps the map before. No map comes while the robot is
+  not localized. The handheld draws it under everything else through the view's transform, grey
+  (`#9AA0A6` at 50 %, 2 px), the higher points lighter, and forgets it when the state's `site`
+  changes.
+- *Field view (6).* Segments of one JSON object (UTF-8) in the robot frame, metres and radians,
+  2 Hz, at most 64 KB:
+
+  ```json
+  {"t": "field", "state": "limited", "speed": 0.6, "heading": 0.0, "stop": 0.3, "limited": 1.22,
+   "stop_zone": [[-0.4, -0.38], [0.7, -0.38], [0.7, 0.38], [-0.4, 0.38]],
+   "limited_zone": [[-0.4, -0.38], [1.62, -0.38], [1.62, 0.38], [-0.4, 0.38]],
+   "points": [[1.5, 0.1, 1], [3.0, 1.0, 0]], "blind": [], "sector": 0.0175}
+  ```
+
+  | Key | Meaning |
+  |---|---|
+  | `t` | `"field"` |
+  | `state` | `off`, `clear`, `limited`, `stop`, `stale` or `blind` |
+  | `speed` | m/s the robot moves at |
+  | `heading` | rad, where it moves in its own frame; `null` while it stands |
+  | `stop`, `limited` | m, how far ahead each zone reaches |
+  | `stop_zone`, `limited_zone` | the zones as polygons of `[x, y]` |
+  | `points` | `[x, y, level]`: level 0 seen, 1 slows the robot, 2 stops it |
+  | `blind` | rad, the centres of the sectors the field cannot see |
+  | `sector` | rad, the width of one sector |
+
+  The handheld drops a view with another `t` or a `state` it does not know. It draws the view over
+  the robot at its newest pose, and around the robot while it is not localized. Zones: both green
+  (`#30A46C`, fill 10 %, line 40 %) while `clear`; else the limited zone yellow (`#F6C343`, fill
+  15 %, line 60 %) and the stop zone red (`#E5484D`, fill 20 %, line 70 %, stronger while `stop`);
+  none while `stale` or `off`. Points: level 1 amber (4 px), level 2 red (5 px) with a halo, level
+  0 left to the live scan. Blind sectors: red hatched wedges from the robot out to 1.5 m, each
+  centre ± `sector`/2, neighbours as one. Order: the map, the live scan, the trail and the route,
+  the zones, the blind wedges, the points, NeuPAN's plan (7), the robot on top. For 2 s after a
+  view came its `state` counts over the state's `field` (a blind field: the view says `blind`
+  where the state says `stale` for older handhelds). A banner says it: `limited` "Melambat: ada
+  halangan di depan", `stop` "Berhenti: halangan di zona stop", `blind` "Sensor tidak melihat
+  sebagian arah" (the robot does not move into those directions in AUTO, at most 0.15 m/s in
+  REMOTE), `stale` "Tidak ada data safety scan: robot berhenti", `off` "Field mati: hindari
+  halangan sendiri" (in REMOTE with obstacle avoidance off its own banner says it), `clear` none.
+  While the robot's own charging program runs (`docking.state` `program`) the state's `field` is
+  `off`: the handheld says "Mengisi daya" (Charging) and draws no zones.
+- *Layer state.* The robot state carries `layers`:
+  `{"lidar": {"state": "ok"}, "map": {"state": "waiting", "points": 0, "voxel": 0.25, "reason":
+  "no map -> odom yet: ..."}, "field": {"state": "ok"}}`. `state` is `off` (not wanted), `ok`
+  (sent lately), `waiting` (wanted, nothing to send yet) or `unavailable` (the robot has no such
+  layer). The map adds `points` (voxels kept), `voxel` (m) and, while waiting or unavailable,
+  `reason` (English, one line). The handheld shows `waiting` and `unavailable` of a layer
+  switched on as a small note under the toggles, the reason in its own words where it knows it
+  ("Peta belum tersedia: belum terlokalisasi"), never as an error.
+- *v1.* v1 has no stream id for the map or the field view, and gets none: a v1 session carries
+  neither, its `streams` have no `map` or `field`, and the handheld shows no layer toggles.
 
 **Named command (47).** Activation: `{"id": <int>, "name": "<command>", "args": {...}}`,
 repeated until answered. Confirmation (7): `{"id": ...}`, the robot is running it. Termination
@@ -427,7 +502,8 @@ repeated after the stop, and a late answer to it releases nothing on the handhel
     before the link went still gets its end notice when the state shows the end.
 - **Protective field.** The state's `field`: `clear`, `limited` (an obstacle slows the robot;
   `speed_scale`, 0..1, says how much of the asked speed it keeps, when the bridge sends it),
-  `stop` (an obstacle stops it), `stale` or `blind` (no scan to trust), `off`.
+  `stop` (an obstacle stops it), `stale` or `blind` (no scan to trust), `off`. A robot that
+  lists the `field` layer also sends what the field sees (the field view, "Layers").
 - **Path controller (NeuPAN).** A robot that can drive its routes with NeuPAN, which steers
   around an obstacle on the raw LiDAR points instead of stopping at it, lists the controllers it
   has in the welcome, `"controllers": ["holonomic", "neupan"]`, with the one driving,
@@ -451,7 +527,8 @@ repeated after the stop, and a late answer to it releases nothing on the handhel
   the plan (the route ended, NeuPAN holds or gave up), and one that is no plan (a length that is
   not a multiple of 8, a coordinate that is not a finite number) is dropped. The handheld takes
   a plan only from a robot whose welcome lists `neupan`, and draws it as a cyan line from the
-  robot ahead, above the map and the route and below the robot, while it knows the robot's pose.
+  robot ahead, above the map, the route and the field view and below the robot, while it knows
+  the robot's pose.
   It forgets the plan when none came for 2 s (the empty frame can be lost), when the link ends,
   and when the state's `site` changes. v1 has no stream id for the plan: a v1 robot sends none,
   and the handheld takes none over v1.
@@ -462,8 +539,8 @@ repeated after the stop, and a late answer to it releases nothing on the handhel
   the mapper took in and refused, and the area mapped in m² (0.1), each left out until the mapper
   is heard. `rejected` counts the whole mapping, and the mapper refuses a scan whenever a map
   correction runs: the handheld warns for a few seconds after it rose, not for the count itself.
-  The handheld forgets the trail, the lidar and the route it drew when `site` changes
-  (not when the first `site` of a session comes): the map frame changed.
+  The handheld forgets the trail, the lidar, the route, the map and NeuPAN's plan it drew when
+  `site` changes (not when the first `site` of a session comes): the map frame changed.
 
 **Test (104).** The handheld sends its clock; the robot sends the same number back. The
 handheld measures the round trip with it, once a second, and the robot knows the handheld is
@@ -491,14 +568,15 @@ while the camera frames are asked for and none came for 2 s since the last ask, 
 sends the same selection again; a robot takes it as nothing new.
 
 The handheld marks its datagrams DSCP EF (TOS byte `0xB8`), so Wi-Fi sends them in its voice
-queue (WMM). A robot may mark its replies EF as well; the segments (types 2-4 and 7: camera
-frames, lidar scans, the route, NeuPAN's plan) stay best effort, and so does the WebRTC video.
-Driving stays one UDP datagram per message, unacknowledged: there is nothing faster on a LAN.
+queue (WMM). A robot may mark its replies EF as well; the segments (types 2-7: camera frames,
+lidar scans, the route, the map, the field view, NeuPAN's plan) stay best effort, and so does
+the WebRTC video. Driving stays one UDP datagram per message, unacknowledged: there is nothing
+faster on a LAN.
 
 ## 6. Segments
 
-A camera frame, a lidar scan or the route does not fit one packet. Its element is one segment
-(NeuPAN's plan, which fits one, is sent the same way):
+A camera frame, a lidar scan, the route, the map or a field view does not fit one packet. Its
+element is one segment (NeuPAN's plan, which fits one, is sent the same way):
 
 | Size | Field |
 |---|---|

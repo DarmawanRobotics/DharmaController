@@ -9,6 +9,7 @@ import 'package:flutter_teleop/net/teleop_client.dart';
 import 'package:flutter_teleop/protocol/streams.dart';
 import 'package:flutter_teleop/protocol/v2/apci.dart';
 import 'package:flutter_teleop/protocol/v2/key.dart';
+import 'package:flutter_teleop/protocol/v2/type_ids.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'robot_v2.dart';
@@ -33,15 +34,21 @@ typedef Sent = ({Duration at, Map<String, dynamic> message, int? counter, bool l
 /// as the app does instead, through the client's default clock, which the link swaps for a
 /// [SteadyClock] started on that wall clock until the test ends.
 ///
-/// [commands]: what the robot's welcome offers (v1).
+/// [welcome]: what the robot says when it takes a session, over v1 and v2 alike (its
+/// `commands`, `layers`, `controllers`, ...); by default estop and set_mode, and estop_release
+/// over v1.
 class MemoryLink {
   MemoryLink(
     this.tester, {
     this.v2 = false,
     bool dispose = true,
     bool steady = false,
-    this.commands = const ['estop', 'estop_release', 'set_mode'],
-  }) {
+    Map<String, Object?>? welcome,
+  }) : _welcome =
+           welcome ??
+           {
+             'commands': ['estop', 'estop_release', 'set_mode'],
+           } {
     final clock = tester.binding.clock;
     DateTime wall() => clock.now().add(wallStep);
     final from = clock.now();
@@ -54,7 +61,7 @@ class MemoryLink {
       addTearDown(() => TeleopClient.debugSteady = saved);
     }
     client = (steady ? TeleopClient() : TeleopClient(now: wall))..debugTransmit = _transmitted;
-    if (v2) _robot = RobotV2(key: parseTeleopKey(_key)!, out: _toClient);
+    if (v2) _robot = RobotV2(key: parseTeleopKey(_key)!, out: _toClient, welcome: welcome);
     final print = debugPrint;
     debugPrint = (message, {wrapWidth}) => message != null && message.startsWith('[timing]')
         ? timing.add(message)
@@ -67,12 +74,20 @@ class MemoryLink {
 
   final WidgetTester tester;
   final bool v2;
-  final List<String> commands;
   late final TeleopClient client;
   RobotV2? _robot;
 
-  /// The robot of a v2 link (null over v1): its welcome, and what it sends besides a plain state.
+  /// The robot of a v2 link (null over v1): what it sends besides a plain state.
   RobotV2? get robotV2 => _robot;
+
+  /// What the robot says when it takes a session; a test may change it between sessions.
+  Map<String, Object?> get welcome => _robot?.welcome ?? _welcome;
+  set welcome(Map<String, Object?> value) {
+    _welcome = value;
+    _robot?.welcome = value;
+  }
+
+  Map<String, Object?> _welcome;
 
   /// When the client's tick timer started (the last [connect]): its ticks come at whole multiples
   /// of 20 ms from here.
@@ -131,14 +146,20 @@ class MemoryLink {
   /// `pump()` draws no frame when none was due before the datagrams arrived.)
   Future<void> heard() => tester.pump(Duration.zero);
 
-  /// The robot's state; [more]: any other fields (`docking`, ...), v1 only.
+  /// The robot's state; [more]: any other fields (`docking`, `layers`, ...). v2 sends it in
+  /// REMOTE.
   void state({String mode = 'remote', bool estop = false, Map<String, Object?> more = const {}}) {
     final robot = _robot;
-    if (robot != null) {
-      assert(more.isEmpty, 'v2 sends the state without more fields');
-      return robot.state(estop: estop);
-    }
+    if (robot != null) return robot.state(estop: estop, more: more);
     _say({'t': 'state', 'seq': ++_seq, 'mode': mode, 'estop': estop, ...more});
+  }
+
+  /// A frame of a stream in segments (v2): the map, a field view, ...; the segments in [lose]
+  /// are lost on the way.
+  void frame(TypeId type, int number, Uint8List payload, {Set<int> lose = const {}}) {
+    final robot = _robot;
+    assert(robot != null, 'v2 only');
+    robot!.frame(type, number, payload, lose: lose);
   }
 
   /// A camera frame of the robot, in one piece (v1).
@@ -187,7 +208,7 @@ class MemoryLink {
     final message = jsonDecode(utf8.decode(datagram)) as Map<String, dynamic>;
     final lost = lose?.call(message) ?? false;
     sent.add((at: at, message: message, counter: null, lost: lost));
-    if (!lost && message['t'] == 'hello') _say({'t': 'welcome', 'commands': commands});
+    if (!lost && message['t'] == 'hello') _say({..._welcome, 't': 'welcome'});
   }
 
   void _say(Map<String, Object?> message) => _toClient(utf8.encode(jsonEncode(message)));

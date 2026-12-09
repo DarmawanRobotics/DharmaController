@@ -11,12 +11,14 @@ import 'map_paint_cache.dart';
 import 'map_painter.dart';
 import 'map_viewport.dart';
 
-/// Top-down map in the map frame: the loaded route with its waypoints and stop points, where the
-/// robot has been, the lidar returns and the robot itself.
+/// Top-down map in the map frame: the map of the robot's registered clouds, the loaded route with
+/// its waypoints and stop points, where the robot has been, the lidar returns, the protective
+/// field's view, NeuPAN's plan and the robot itself.
 ///
 /// The big map zooms with a pinch, moves with a drag and turns with a two-finger twist (nearly
 /// north snaps north); a double tap follows the robot again. The small one only shows. Without a
-/// pose (not localized) it shows the lidar around the robot, which looks up the screen.
+/// pose (not localized) it shows the lidar and the field around the robot, which looks up the
+/// screen.
 class MapView extends StatefulWidget {
   const MapView({
     super.key,
@@ -34,6 +36,9 @@ class MapView extends StatefulWidget {
     this.afterglow = true,
     this.statsText,
     this.insets = EdgeInsets.zero,
+    this.cloud,
+    this.field,
+    this.fieldShown = true,
     this.plan,
   });
 
@@ -64,6 +69,16 @@ class MapView extends StatefulWidget {
   /// Parts of the map under other things (the left column): the robot and the route are kept
   /// in the rest.
   final EdgeInsets insets;
+
+  /// The map of the registered clouds (x, y, z per point, map frame), the whole of it; null
+  /// inside: none.
+  final ValueListenable<Float32List?>? cloud;
+
+  /// The protective field's view (robot frame); null inside: none.
+  final ValueListenable<FieldView?>? field;
+
+  /// The field view is drawn; false while the robot's own charging program has the robot.
+  final bool fieldShown;
 
   /// NeuPAN's plan (map frame), drawn from the robot ahead; the map is painted again when it
   /// changes.
@@ -143,7 +158,14 @@ class _MapViewState extends State<MapView> {
   /// Finger twist when the map started turning in this gesture; null while it does not turn.
   double? _twistFrom;
 
-  Listenable _merge() => Listenable.merge([widget.viewport, _tick, widget.route, widget.plan]);
+  Listenable _merge() => Listenable.merge([
+    widget.viewport,
+    _tick,
+    widget.route,
+    widget.cloud,
+    widget.field,
+    widget.plan,
+  ]);
 
   @override
   void didUpdateWidget(MapView oldWidget) {
@@ -156,6 +178,8 @@ class _MapViewState extends State<MapView> {
     }
     if (oldWidget.viewport != widget.viewport ||
         oldWidget.route != widget.route ||
+        oldWidget.cloud != widget.cloud ||
+        oldWidget.field != widget.field ||
         oldWidget.plan != widget.plan) {
       _changes = _merge();
     }
@@ -319,6 +343,8 @@ class _MapViewState extends State<MapView> {
                       compact: widget.compact,
                       area: _area,
                       cache: _paintCache,
+                      cloud: widget.cloud?.value,
+                      field: widget.fieldShown ? widget.field?.value : null,
                       plan: widget.plan?.value,
                     ),
                   ),

@@ -2,6 +2,7 @@ import 'devices.dart';
 import 'docking.dart';
 import 'inspection.dart';
 import 'json_fields.dart';
+import 'layers.dart';
 import 'navigation.dart';
 import 'neupan.dart';
 import 'perception.dart';
@@ -63,6 +64,7 @@ class RobotState {
     this.recorder,
     this.substation,
     this.ptz,
+    this.layers = const {},
     this.controllers,
     this.controller,
     this.neupan,
@@ -119,6 +121,7 @@ class RobotState {
       recorder: RecorderStatus.fromJson(json['recorder']),
       substation: SubstationStatus.fromJson(json['substation']),
       ptz: PtzStatus.fromJson(json['ptz']),
+      layers: LayerStatus.mapFromJson(json['layers']),
       controllers: json['controllers'] is List ? asStrings(json['controllers']) : null,
       controller: json['controller'] is String ? json['controller'] as String : null,
       neupan: NeupanStatus.fromJson(json['neupan']),
@@ -200,6 +203,10 @@ class RobotState {
 
   /// Where the pan-tilt-zoom camera points; null without one.
   final PtzStatus? ptz;
+
+  /// The map's layers as the robot has them now (`lidar`, `map`, `field`: [Layers]), by name;
+  /// empty from a robot that does not say (an older bridge).
+  final Map<String, LayerStatus> layers;
 
   /// The path controllers the robot offers now; null when the state does not list them (the
   /// welcome's stand).

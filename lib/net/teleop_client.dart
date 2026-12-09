@@ -174,6 +174,18 @@ class TeleopClient extends ChangeNotifier {
   final lidarPoints = ValueNotifier<Float32List?>(null);
   final routePoints = ValueNotifier<List<RoutePoint>>(const []);
 
+  /// The map (x, y, z per point in metres, map frame), all of it as its last whole frame brought
+  /// it: a frame replaces the one before, an empty one clears it, and a frame that comes
+  /// incomplete leaves the one before. Null while there is none, and while it is not wanted.
+  final mapPoints = ValueNotifier<Float32List?>(null);
+
+  /// The protective field's last view (robot frame), while it is fresh: null once
+  /// [fieldViewFresh] passed without one, and while it is not wanted.
+  final fieldView = ValueNotifier<FieldView?>(null);
+
+  /// How long a field view shows: then the state's word counts again ([fieldWord]).
+  static const fieldViewFresh = Duration(seconds: 2);
+
   /// NeuPAN's plan, x, y pairs in the map frame: the poses it drives next. Null while it plans
   /// nothing: an empty frame, none for [_planTimeout], or a robot whose welcome does not offer
   /// NeuPAN. Protocol v2 only.
@@ -190,6 +202,11 @@ class TeleopClient extends ChangeNotifier {
 
   bool cameraEnabled = true;
   bool lidarEnabled = true;
+
+  /// The map and the field view are wanted. They are asked for only from a robot that offers
+  /// them ([layers]); a session wants neither until the handheld says so.
+  bool mapEnabled = false;
+  bool fieldEnabled = false;
   double cameraFps = 8;
 
   /// The camera the robot streams (the X30's `visible` or `thermal`); empty: its default.
@@ -197,6 +214,28 @@ class TeleopClient extends ChangeNotifier {
 
   /// The WebRTC video plays (or is starting): the robot keeps sending the tags for it.
   bool videoEnabled = false;
+
+  /// The layers the robot at [_layersOf] (`host:port`) offered in its last welcome of this app's
+  /// run: the session open to it asks for them before its new welcome says so again.
+  List<String>? _layersSeen;
+  String _layersOf = '';
+
+  /// The layer keys (`map`, `field`) the last session open or stream selection carried.
+  Set<String> _layerKeysSent = const {};
+
+  /// The layers the robot offers ([Layers]): its welcome's `layers`, and before the welcome of a
+  /// new session the ones it offered last in this app's run. Null from a robot that names none
+  /// (an older bridge: it is asked for exactly the streams it always was) and in a v1 session,
+  /// which has no stream for the map or the field view.
+  List<String>? get layers {
+    if (protocol != 2) return null;
+    final welcome = this.welcome;
+    return welcome != null ? welcome.layers : _layersSeen;
+  }
+
+  /// The protective field's word now: the field view's while one came in the last 2 s (it says
+  /// `blind` where the state says `stale` for older apps), else the state's.
+  String? get fieldWord => fieldView.value?.state ?? state.field;
 
   double _vx = 0, _vy = 0, _wz = 0;
 
@@ -242,6 +281,8 @@ class TeleopClient extends ChangeNotifier {
   }) async {
     disconnect();
     _pressesFor('$host:$port');
+    // what another robot offered says nothing of this one
+    if (_layersOf != '$host:$port') _layersSeen = null;
     final attempt = ++_attempt;
     _host = host;
     _port = port;
@@ -364,6 +405,8 @@ class TeleopClient extends ChangeNotifier {
     _lastScan = null;
     _lastCameraFrame = null;
     routePoints.value = const [];
+    mapPoints.value = null;
+    fieldView.value = null;
     planPoints.value = null;
     _lastPlan = null;
     _address = null; // late datagrams of this robot are ignored from now on
@@ -382,6 +425,8 @@ class TeleopClient extends ChangeNotifier {
     cameraFrame.dispose();
     lidarPoints.dispose();
     routePoints.dispose();
+    mapPoints.dispose();
+    fieldView.dispose();
     planPoints.dispose();
     super.dispose();
   }
@@ -683,28 +728,61 @@ class TeleopClient extends ChangeNotifier {
   /// Forgets where the robot has been (a new route recording starts); shown on the next state.
   void clearTrail() => trail.clear();
 
-  /// Turns the JPEG camera, the lidar and the WebRTC video flag on or off; sets the camera rate.
-  void setStreams({bool? camera, bool? lidar, bool? video, double? fps, String? cameraName}) {
+  /// Turns the JPEG camera, the lidar, the WebRTC video flag, the map and the field view on or
+  /// off; sets the camera rate. The map and the field view go to a robot that offers them only.
+  void setStreams({
+    bool? camera,
+    bool? lidar,
+    bool? video,
+    double? fps,
+    String? cameraName,
+    bool? map,
+    bool? field,
+  }) {
     cameraEnabled = camera ?? cameraEnabled;
     lidarEnabled = lidar ?? lidarEnabled;
     videoEnabled = video ?? videoEnabled;
     cameraFps = fps ?? cameraFps;
+    mapEnabled = map ?? mapEnabled;
+    fieldEnabled = field ?? fieldEnabled;
     this.cameraName = cameraName ?? this.cameraName;
     if (!cameraEnabled) cameraFrame.value = null;
     if (!lidarEnabled) lidarPoints.value = null;
+    if (!mapEnabled) mapPoints.value = null;
+    if (!fieldEnabled) fieldView.value = null;
     if (isLive) _sendStreams(_now());
     notifyListeners();
   }
 
   // ---------------------------------------------------------------- internals
 
-  Map<String, Object?> _streams() => {
-    'camera': cameraEnabled,
-    'lidar': lidarEnabled,
-    'video': videoEnabled,
-    'camera_fps': cameraFps,
-    if (cameraName.isNotEmpty) 'camera_name': cameraName, // the X30's visible or thermal
+  /// What the session open and the stream selection ask for. `map` and `field` only where the
+  /// robot offers them: an older bridge, and a v1 session, get exactly the keys of before.
+  Map<String, Object?> _streams() {
+    final layers = this.layers ?? const <String>[];
+    return {
+      'camera': cameraEnabled,
+      'lidar': lidarEnabled,
+      'video': videoEnabled,
+      'camera_fps': cameraFps,
+      if (cameraName.isNotEmpty) 'camera_name': cameraName, // the X30's visible or thermal
+      if (layers.contains(Layers.map)) 'map': mapEnabled,
+      if (layers.contains(Layers.field)) 'field': fieldEnabled,
+    };
+  }
+
+  /// The layer keys [streams] carries.
+  static Set<String> _layerKeys(Map<String, Object?> streams) => {
+    for (final key in const [Layers.map, Layers.field])
+      if (streams.containsKey(key)) key,
   };
+
+  /// [_streams], noted as the last asked for.
+  Map<String, Object?> _ask() {
+    final streams = _streams();
+    _layerKeysSent = _layerKeys(streams);
+    return streams;
+  }
 
   Future<InternetAddress> _resolve(String host) async {
     final ip = InternetAddress.tryParse(host);
@@ -758,13 +836,13 @@ class TeleopClient extends ChangeNotifier {
 
   void _sendHello() {
     _lastHello = _lastStreams = _now(); // the hello asks for the streams too
-    _send(Hello(name: handheldName, streams: _streams()));
+    _send(Hello(name: handheldName, streams: _ask()));
   }
 
   /// The stream selection (48), never confirmed: [StreamsAgain] sends it again when needed.
   void _sendStreams(DateTime now) {
     _lastStreams = now;
-    _send(StreamsWanted(_streams()));
+    _send(StreamsWanted(_ask()));
   }
 
   void _sendCommand(_Pending pending) {
@@ -781,11 +859,12 @@ class TeleopClient extends ChangeNotifier {
 
   void _onTick(Timer timer) {
     final now = _now();
+    _expireFieldView(now);
+    _expirePlan(now);
     // the timing log: no joystick gap spans a pause on purpose; the 10 s summary
     if (status != LinkStatus.connected || !_driving) _joyStats.rest();
     final joys = _joyStats.summary(now);
     if (joys != null) debugPrint(joys);
-    _expirePlan(now);
     switch (status) {
       case LinkStatus.connecting:
         if (now.difference(_lastHello) >= _helloConnecting) _sendHello();
@@ -875,7 +954,9 @@ class TeleopClient extends ChangeNotifier {
     final now = _now();
     switch (message) {
       case Welcomed(:final fields):
-        welcome = Welcome.fromJson(fields);
+        final welcome = this.welcome = Welcome.fromJson(fields);
+        _layersSeen = welcome.layers;
+        _layersOf = '$_host:$_port';
         _lastState = now;
         if (status != LinkStatus.connected) {
           // A new session: the robot forgot the old command ids and restarts its frame counters.
@@ -889,6 +970,9 @@ class TeleopClient extends ChangeNotifier {
         } else {
           notifyListeners();
         }
+        // the welcome offers a layer the session open did not ask for (its first session in this
+        // app's run), or no more one it did: the selection says what is wanted of them now
+        if (isLive && !setEquals(_layerKeys(_streams()), _layerKeysSent)) _sendStreams(now);
       case StateReport(:final fields):
         if (!isLive) return;
         final next = RobotState.fromJson(fields);
@@ -981,6 +1065,12 @@ class TeleopClient extends ChangeNotifier {
     _lastSeq = seq;
   }
 
+  /// The field view says nothing any more once [fieldViewFresh] passed without a new one.
+  void _expireFieldView(DateTime now) {
+    final view = fieldView.value;
+    if (view != null && now.difference(view.at) > fieldViewFresh) fieldView.value = null;
+  }
+
   void _onFrame(StreamFrame frame) {
     switch (frame.stream) {
       case streamCamera:
@@ -1001,6 +1091,16 @@ class TeleopClient extends ChangeNotifier {
         }
       case streamRoute:
         routePoints.value = decodeRoute(frame.payload);
+      case streamMap:
+        // the whole map each frame: it replaces the one before, an empty one clears it
+        if (mapEnabled) {
+          mapPoints.value = frame.payload.isEmpty ? null : decodePoints(frame.payload);
+        }
+      case streamField:
+        if (fieldEnabled) {
+          final view = decodeField(frame.payload, at: _now());
+          if (view != null) fieldView.value = view;
+        }
       case streamPlan:
         _onPlan(frame.payload);
     }
