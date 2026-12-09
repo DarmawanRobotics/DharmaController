@@ -243,7 +243,9 @@ before, no layer toggles, and asks for nothing new.
   {"t": "field", "state": "limited", "speed": 0.6, "heading": 0.0, "stop": 0.3, "limited": 1.22,
    "stop_zone": [[-0.4, -0.38], [0.7, -0.38], [0.7, 0.38], [-0.4, 0.38]],
    "limited_zone": [[-0.4, -0.38], [1.62, -0.38], [1.62, 0.38], [-0.4, 0.38]],
-   "points": [[1.5, 0.1, 1], [3.0, 1.0, 0]], "blind": [], "sector": 0.0175}
+   "points": [[1.5, 0.1, 1], [3.0, 1.0, 0]], "blind": [], "sector": 0.0175,
+   "settings": {"margin": 0.07, "remote_margin": 0.05, "lateral_margin": 0.06,
+                "yaw_margin": 0.15, "in_remote": true}}
   ```
 
   | Key | Meaning |
@@ -257,6 +259,7 @@ before, no layer toggles, and asks for nothing new.
   | `points` | `[x, y, level]`: level 0 seen, 1 slows the robot, 2 stops it |
   | `blind` | rad, the centres of the sectors the field cannot see |
   | `sector` | rad, the width of one sector |
+  | `settings` | the field's size in use now (see "Protective field size"): `margin`, `remote_margin`, `lateral_margin` (m), `yaw_margin` (rad), and `in_remote`, true while the REMOTE margin is the one in use; absent from an older robot |
 
   The handheld drops a view with another `t` or a `state` it does not know. It draws the view over
   the robot at its newest pose, and around the robot while it is not localized. Zones: both green
@@ -504,6 +507,31 @@ repeated after the stop, and a late answer to it releases nothing on the handhel
   `speed_scale`, 0..1, says how much of the asked speed it keeps, when the bridge sends it),
   `stop` (an obstacle stops it), `stale` or `blind` (no scan to trust), `off`. A robot that
   lists the `field` layer also sends what the field sees (the field view, "Layers").
+- **Protective field size.** `{"name": "field_size", "args": {"lateral_margin": 0.06}}` changes
+  the field's size for this session. The arguments are all optional, and only the ones given
+  change: `margin` (m, 0..2, the gap kept ahead of the body in AUTO), `remote_margin` (m, 0..2,
+  the same in REMOTE), `lateral_margin` (m, 0..1, extra width beside the body, both sides) and
+  `yaw_margin` (rad, 0..1, how far a turn stops short of a contact). `"args": {}` only reads
+  them. The ok answer's `data` is always the four sizes after the command,
+  `{"margin": 0.07, "remote_margin": 0.05, "lateral_margin": 0.06, "yaw_margin": 0.15}`; a
+  refusal says why (an unknown name, not a number, out of range, the mux's own reason), and the
+  handheld shows it as the robot says it. The sizes last for the session: when it ends (the app
+  closed, the link lost for 3 s) the robot sets them back to what they were before its first
+  change. The permanent sizes are in the robot profile. The command is always in the welcome's
+  `commands`; the field view's `settings` (6) say the sizes in use at any time, also after a
+  change by someone else or a restart, and they are the truth, not what the handheld last sent.
+  The handheld offers it only when the welcome lists `field_size` and the robot offers the
+  `field` layer: a small control beside the Field toggle opens a panel over the left of the
+  drive screen. It is no page: the map, the big view while the panel shows, keeps its zones, its
+  robot and its layers. Opening it sends `field_size {}` and keeps the sizes read then (the
+  answer's `data`, or the view's `settings` when they come first). Four steppers, 1 cm (the turn
+  1°, shown in degrees, sent in radians) within the ranges, each with the size in use and the
+  change, the margin in use marked by `in_remote`, and metre sizes below 0.05 m in amber (the
+  robot ignores its own legs up to 0.05 m beside the body). "Terapkan" (Apply) sends the changed
+  sizes only; "Reset" sends the sizes read at the opening that differ from those in use; both
+  are off while the robot is asked. After an answer the panel shows the view's `settings` (the
+  answer's `data` until they come), never what was sent, and says the sizes apply until the app
+  is closed. The close button and Back close it. A v1 session gets no control (no field layer).
 - **Path controller (NeuPAN).** A robot that can drive its routes with NeuPAN, which steers
   around an obstacle on the raw LiDAR points instead of stopping at it, lists the controllers it
   has in the welcome, `"controllers": ["holonomic", "neupan"]`, with the one driving,
