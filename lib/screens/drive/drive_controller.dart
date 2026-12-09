@@ -642,6 +642,25 @@ class DriveController extends ChangeNotifier {
   /// The robot offers charging from the site's charging point.
   bool get offersDocking => client.welcome?.has('dock_start') ?? false;
 
+  /// The robot localizes once from a tag in view on `localize` without arguments
+  /// (docs/briefs/tag-record.md): offered while a camera sees a tag of the site.
+  bool get offersTagLocalize => client.welcome?.has('localize') ?? false;
+
+  /// "Lokalisasi tag": `localize` without arguments; the robot localizes from the most precise
+  /// known tag in view. Its answer shows as it says it: ok, or the refusal (no usable tag, ...).
+  Future<void> localizeFromTag() async {
+    if (busy.contains('localize')) return;
+    final result = await run('localize', label: s.t('tag_localize'), quiet: true);
+    if (!mounted || !result.ok) return;
+    show(
+      Toast(
+        result.message.isEmpty ? s.t('localized') : result.message,
+        color: Palette.ok,
+        icon: Icons.qr_code_2_rounded,
+      ),
+    );
+  }
+
   /// Charging: `dock_start` (drive to the charging point, turn to its heading, start the robot's
   /// own charging program), `dock_stop` (the robot's own program leaves the dock) or
   /// `dock_cancel`; each after the driver confirmed it.

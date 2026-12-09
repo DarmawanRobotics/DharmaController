@@ -30,6 +30,7 @@ import 'widgets/layer_toggles.dart';
 import 'widgets/link_overlay.dart';
 import 'widgets/notices.dart';
 import 'widgets/path_shift_chip.dart';
+import 'widgets/tags_seen_chip.dart';
 import 'widgets/status_bar.dart';
 import 'widgets/view_box.dart';
 import 'widgets/view_buttons.dart';
@@ -88,6 +89,10 @@ class _DriveScreenState extends State<DriveScreen> {
   /// Path shift beside the route: its chip among the notices is built when it changes.
   late final Selected<Object?> _shift;
 
+  /// The tags in view and "Lokalisasi tag": their chip among the notices is built when they
+  /// change.
+  late final Selected<Object?> _tagsSeen;
+
   /// The gait menu and the actions drawer are built while open and while they slide shut; closed,
   /// they are not there at all.
   bool _gaitsShown = false;
@@ -105,6 +110,7 @@ class _DriveScreenState extends State<DriveScreen> {
     _layers = Selected(Listenable.merge([client, s.settings]), () => LayerToggles.pick(c));
     _notices = Listenable.merge([client, client.fieldView]);
     _shift = Selected(client, () => PathShiftChip.pick(c));
+    _tagsSeen = Selected(Listenable.merge([client, c]), () => TagsSeenChip.pick(c));
     _input.start();
     _lifecycle = AppLifecycleListener(onInactive: c.rest, onPause: c.suspend, onResume: c.resume);
     // after the first frame: setting the streams notifies the screens below while this one builds
@@ -121,6 +127,7 @@ class _DriveScreenState extends State<DriveScreen> {
     _bottom.dispose();
     _layers.dispose();
     _shift.dispose();
+    _tagsSeen.dispose();
     _input.stop();
     _lifecycle.dispose();
     c.dispose();
@@ -252,6 +259,11 @@ class _DriveScreenState extends State<DriveScreen> {
       listenable: _shift,
       builder: (context, _) => PathShiftChip.slot(c),
     );
+    // the same for the tags in view: built only when the names or "Lokalisasi tag" change
+    final tagsSeen = ListenableBuilder(
+      listenable: _tagsSeen,
+      builder: (context, _) => TagsSeenChip.slot(c),
+    );
 
     return Stack(
       children: [
@@ -377,7 +389,8 @@ class _DriveScreenState extends State<DriveScreen> {
           top: viewTop,
           child: ListenableBuilder(
             listenable: _notices,
-            builder: (context, _) => Notices(c: c, mapMain: mapMain, pathShift: pathShift),
+            builder: (context, _) =>
+                Notices(c: c, mapMain: mapMain, pathShift: pathShift, tagsSeen: tagsSeen),
           ),
         ),
 
@@ -544,6 +557,7 @@ class _DriveScreenState extends State<DriveScreen> {
       plan: client.planPoints,
       pathShift: state.pathShift,
       tags: state.siteTags ?? const [],
+      tagsSeen: state.tagsSeen,
       insets: EdgeInsets.only(
         left: side + 16,
         top: DriveLayout.topHeight + 40,

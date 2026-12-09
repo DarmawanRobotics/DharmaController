@@ -32,6 +32,7 @@ class MapPainter extends CustomPainter {
     this.plan,
     this.pathShift,
     this.tags = const [],
+    this.tagsSeen = const [],
   });
 
   /// Kept by the map's State from paint to paint: the trail's path, the laid-out labels.
@@ -83,6 +84,10 @@ class MapPainter extends CustomPainter {
   /// The active site's tags: each one surveyed drawn where it is saved, a small square with a
   /// tick the way it faces and its name; equal lists are no change.
   final List<SiteTag> tags;
+
+  /// The names of the tags a camera sees now (`tags_seen`): those of [tags] stand out, a ring
+  /// around them and their name beside them on the small map too; equal lists are no change.
+  final List<String> tagsSeen;
 
   /// How far ahead of the robot path shift's lane is drawn along the route, in metres: the
   /// stretch it passes an obstacle on, not the rest of the route.
@@ -185,7 +190,9 @@ class MapPainter extends CustomPainter {
     }
     // the site's tags over the route, under the zones and the robot
     for (final tag in tags) {
-      if (tag.placed) _tag(canvas, tag, toScreen(tag.x!, tag.y!));
+      if (tag.placed) {
+        _tag(canvas, tag, toScreen(tag.x!, tag.y!), seen: tagsSeen.contains(tag.name));
+      }
     }
     // the field over the robot as it stands now, NeuPAN's plan over it, the robot on top
     final field = this.field;
@@ -718,8 +725,9 @@ class MapPainter extends CustomPainter {
   double get tagTick => _tagHalf * 2.6;
 
   /// [tag] at [at]: a small square turned the way it faces, a tick from its middle that way
-  /// (screen y down, the map turned [rotation]), and its name beside it on the big map.
-  void _tag(Canvas canvas, SiteTag tag, Offset at) {
+  /// (screen y down, the map turned [rotation]), and its name beside it on the big map; never its
+  /// id or frame. A tag in view ([seen]) is filled stronger, ringed and named on either map.
+  void _tag(Canvas canvas, SiteTag tag, Offset at, {bool seen = false}) {
     final facing = tag.yaw! + rotation;
     final c = math.cos(facing), s = math.sin(facing);
     Offset turn(double x, double y) => at + Offset(x * c - y * s, -(x * s + y * c));
@@ -731,8 +739,18 @@ class MapPainter extends CustomPainter {
       ..lineTo(turn(h, -h).dx, turn(h, -h).dy)
       ..close();
     final color = tagColor;
+    if (seen) {
+      canvas.drawCircle(
+        at,
+        h * 2.4,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = compact ? 1.5 : 2.2
+          ..color = color,
+      );
+    }
     canvas
-      ..drawPath(square, Paint()..color = color.withValues(alpha: 0.35))
+      ..drawPath(square, Paint()..color = color.withValues(alpha: seen ? 0.9 : 0.35))
       ..drawPath(
         square,
         Paint()
@@ -748,7 +766,9 @@ class MapPainter extends CustomPainter {
           ..strokeCap = StrokeCap.round
           ..color = color,
       );
-    if (!compact) _label(canvas, tag.name, at + Offset(h + 4, h + 2), color: color);
+    if (!compact || seen) {
+      _label(canvas, tag.name, at + Offset(h * (seen ? 2.4 : 1) + 4, h + 2), color: color);
+    }
   }
 
   /// The line of NeuPAN's plan: cyan, apart from the route's colour.
@@ -883,5 +903,6 @@ class MapPainter extends CustomPainter {
       !identical(old.field, field) ||
       !identical(old.plan, plan) ||
       old.pathShift != pathShift ||
-      !listEquals(old.tags, tags);
+      !listEquals(old.tags, tags) ||
+      !listEquals(old.tagsSeen, tagsSeen);
 }

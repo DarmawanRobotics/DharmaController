@@ -43,6 +43,7 @@ class StatusBar extends StatelessWidget {
       (client.loss * 100).round(),
       state.localization,
       state.localizationKind,
+      state.localizationTagName,
       state.site,
       state.field,
       state.speedScale,
@@ -171,6 +172,7 @@ class StatusBar extends StatelessWidget {
   }
 
   /// Localization source: start pose (identity), AprilTag, RViz pose or none; tap for details.
+  /// A tag of the site shows by its name, never its frame (`tag:tag36h11:5`: "Tag Lobby door").
   Widget _localizationCell(RobotState state) {
     final kind = state.localizationKind;
     final (color, icon) = switch (kind) {
@@ -180,12 +182,19 @@ class StatusBar extends StatelessWidget {
       'other' => (Palette.ok, Icons.my_location_rounded),
       _ => (Palette.stop, Icons.location_disabled_rounded),
     };
-    final label = s.t('loc_$kind');
+    final name = state.localizationTagName;
+    // a long name is cut short: the bar keeps room for the other cells
+    final label = name == null
+        ? s.t('loc_$kind')
+        : s.t('loc_tag_named', {'tag': name.length > 12 ? '${name.substring(0, 11)}…' : name});
+    final detail = switch (kind) {
+      'none' => s.t('not_localized'),
+      _ when name != null => s.t('loc_tag_named', {'tag': name}),
+      _ => state.localization,
+    };
     return StatusCell(
       label: s.t('bar_loc'),
-      onTap: () => c.show(
-        Toast(kind == 'none' ? s.t('not_localized') : state.localization, color: color, icon: icon),
-      ),
+      onTap: () => c.show(Toast(detail, color: color, icon: icon)),
       value: CellValue(
         lead: StatusLight(color: color, size: 8),
         text: label,

@@ -43,6 +43,7 @@ class MapView extends StatefulWidget {
     this.plan,
     this.pathShift,
     this.tags = const [],
+    this.tagsSeen = const [],
   });
 
   final MapViewport viewport;
@@ -94,6 +95,10 @@ class MapView extends StatefulWidget {
   /// The active site's tags (the state's): those surveyed are drawn where they are saved, above
   /// the route and below the zones and the robot.
   final List<SiteTag> tags;
+
+  /// The names of the tags a camera sees now (the state's `tags_seen`): those of [tags] stand
+  /// out, named.
+  final List<String> tagsSeen;
 
   @override
   State<MapView> createState() => _MapViewState();
@@ -359,6 +364,7 @@ class _MapViewState extends State<MapView> {
                       plan: widget.plan?.value,
                       pathShift: widget.pathShift,
                       tags: widget.tags,
+                      tagsSeen: widget.tagsSeen,
                     ),
                   ),
                   if (!widget.compact &&
