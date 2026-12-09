@@ -101,7 +101,7 @@ class _PatrolSectionState extends State<PatrolSection> {
   }
 
   /// Who drives the routes, Standard or NeuPAN (`set_controller`): only when the robot offers
-  /// both, off while a route runs.
+  /// both, off while a route runs or a patrol from the dock is under way.
   Widget? _pathController(TeleopClient client) {
     final controllers = PathControllers.of(client.welcome, client.state);
     if (!controllers.switchable) return null;
@@ -109,7 +109,8 @@ class _PatrolSectionState extends State<PatrolSection> {
     // the robot's state says what was asked: from here on the state alone says
     if (!_controllerBusy && _controllerAsked == active) _controllerAsked = null;
     final shown = _controllerAsked ?? active;
-    final running = routeRunning(client.state.nav);
+    // a patrol from the dock is a route too, also while it undocks, starts, returns or docks
+    final running = routeRunning(client.state.nav) || client.state.dockPatrolRunning;
     return ChoiceRow(
       t('path_controller'),
       SegmentedButton<String>(

@@ -208,7 +208,7 @@ All notable changes to this app are written down here. The format follows
     settings, under the patrol speed, when the robot offers both. It sends
     `set_controller {"name": "neupan"}` (or `"holonomic"`), shows the choice while the robot
     answers, and a refusal in the robot's own words. It is off while a route runs (also paused,
-    dwelling or blocked) and says so; the state's `controller` says which one drives.
+    dwelling or blocked) or a patrol from the dock runs, and says so; the state's `controller` says which one drives.
   - The drive screen shows NeuPAN's figures small in the line along the bottom: the time of its
     last optimisation and the nearest obstacle (`NeuPAN 42 ms · halangan 0.31 m`), amber above
     100 ms, and "NeuPAN: robot ditahan" (NeuPAN: holding) while its solver failed.

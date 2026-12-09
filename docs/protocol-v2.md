@@ -516,8 +516,8 @@ repeated after the stop, and a late answer to it releases nothing on the handhel
   reason (e.g. a route is running). The handheld shows the switch "Controller: Standard /
   NeuPAN" in its patrol settings only when the robot offers both (in the welcome, and in the
   state when it sends `controllers`). It is off while a route runs (`nav` `JOINING`,
-  `FOLLOWING`, `APPROACHING`, `DWELLING`, `PAUSED` or `BLOCKED`) and while the handheld's own ask
-  is unanswered, and it shows a refusal in the robot's words.
+  `FOLLOWING`, `APPROACHING`, `DWELLING`, `PAUSED` or `BLOCKED`), while a patrol from the dock
+  runs (any of its running phases) and while the handheld's own ask is unanswered, and it shows a refusal in the robot's words.
   The drive screen shows `solve_ms` and `min_distance` small in its line along the bottom, amber
   above 100 ms, and "NeuPAN: holding" while `ok` is `false`. A robot whose welcome does not list
   `neupan` (an older bridge) sees the handheld as before: nothing of NeuPAN is shown or sent.

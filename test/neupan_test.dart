@@ -622,6 +622,33 @@ void main() {
         expect(_segments(tester).onSelectionChanged, isNotNull, reason: nav);
       }
     });
+
+    testWidgets('off through a whole patrol from the dock, on again at its end', (tester) async {
+      for (final phase in ['undocking', 'starting', 'returning', 'docking']) {
+        final robot = await patrol(
+          tester,
+          state: {
+            ..._state(nav: 'NAV_INACTIVE'),
+            'dock_patrol': {'phase': phase},
+          },
+        );
+        expect(_segments(tester).onSelectionChanged, isNull, reason: phase);
+        expect(find.text('A route is running: stop it to change the controller.'), findsOneWidget);
+        await tester.tap(find.text('Standard'));
+        await tester.pump();
+        expect(robot.names, isNot(contains('set_controller')), reason: phase);
+      }
+      for (final phase in ['docked', 'failed', 'cancelled']) {
+        await patrol(
+          tester,
+          state: {
+            ..._state(nav: 'NAV_INACTIVE'),
+            'dock_patrol': {'phase': phase},
+          },
+        );
+        expect(_segments(tester).onSelectionChanged, isNotNull, reason: phase);
+      }
+    });
   });
 
   group('nothing overflows', () {
