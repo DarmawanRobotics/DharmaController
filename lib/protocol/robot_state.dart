@@ -57,6 +57,7 @@ class RobotState {
     this.mapping,
     this.tags = const [],
     this.siteTags,
+    this.tagsSeen = const [],
     this.inspection,
     this.people,
     this.load,
@@ -116,6 +117,7 @@ class RobotState {
       mapping: MappingState.fromJson(json['mapping']),
       tags: tagsFrom(json['tags']),
       siteTags: siteTagsFrom(json['tags']),
+      tagsSeen: asStrings(json['tags_seen']),
       inspection: InspectionStatus.fromJson(json['inspection']),
       people: PeopleStatus.fromJson(json['people']),
       load: SystemLoad.fromJson(health),
@@ -181,7 +183,12 @@ class RobotState {
 
   /// The active site's tags (`tags` as a list of objects, docs/briefs/tag-record.md), sorted by
   /// name; null while the robot does not say (an older robot), empty when the site has none.
+  /// Not every state carries them: the client keeps the last of the session ([withSiteTags]).
   final List<SiteTag>? siteTags;
+
+  /// The names of the declared tags a camera sees now (`tags_seen`, sorted); empty when no tag is
+  /// in view (the key absent) or the robot does not say. Each state says it anew: never kept.
+  final List<String> tagsSeen;
 
   /// The VLM floor inspection; null when the robot runs none.
   final InspectionStatus? inspection;
@@ -232,6 +239,50 @@ class RobotState {
   /// obstacle; null from a robot that does not say (an older bridge).
   final PathShift? pathShift;
 
+  /// This state with [siteTags] as the site's tags: the last `tags` of the session, kept through
+  /// the states that do not carry them. Everything else as this state says it.
+  RobotState withSiteTags(List<SiteTag>? siteTags) => RobotState(
+    seq: seq,
+    pose: pose,
+    mode: mode,
+    nav: nav,
+    navMessage: navMessage,
+    mission: mission,
+    localization: localization,
+    recording: recording,
+    battery: battery,
+    driverLevel: driverLevel,
+    driverMessage: driverMessage,
+    cmd: cmd,
+    healthOk: healthOk,
+    healthIssues: healthIssues,
+    estop: estop,
+    field: field,
+    speedScale: speedScale,
+    docking: docking,
+    dockPatrol: dockPatrol,
+    site: site,
+    mapping: mapping,
+    tags: tags,
+    siteTags: siteTags,
+    tagsSeen: tagsSeen,
+    inspection: inspection,
+    people: people,
+    load: load,
+    speed: speed,
+    trip: trip,
+    net: net,
+    camera: camera,
+    recorder: recorder,
+    substation: substation,
+    ptz: ptz,
+    layers: layers,
+    controllers: controllers,
+    controller: controller,
+    neupan: neupan,
+    pathShift: pathShift,
+  );
+
   bool get remote => mode == 'remote';
 
   /// The robot's own docking or charging program has the robot (`docking.state` program or
@@ -256,6 +307,16 @@ class RobotState {
   String? get localizationTag => localization.startsWith('tag:')
       ? localization.substring(4)
       : RegExp(r'"([^"]+)"').firstMatch(localization)?.group(1);
+
+  /// The name of the site's tag the robot is localized from: the frame of [localizationTag]
+  /// looked up in [siteTags] (`tag:tag36h11:5`: "Lobby door"); null when it is no tag of the site.
+  String? get localizationTagName {
+    if (localizationKind != 'tag') return null;
+    final frame = localizationTag;
+    if (frame == null) return null;
+    return siteTags?.where((tag) => tag.frame == frame).firstOrNull?.name;
+  }
+
   bool get navPaused => nav == 'PAUSED';
   bool get navActive => !const {'NAV_INACTIVE', 'NO_PATH', 'PAUSED'}.contains(nav);
 }

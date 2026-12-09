@@ -982,6 +982,8 @@ class TeleopClient extends ChangeNotifier {
           _reassembler.reset();
           _lastSeq = 0;
           _lastCameraFrame = null;
+          // the old session's tags go: the new one's come with its first state carrying `tags`
+          state = state.withSiteTags(null);
           _setStatus(LinkStatus.connected);
           // pressed while the link was down: ask again
           if (_estopWanted) unawaited(_stopAgain());
@@ -993,7 +995,10 @@ class TeleopClient extends ChangeNotifier {
         if (isLive && !setEquals(_layerKeys(_streams()), _layerKeysSent)) _sendStreams(now);
       case StateReport(:final fields):
         if (!isLive) return;
-        final next = RobotState.fromJson(fields);
+        // `tags` comes on a change and once a second, not with every state: a state without
+        // it keeps the session's last list
+        final read = RobotState.fromJson(fields);
+        final next = fields['tags'] is List ? read : read.withSiteTags(state.siteTags);
         _trackLoss(next.seq);
         _trackTrail(next.pose);
         state = next;

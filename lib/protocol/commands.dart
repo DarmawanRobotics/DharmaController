@@ -40,6 +40,8 @@ const stackCommands = {
   'record_tag',
   'edit_tag',
   'delete_tag',
+  // how tags localize the robot: only on `localize` (manual) or by any tag in view (auto)
+  'tag_localization',
   // charging from the site's charging point, and a patrol that starts and ends on the dock
   'mark_dock',
   'dock_start',
