@@ -36,6 +36,7 @@ class RouteRobot {
     Map<String, Object?> args = const {},
     String? label,
     bool quiet = false,
+    Duration? timeout,
   }) async {
     sent.add((name, args));
     switch (name) {

@@ -87,6 +87,9 @@ class SiteRobot extends CommandClient {
   /// Answers set by the test: by command, or by command and site (`'load_site mall_b'`).
   final answers = <String, CommandResult>{};
 
+  /// The timeout each command was last asked with (null: the client's own).
+  final timeouts = <String, Duration?>{};
+
   /// Commands held back: their answer waits until the test completes the completer.
   final _held = <String, Completer<CommandResult>>{};
 
@@ -137,8 +140,13 @@ class SiteRobot extends CommandClient {
   static CommandResult refused(String message) => CommandResult(false, message, null, true);
 
   @override
-  Future<CommandResult> command(String name, [Map<String, Object?> args = const {}]) async {
+  Future<CommandResult> command(
+    String name, [
+    Map<String, Object?> args = const {},
+    Duration? timeout,
+  ]) async {
     asked.add((name, args));
+    timeouts[name] = timeout;
     final held = _held.remove(name);
     if (held != null) return held.future;
     final site = args['site'] is String ? args['site'] as String : null;
@@ -247,5 +255,6 @@ class SiteRobot extends CommandClient {
     Map<String, Object?> args = const {},
     String? label,
     bool quiet = false,
-  }) => command(name, args);
+    Duration? timeout,
+  }) => command(name, args, timeout);
 }

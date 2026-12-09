@@ -67,19 +67,26 @@ class CommandResult {
 }
 
 /// Runs a command from the UI: tracks it as busy and reports the result (quiet: failures only).
+/// [timeout]: how long to wait for the answer, for a command the robot answers late without
+/// saying `pending` first (`record_tag`); null: the client's own.
 typedef RunCommand = Future<CommandResult> Function(
   String name, {
   Map<String, Object?> args,
   String? label,
   bool quiet,
+  Duration? timeout,
 });
 
 class _Pending {
-  _Pending(this.id, this.name, this.args, this.started);
+  _Pending(this.id, this.name, this.args, this.started, [this.timeout]);
 
   final int id;
   final String name;
   final Map<String, Object?> args;
+
+  /// How long it waits for its answer from the first send, answered `pending` or not; null: the
+  /// client's own timeouts.
+  final Duration? timeout;
   final completer = Completer<CommandResult>();
   final DateTime started;
 
@@ -520,17 +527,27 @@ class TeleopClient extends ChangeNotifier {
     _send(PtzSpeeds(_pan, _tilt, _zoom));
   }
 
-  /// Runs a named command and completes with the robot's acknowledgement.
-  Future<CommandResult> command(String name, [Map<String, Object?> args = const {}]) =>
-      _start(name, args)?.completer.future ?? Future.value(_notConnected);
+  /// Runs a named command and completes with the robot's acknowledgement. [timeout]: how long
+  /// to wait for it from the first send, whether the robot said `pending` or not; null: 8 s
+  /// without an answer, 90 s once the robot runs it.
+  Future<CommandResult> command(
+    String name, [
+    Map<String, Object?> args = const {},
+    Duration? timeout,
+  ]) => _start(name, args, timeout: timeout)?.completer.future ?? Future.value(_notConnected);
 
   static const _notConnected = CommandResult(false, 'not connected');
 
   /// Sends a command and keeps it until the robot answers; null when the link cannot take it.
   /// [whileLost]: also while the robot's telemetry is missing (it may still hear us).
-  _Pending? _start(String name, Map<String, Object?> args, {bool whileLost = false}) {
+  _Pending? _start(
+    String name,
+    Map<String, Object?> args, {
+    bool whileLost = false,
+    Duration? timeout,
+  }) {
     if (status != LinkStatus.connected && !(whileLost && status == LinkStatus.lost)) return null;
-    final pending = _Pending(_nextId++, name, args, _now());
+    final pending = _Pending(_nextId++, name, args, _now(), timeout);
     _pending[pending.id] = pending;
     _sendCommand(pending);
     return pending;
@@ -916,7 +933,8 @@ class TeleopClient extends ChangeNotifier {
     final pendings = _pending.values.toList()
       ..sort((a, b) => (b.name == 'estop' ? 1 : 0) - (a.name == 'estop' ? 1 : 0));
     for (final pending in pendings) {
-      if (now.difference(pending.started) > (pending.accepted ? _runTimeout : _commandTimeout)) {
+      final limit = pending.timeout ?? (pending.accepted ? _runTimeout : _commandTimeout);
+      if (now.difference(pending.started) > limit) {
         _pending.remove(pending.id);
         pending.completer.complete(const CommandResult(false, 'timeout'));
         continue;

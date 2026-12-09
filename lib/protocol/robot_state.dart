@@ -7,6 +7,7 @@ import 'navigation.dart';
 import 'neupan.dart';
 import 'path_shift.dart';
 import 'perception.dart';
+import 'site_tags.dart';
 import 'sites.dart';
 import 'telemetry.dart';
 
@@ -55,6 +56,7 @@ class RobotState {
     this.site,
     this.mapping,
     this.tags = const [],
+    this.siteTags,
     this.inspection,
     this.people,
     this.load,
@@ -113,6 +115,7 @@ class RobotState {
       site: json['site'] is String ? json['site'] as String : null,
       mapping: MappingState.fromJson(json['mapping']),
       tags: tagsFrom(json['tags']),
+      siteTags: siteTagsFrom(json['tags']),
       inspection: InspectionStatus.fromJson(json['inspection']),
       people: PeopleStatus.fromJson(json['people']),
       load: SystemLoad.fromJson(health),
@@ -173,8 +176,12 @@ class RobotState {
   /// The mapping under way; null while the robot maps nothing.
   final MappingState? mapping;
 
-  /// AprilTags the robot sees in the camera image now.
+  /// AprilTags the robot sees in the camera image now (an older robot's `tags`: rows of corners).
   final List<Tag> tags;
+
+  /// The active site's tags (`tags` as a list of objects, docs/briefs/tag-record.md), sorted by
+  /// name; null while the robot does not say (an older robot), empty when the site has none.
+  final List<SiteTag>? siteTags;
 
   /// The VLM floor inspection; null when the robot runs none.
   final InspectionStatus? inspection;

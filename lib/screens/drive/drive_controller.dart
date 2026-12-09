@@ -390,7 +390,8 @@ class DriveController extends ChangeNotifier {
   /// Runs [name] and shows how it ended; [busyAs]: the name it is busy under (the robot action
   /// a `robot_command` carries), else [name]. [stateShows]: whether the robot's state shows
   /// what [name] started; an answer lost with the link (a failure made here, not the robot's) is
-  /// then no failure to tell.
+  /// then no failure to tell. [timeout]: how long to wait for the answer (the client's own when
+  /// null).
   Future<CommandResult> run(
     String name, {
     Map<String, Object?> args = const {},
@@ -398,10 +399,11 @@ class DriveController extends ChangeNotifier {
     bool quiet = false,
     String? busyAs,
     bool Function()? stateShows,
+    Duration? timeout,
   }) async {
     final key = busyAs ?? name;
     _update(() => busy.add(key));
-    final result = await client.command(name, args);
+    final result = await client.command(name, args, timeout);
     if (!mounted) return result;
     _update(() => busy.remove(key));
     // dropped by what came after it (a release by a STOP): the STOP's own toast stays

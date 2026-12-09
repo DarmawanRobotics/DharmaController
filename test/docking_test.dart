@@ -48,7 +48,11 @@ RobotState docking(String state, {String mode = 'auto', int seq = 1, bool? charg
 /// AUTO is asked for.
 class _LockingClient extends CommandClient {
   @override
-  Future<CommandResult> command(String name, [Map<String, Object?> args = const {}]) {
+  Future<CommandResult> command(
+    String name, [
+    Map<String, Object?> args = const {},
+    Duration? timeout,
+  ]) {
     if (name == 'set_mode') state = docking('program', seq: 9);
     return super.command(name, args);
   }
