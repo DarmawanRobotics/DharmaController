@@ -11,8 +11,6 @@ import 'view_buttons.dart';
 /// each switched on or off for this robot: Peta (the map of its registered clouds), LiDAR (the
 /// live scan) and Field (the protective field). A layer switched on that the robot says waits or
 /// is unavailable gets a small note under them ([DriveController.layerNote]), never an error.
-/// Beside the Field toggle, on a robot that takes `field_size`, a small control opens the panel
-/// of the field's size ([DriveController.offersFieldSize]).
 class LayerToggles extends StatelessWidget {
   const LayerToggles({super.key, required this.c, required this.width});
 
@@ -31,21 +29,11 @@ class LayerToggles extends StatelessWidget {
   static const noteGap = 4.0;
   static const noteHeight = 20.0;
 
-  /// The room between two toggles, and between the Field toggle and the control beside it.
-  static const gap = 5.0;
-
-  /// How much wider than the small view [width] the toggles are: the control of the field's size
-  /// beside them (a square as tall as they are), on a robot that offers it.
-  static double extraWidth(DriveController c, double width) =>
-      c.offersFieldSize ? gap + ViewButtons.heightFor(width) : 0;
-
   /// Everything the toggles show, as plain values: built again only when it changes.
   static Object? pick(DriveController c) => (
     c.layerToggles.join(' '),
     [for (final layer in c.layerToggles) c.layerOn(layer)].join(' '),
     c.layerNote,
-    c.offersFieldSize,
-    c.fieldSize.open,
   );
 
   static const _icons = {
@@ -64,22 +52,16 @@ class LayerToggles extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox(
-              width: width,
-              child: Row(
-                children: [
-                  for (var i = 0; i < layers.length; i++) ...[
-                    if (i > 0) const SizedBox(width: gap),
-                    Expanded(child: _toggle(layers[i], height)),
-                  ],
-                ],
-              ),
-            ),
-            if (c.offersFieldSize) ...[const SizedBox(width: gap), _fieldSize(height)],
-          ],
+        SizedBox(
+          width: width,
+          child: Row(
+            children: [
+              for (var i = 0; i < layers.length; i++) ...[
+                if (i > 0) const SizedBox(width: 5),
+                Expanded(child: _toggle(layers[i], height)),
+              ],
+            ],
+          ),
         ),
         if (note != null)
           Padding(
@@ -127,34 +109,6 @@ class LayerToggles extends StatelessWidget {
                   ),
                 ),
               ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// The control beside the Field toggle: opens the panel of the field's size, lit while it is
-  /// open; a tap again closes it.
-  Widget _fieldSize(double height) {
-    final open = c.fieldSize.open;
-    return Semantics(
-      toggled: open,
-      child: Tooltip(
-        message: s.t('field_size'),
-        child: Material(
-          key: const ValueKey('field-size-open'),
-          color: open ? Palette.auto.withValues(alpha: 0.28) : glassColor(s.settings.panelOpacity),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(Shape.control),
-            side: BorderSide(color: open ? Palette.auto : Palette.tint.withAlpha(0x1A)),
-          ),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(Shape.control),
-            onTap: c.toggleFieldSize,
-            child: SizedBox.square(
-              dimension: height,
-              child: Icon(Icons.tune_rounded, size: 20, color: open ? Palette.auto : Palette.text),
             ),
           ),
         ),

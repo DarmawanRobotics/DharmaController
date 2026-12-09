@@ -206,6 +206,7 @@ const stringsId = <String, String>{
   'section_control': 'Kontrol',
   'section_display': 'Tampilan',
   'section_patrol': 'Patroli',
+  'section_field': 'Field',
   'section_connection': 'Koneksi',
   'speed': 'Kecepatan',
   'speed_share': '{p}% dari batas robot',
@@ -666,8 +667,8 @@ const stringsId = <String, String>{
   'field_banner_stale': 'Tidak ada data safety scan: robot berhenti',
   'field_banner_off': 'Field mati: hindari halangan sendiri',
   'field_banner_charging': 'Mengisi daya',
-  // ukuran field pelindung, dari kontrol di samping tombol Field
-  'field_size': 'Ukuran field',
+  // ukuran field pengaman, di tab Field pengaturan
+  'field_size': 'Ukuran field pengaman',
   'field_size_margin': 'Jarak depan (AUTO)',
   'field_size_remote_margin': 'Jarak depan (REMOTE)',
   'field_size_lateral_margin': 'Jarak samping',
@@ -677,7 +678,6 @@ const stringsId = <String, String>{
   'field_size_reset': 'Reset',
   'field_size_asking': 'Menunggu jawaban robot…',
   'field_size_session': 'Berlaku sampai aplikasi ditutup',
-  'field_size_profile': 'Ukuran tetap ada di profil robot.',
   'field_size_low':
       'Kuning: di bawah 0,05 m, tempat scan mengabaikan kaki robot sendiri di samping badan.',
 };

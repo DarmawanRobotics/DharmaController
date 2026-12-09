@@ -213,6 +213,7 @@ const stringsEn = <String, String>{
   'section_control': 'Control',
   'section_display': 'Display',
   'section_patrol': 'Patrol',
+  'section_field': 'Field',
   'section_connection': 'Connection',
   'speed': 'Speed',
   'speed_share': '{p}% of the robot limits',
@@ -674,8 +675,8 @@ const stringsEn = <String, String>{
   'field_banner_stale': 'No safety scan data: the robot stops',
   'field_banner_off': 'Field off: avoid obstacles yourself',
   'field_banner_charging': 'Charging',
-  // the protective field's size, from the control beside the Field toggle
-  'field_size': 'Field size',
+  // the protective field's size, in the settings' Field tab
+  'field_size': 'Protective field size',
   'field_size_margin': 'Front gap (AUTO)',
   'field_size_remote_margin': 'Front gap (REMOTE)',
   'field_size_lateral_margin': 'Side gap',
@@ -685,7 +686,6 @@ const stringsEn = <String, String>{
   'field_size_reset': 'Reset',
   'field_size_asking': 'Asking the robot…',
   'field_size_session': 'Applies until the app is closed',
-  'field_size_profile': 'The permanent sizes are in the robot profile.',
   'field_size_low':
       "Amber: under 0.05 m, where the scan ignores the robot's own legs beside the body.",
 };

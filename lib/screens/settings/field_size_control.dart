@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -6,10 +7,11 @@ import '../../app/services.dart';
 import '../../net/teleop_client.dart';
 import '../../protocol/messages.dart';
 
-/// The protective field's size from the drive screen (`field_size`, docs/protocol-v2.md): what
-/// the robot uses now, the sizes read when the panel opened, the operator's changes and the
-/// command under way. What the robot says is the truth: the field view's `settings`, or the
-/// answer's data until settings come; never what was sent.
+/// The protective field's size in the settings (`field_size`, docs/protocol-v2.md): what the
+/// robot uses now, the sizes read when the tab opened, the operator's changes and the command
+/// under way. What the robot says is the truth: the answer's data, or the field view's
+/// `settings` when they come; never what was sent. [read] asks for the sizes; [dispose] lets a
+/// late answer go.
 class FieldSizeControl extends ChangeNotifier {
   FieldSizeControl(this.s);
 
@@ -24,14 +26,11 @@ class FieldSizeControl extends ChangeNotifier {
   /// Two sizes this close are the same.
   static const _same = 1e-6;
 
-  /// The panel is open.
-  bool open = false;
-
   /// The sizes the robot uses now; null until it said them.
   FieldSize? inUse;
 
-  /// The sizes read when the panel opened: Reset sends them.
-  FieldSize? read;
+  /// The sizes read when the tab opened: Reset sends them.
+  FieldSize? opened;
 
   /// The operator's changes not sent yet, by name, in the robot's units (m, rad).
   final Map<String, double> _edits = {};
@@ -42,7 +41,7 @@ class FieldSizeControl extends ChangeNotifier {
   /// Why the robot refused the last `field_size`, word for word; null when it did not.
   String? refusal;
 
-  /// Counts the commands sent: the answer to one sent before the panel closed changes nothing.
+  /// Counts the commands sent: the answer to one sent before the tab closed changes nothing.
   int _asked = 0;
 
   /// The largest size the robot takes for [name] (the smallest is 0): m, and rad for the turn.
@@ -62,7 +61,7 @@ class FieldSizeControl extends ChangeNotifier {
   static double _fromShown(String name, num shown) =>
       inDegrees(name) ? shown * math.pi / 180 : shown / 100;
 
-  /// [value] as the panel shows it: metres to two decimals, degrees to one (none when whole).
+  /// [value] as the settings show it: metres to two decimals, degrees to one (none when whole).
   static String format(String name, double value) {
     if (!inDegrees(name)) return '${value.toStringAsFixed(2)} m';
     final degrees = (_shown(name, value) * 10).round() / 10;
@@ -74,8 +73,8 @@ class FieldSizeControl extends ChangeNotifier {
   /// A metre size below [lowBelow]: amber.
   static bool low(String name, double value) => !inDegrees(name) && value < lowBelow - _same;
 
-  /// [value] of [name] one step up or down (1 cm, 1 degree) from what the panel shows of it, onto
-  /// whole steps, within the robot's range.
+  /// [value] of [name] one step up or down (1 cm, 1 degree) from what the settings show of it,
+  /// onto whole steps, within the robot's range.
   static double stepped(String name, double value, {required bool up}) {
     final shown = inDegrees(name)
         ? (_shown(name, value) * 10).round() / 10
@@ -96,13 +95,13 @@ class FieldSizeControl extends ChangeNotifier {
   /// What Terapkan sends: the changed sizes only.
   Map<String, double> get changes => {for (final name in FieldSize.names) name: ?edited(name)};
 
-  /// What Reset sends: the sizes read when the panel opened that differ from what is in use.
+  /// What Reset sends: the sizes read when the tab opened that differ from what is in use.
   Map<String, double> get resets {
-    final read = this.read, now = inUse;
-    if (read == null || now == null) return const {};
+    final opened = this.opened, now = inUse;
+    if (opened == null || now == null) return const {};
     return {
       for (final name in FieldSize.names)
-        if ((read[name] - now[name]).abs() >= _same) name: read[name],
+        if ((opened[name] - now[name]).abs() >= _same) name: opened[name],
     };
   }
 
@@ -110,27 +109,12 @@ class FieldSizeControl extends ChangeNotifier {
   bool get canApply => !waiting && changes.isNotEmpty;
   bool get canReset => !waiting && resets.isNotEmpty;
 
-  /// Opens the panel: a field view already here says what was read, and `field_size {}` asks the
+  /// The tab opened: a field view already here says what was read, and `field_size {}` asks the
   /// robot for its sizes.
-  void show() {
-    if (open) return;
-    open = true;
-    _edits.clear();
-    refusal = null;
-    read = inUse = client.fieldView.value?.settings;
+  void read() {
+    opened = inUse = client.fieldView.value?.settings;
     client.fieldView.addListener(_follow);
-    _send(const {});
-  }
-
-  void close() {
-    if (!open) return;
-    open = false;
-    _asked++;
-    waiting = false;
-    refusal = null;
-    _edits.clear();
-    client.fieldView.removeListener(_follow);
-    notifyListeners();
+    unawaited(_send(const {}));
   }
 
   /// One step of [name] up or down. A step that reaches or passes the size in use lands on it:
@@ -151,12 +135,12 @@ class FieldSizeControl extends ChangeNotifier {
 
   /// Terapkan: the changed sizes go to the robot.
   void apply() {
-    if (canApply) _send(changes);
+    if (canApply) unawaited(_send(changes));
   }
 
-  /// Reset: the sizes read when the panel opened go to the robot again.
+  /// Reset: the sizes read when the tab opened go to the robot again.
   void reset() {
-    if (canReset) _send(resets);
+    if (canReset) unawaited(_send(resets));
   }
 
   /// A field view's `settings` are what the robot uses now (a view without them changes nothing).
@@ -164,13 +148,13 @@ class FieldSizeControl extends ChangeNotifier {
     final settings = client.fieldView.value?.settings;
     if (settings == null) return;
     inUse = settings;
-    read ??= settings;
+    opened ??= settings;
     notifyListeners();
   }
 
   /// Sends `field_size` with [args] (none: only read them). Its answer's data are the sizes until
   /// the field view says them; a refusal shows as the robot said it. The changes go after an
-  /// answer: the panel shows what the robot says, not what was sent.
+  /// answer: the settings show what the robot says, not what was sent.
   Future<void> _send(Map<String, Object?> args) async {
     final ask = ++_asked;
     waiting = true;
@@ -184,7 +168,7 @@ class FieldSizeControl extends ChangeNotifier {
       final data = FieldSize.fromJson(result.data)?.withInRemote(inUse?.inRemote);
       if (data != null) {
         inUse = data;
-        if (args.isEmpty) read ??= data;
+        if (args.isEmpty) opened ??= data;
       }
     } else if (!result.cancelled) {
       refusal = result.message.isEmpty ? s.t('failed') : result.message;
@@ -195,6 +179,7 @@ class FieldSizeControl extends ChangeNotifier {
 
   @override
   void dispose() {
+    _asked++;
     client.fieldView.removeListener(_follow);
     super.dispose();
   }
