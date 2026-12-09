@@ -174,6 +174,15 @@ class TeleopClient extends ChangeNotifier {
   final lidarPoints = ValueNotifier<Float32List?>(null);
   final routePoints = ValueNotifier<List<RoutePoint>>(const []);
 
+  /// NeuPAN's plan, x, y pairs in the map frame: the poses it drives next. Null while it plans
+  /// nothing: an empty frame, none for [_planTimeout], or a robot whose welcome does not offer
+  /// NeuPAN. Protocol v2 only.
+  final planPoints = ValueNotifier<Float32List?>(null);
+
+  /// When the last plan frame came: a plan the robot stopped sending (its empty frame lost) goes.
+  DateTime? _lastPlan;
+  static const _planTimeout = Duration(seconds: 2);
+
   /// Points in the last lidar scan and scans per second (smoothed).
   int lidarCount = 0;
   double lidarHz = 0;
@@ -355,6 +364,8 @@ class TeleopClient extends ChangeNotifier {
     _lastScan = null;
     _lastCameraFrame = null;
     routePoints.value = const [];
+    planPoints.value = null;
+    _lastPlan = null;
     _address = null; // late datagrams of this robot are ignored from now on
     _setStatus(LinkStatus.idle);
   }
@@ -371,6 +382,7 @@ class TeleopClient extends ChangeNotifier {
     cameraFrame.dispose();
     lidarPoints.dispose();
     routePoints.dispose();
+    planPoints.dispose();
     super.dispose();
   }
 
@@ -773,6 +785,7 @@ class TeleopClient extends ChangeNotifier {
     if (status != LinkStatus.connected || !_driving) _joyStats.rest();
     final joys = _joyStats.summary(now);
     if (joys != null) debugPrint(joys);
+    _expirePlan(now);
     switch (status) {
       case LinkStatus.connecting:
         if (now.difference(_lastHello) >= _helloConnecting) _sendHello();
@@ -988,6 +1001,26 @@ class TeleopClient extends ChangeNotifier {
         }
       case streamRoute:
         routePoints.value = decodeRoute(frame.payload);
+      case streamPlan:
+        _onPlan(frame.payload);
     }
+  }
+
+  /// A frame of NeuPAN's plan replaces the one shown; an empty frame clears it. A frame that is no
+  /// plan (not whole x, y pairs), or one from a robot whose welcome does not offer NeuPAN, changes
+  /// nothing.
+  void _onPlan(Uint8List payload) {
+    if (!PathControllers.of(welcome, state).neupan) return;
+    final plan = decodePlan(payload);
+    if (plan == null) return;
+    _lastPlan = _now();
+    planPoints.value = plan.isEmpty ? null : plan;
+  }
+
+  /// No plan frame for [_planTimeout]: the plan shown goes (the robot's empty frame may be lost).
+  void _expirePlan(DateTime now) {
+    final last = _lastPlan;
+    if (planPoints.value == null || last == null || now.difference(last) <= _planTimeout) return;
+    planPoints.value = null;
   }
 }

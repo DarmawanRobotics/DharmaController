@@ -16,6 +16,9 @@ enum TypeId {
   /// A segment of the loaded route.
   routePoints(4, 'M_RP_NA_1'),
 
+  /// A segment of NeuPAN's plan: the poses it drives next (docs/briefs/neupan.md).
+  neupanPlan(7, 'M_NP_NA_1'),
+
   /// The sticks: vx, vy, wz.
   joystick(45, 'C_JS_NA_1'),
 

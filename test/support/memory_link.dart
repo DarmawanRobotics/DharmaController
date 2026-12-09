@@ -62,6 +62,9 @@ class MemoryLink {
   late final TeleopClient client;
   RobotV2? _robot;
 
+  /// The robot of a v2 link (null over v1): its welcome, and what it sends besides a plain state.
+  RobotV2? get robotV2 => _robot;
+
   /// When the client's tick timer started (the last [connect]): its ticks come at whole multiples
   /// of 20 ms from here.
   late DateTime start;

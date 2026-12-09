@@ -161,6 +161,16 @@ const stringsId = <String, String>{
   'patrol_speed_hint': 'Langsung dipakai; kembali ke nilai site.yaml kalau robot restart.',
   'speed_unavailable': 'Navigasi tidak jalan (mode teach, atau sedang mulai).',
   'speed_unsupported': 'Robot ini belum bisa atur kecepatan patroli: update software robot.',
+  'path_controller': 'Pengendali',
+  'path_controller_standard': 'Standar',
+  'path_controller_neupan': 'NeuPAN',
+  'path_controller_hint':
+      'Yang menjalankan rute. Standar mengikuti rute dan berhenti di depan halangan; NeuPAN '
+      'menghindarinya dengan LiDAR.',
+  'path_controller_route_runs': 'Rute sedang berjalan: hentikan dulu untuk ganti pengendali.',
+  'path_controller_asking': 'Menunggu jawaban robot…',
+  'neupan_holding': 'NeuPAN: robot ditahan',
+  'neupan_nearest': 'halangan {d} m',
   'glance_waiting': 'AI: menunggu hasil',
   'trip_distance': '{d} · jalan {t}',
   'trip_speed': 'Sekarang {v} m/s',

@@ -190,7 +190,7 @@ class WireV2 extends Wire {
       case TypeId.robotState:
         final fields = decodeJson(asdu.element);
         if (fields != null) deliver(StateReport(fields));
-      case TypeId.cameraFrame || TypeId.lidarScan || TypeId.routePoints:
+      case TypeId.cameraFrame || TypeId.lidarScan || TypeId.routePoints || TypeId.neupanPlan:
         final chunk = decodeSegment(asdu.type, asdu.element);
         if (chunk != null) deliver(Piece(chunk));
       case TypeId.namedCommand:

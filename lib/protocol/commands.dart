@@ -41,6 +41,8 @@ const stackCommands = {
   'dock_start',
   'dock_stop',
   'dock_cancel',
+  // the path controller that drives the routes (NeuPAN or the standard one)
+  'set_controller',
   // the X30's (x30_bridge): not the robot driver's actions
   'dock',
   'undock',

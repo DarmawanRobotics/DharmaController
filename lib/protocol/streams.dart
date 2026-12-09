@@ -1,4 +1,5 @@
-/// Binary streams of the teleop protocol: camera JPEG, lidar points and the loaded route.
+/// Binary streams of the teleop protocol: camera JPEG, lidar points and the loaded route; over v2
+/// also NeuPAN's plan.
 library;
 
 import 'dart:convert';
@@ -9,6 +10,11 @@ import 'messages.dart';
 const streamCamera = 1;
 const streamLidar = 2;
 const streamRoute = 3;
+
+/// NeuPAN's plan (protocol v2 type 7, `M_NP_NA_1`): a stream of v2 only, v1 has no stream byte
+/// for it. The client keys its segments with this number, above any byte, so no v1 chunk can
+/// name it.
+const streamPlan = 0x100 + 7;
 
 /// `PSH1` magic, u8 stream, u32 frame, u16 chunk index, u16 chunk count (little-endian).
 const headerSize = 13;
@@ -118,6 +124,21 @@ Float32List decodePoints(Uint8List payload) {
   final view = ByteData.sublistView(payload);
   for (var i = 0; i < count * 3; i++) {
     out[i] = view.getInt16(i * 2, Endian.little) / 100.0;
+  }
+  return out;
+}
+
+/// NeuPAN's plan payload: float32 x, y pairs in metres, little-endian, map frame: the poses it
+/// drives next, nearest first. Empty for an empty frame (no plan); null for a frame that is not
+/// whole pairs of finite numbers, which is no plan to draw.
+Float32List? decodePlan(Uint8List payload) {
+  if (payload.length % 8 != 0) return null;
+  final view = ByteData.sublistView(payload);
+  final out = Float32List(payload.length ~/ 4);
+  for (var i = 0; i < out.length; i++) {
+    final value = view.getFloat32(i * 4, Endian.little);
+    if (!value.isFinite) return null;
+    out[i] = value;
   }
   return out;
 }

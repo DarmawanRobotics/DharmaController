@@ -53,11 +53,13 @@ Map<String, dynamic>? decodeJson(Uint8List element) {
   }
 }
 
-/// The v1 stream a segment type carries; null for a type that is not a stream.
+/// The v1 stream a segment type carries; null for a type that is not a stream. NeuPAN's plan has
+/// no v1 stream: it is keyed as [streamPlan], which no v1 chunk can name.
 int? streamOf(TypeId type) => switch (type) {
   TypeId.cameraFrame => streamCamera,
   TypeId.lidarScan => streamLidar,
   TypeId.routePoints => streamRoute,
+  TypeId.neupanPlan => streamPlan,
   _ => null,
 };
 

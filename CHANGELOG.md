@@ -161,6 +161,23 @@ All notable changes to this app are written down here. The format follows
   channels and their reversal go back to their defaults, so a G12 has the 3/4/1 sticks again. The
   connection, the controller, the admin PIN, the handheld's name, the vendor brand, the language
   and the patrol settings stay.
+- NeuPAN, the path controller that steers around an obstacle on the raw LiDAR points instead of
+  stopping at it, when the robot's welcome lists `neupan` in its `controllers`:
+  - A switch "Pengendali: Standar / NeuPAN" (Controller: Standard / NeuPAN) in the patrol
+    settings, under the patrol speed, when the robot offers both. It sends
+    `set_controller {"name": "neupan"}` (or `"holonomic"`), shows the choice while the robot
+    answers, and a refusal in the robot's own words. It is off while a route runs (also paused,
+    dwelling or blocked) and says so; the state's `controller` says which one drives.
+  - The drive screen shows NeuPAN's figures small in the line along the bottom: the time of its
+    last optimisation and the nearest obstacle (`NeuPAN 42 ms · halangan 0.31 m`), amber above
+    100 ms, and "NeuPAN: robot ditahan" (NeuPAN: holding) while its solver failed.
+  - NeuPAN's plan (protocol v2 type 7, `M_NP_NA_1`: float32 x, y pairs in the map frame, about
+    10 Hz while it drives a route) as a cyan line from the robot ahead, above the map and the
+    route and below the robot. An empty frame clears it, a frame that is no plan is dropped, and
+    a plan not sent again for 2 s goes, as it does when the link ends or the site changes. v1 has
+    no stream for it.
+  - A robot without `neupan` in its welcome's `controllers` sees the app as before: nothing of
+    NeuPAN is shown or sent.
 
 ### Changed
 
