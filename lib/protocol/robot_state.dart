@@ -5,6 +5,7 @@ import 'json_fields.dart';
 import 'layers.dart';
 import 'navigation.dart';
 import 'neupan.dart';
+import 'path_shift.dart';
 import 'perception.dart';
 import 'sites.dart';
 import 'telemetry.dart';
@@ -68,6 +69,7 @@ class RobotState {
     this.controllers,
     this.controller,
     this.neupan,
+    this.pathShift,
   });
 
   factory RobotState.fromJson(Map<String, dynamic> json) {
@@ -125,6 +127,7 @@ class RobotState {
       controllers: json['controllers'] is List ? asStrings(json['controllers']) : null,
       controller: json['controller'] is String ? json['controller'] as String : null,
       neupan: NeupanStatus.fromJson(json['neupan']),
+      pathShift: PathShift.fromJson(json['path_shift']),
     );
   }
 
@@ -217,6 +220,10 @@ class RobotState {
 
   /// NeuPAN's figures while it drives the routes; null otherwise.
   final NeupanStatus? neupan;
+
+  /// Path shift: how far the standard controller has the robot beside its route to pass an
+  /// obstacle; null from a robot that does not say (an older bridge).
+  final PathShift? pathShift;
 
   bool get remote => mode == 'remote';
 

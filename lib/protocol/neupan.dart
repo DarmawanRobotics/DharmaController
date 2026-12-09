@@ -18,9 +18,9 @@ abstract final class PathController {
 }
 
 /// `state.neupan`, while NeuPAN drives the routes: its last optimisation, the nearest obstacle,
-/// and whether it holds the robot.
+/// whether it holds the robot, and the lane it drives beside the route.
 class NeupanStatus {
-  const NeupanStatus({this.solveMs, this.minDistance, this.ok = true});
+  const NeupanStatus({this.solveMs, this.minDistance, this.ok = true, this.lane});
 
   /// Above this many milliseconds an optimisation is slow: its time shows amber.
   static const slowMs = 100.0;
@@ -33,6 +33,7 @@ class NeupanStatus {
       minDistance: asNum(json['min_distance']),
       // only the robot's own false says it holds
       ok: json['ok'] != false,
+      lane: asNum(json['lane']),
     );
   }
 
@@ -44,6 +45,10 @@ class NeupanStatus {
 
   /// False when the solver failed and the robot holds.
   final bool ok;
+
+  /// How far beside the route NeuPAN drives now, m, + left of the route's way (as path shift's
+  /// offset); null from a robot that does not say (docs/briefs/path-shift.md).
+  final double? lane;
 
   /// The last optimisation took more than [slowMs].
   bool get slow => (solveMs ?? 0) > slowMs;
