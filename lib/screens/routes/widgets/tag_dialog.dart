@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../net/teleop_client.dart';
 import '../../../protocol/messages.dart';
 import '../../../theme/theme.dart';
+import '../../../widgets/confirm_dialog.dart';
 
 /// How the tag form or edit sheet ended: the command it sent and its answer, or the delete asked
 /// for ([delete]: the page asks first, then sends `delete_tag`).
@@ -22,13 +23,17 @@ class TagOutcome {
 typedef SendTag = Future<CommandResult> Function(String command, Map<String, Object?> args);
 
 /// Adds a tag ([tag] null: the form, "Tambah tag") or changes one (its edit sheet): Nama, ID
-/// (0-586), Ukuran in cm of the black square, "Tag charger (dock)". Checked with the robot's
-/// rules before anything goes (each error under its field); the family is never asked for.
+/// (0-586), Ukuran in cm of the black square ("ukur sisi kotak hitam, bukan kertasnya"), "Tag
+/// charger (dock)", and the family as the fixed label `tag36h11`. Checked with the robot's rules
+/// before anything goes (each error under its field); the family is never asked for or sent.
 ///
-/// The form's Rekam (`record_tag`) is on only while the robot is [localized], and stays off with
-/// a spinner, "Mencari tag…", until the robot answers (up to 70 s). The sheet's Simpan sends
-/// `edit_tag` with what changed only; its Hapus gives the delete back to the page. A refusal stays
-/// here in the robot's words; any other answer closes it ([TagOutcome]).
+/// The form's Rekam (`record_tag`) is on only while nothing [blocked] it (an active site, the
+/// robot localized), and stays off with a spinner, "Mencari tag... maks 10 detik", until the
+/// robot answers (up to 90 s). A name declared otherwise is offered to be replaced: "Ganti tag
+/// ini?" sends it again with `"replace": true`. The sheet's Simpan sends `edit_tag` with what
+/// changed only, and warns that another id or size clears the survey; for an entry without a
+/// declaration (id -1) only the name and the dock role. Its Hapus gives the delete back to the
+/// page. A refusal stays here in the robot's words; any other answer closes it ([TagOutcome]).
 class TagDialog extends StatefulWidget {
   const TagDialog({
     super.key,
@@ -36,7 +41,8 @@ class TagDialog extends StatefulWidget {
     required this.tags,
     required this.send,
     required this.t,
-    this.localized,
+    this.prefill,
+    this.blocked,
     this.canEdit = true,
     this.canDelete = false,
   });
@@ -44,13 +50,18 @@ class TagDialog extends StatefulWidget {
   /// The tag changed; null for a new one.
   final SiteTag? tag;
 
+  /// The form for an entry without a declaration (id -1): its name and the id in its frame to
+  /// start with; recording it declares it and keeps its pose. Null for a new tag.
+  final SiteTag? prefill;
+
   /// The site's tags now, [tag] among them.
   final List<SiteTag> Function() tags;
   final SendTag send;
   final String Function(String key, [Map<String, Object> args]) t;
 
-  /// The robot is localized now (the form only).
-  final ValueListenable<bool>? localized;
+  /// Why Rekam is off now, in words (no active site, not localized); null while it may record.
+  /// The form only.
+  final ValueListenable<String?>? blocked;
 
   /// The robot offers `edit_tag` (Simpan) and `delete_tag` (Hapus).
   final bool canEdit;
@@ -62,10 +73,18 @@ class TagDialog extends StatefulWidget {
 
 class _TagDialogState extends State<TagDialog> {
   late final SiteTag? _tag = widget.tag;
-  late final _name = TextEditingController(text: _tag?.name ?? '');
-  late final _id = TextEditingController(text: _tag == null ? '' : '${_tag.id}');
-  late final _size = TextEditingController(text: _tag == null ? '' : _cmText(_tag.size));
-  late bool _dock = _tag?.dock ?? false;
+
+  /// The entry the form declares, or the tag the sheet changes: the one the others are not.
+  late final SiteTag? _self = _tag ?? widget.prefill;
+
+  /// The sheet of an entry without a declaration: only its name and the dock role change.
+  late final bool _poseOnly = _tag != null && !_tag.declared;
+  late final _name = TextEditingController(text: _self?.name ?? '');
+  late final _id = TextEditingController(text: _startId);
+  late final _size = TextEditingController(
+    text: _tag == null || _poseOnly ? '' : _cmText(_tag.size),
+  );
+  late bool _dock = _self?.dock ?? false;
 
   String? _nameError, _idError, _sizeError, _dockError;
 
@@ -78,7 +97,15 @@ class _TagDialogState extends State<TagDialog> {
   String t(String key, [Map<String, Object> args = const {}]) => widget.t(key, args);
 
   /// The other tags of the site: a name, an id and the dock role are unique among them.
-  Iterable<SiteTag> get _others => widget.tags().where((tag) => tag.name != _tag?.name);
+  Iterable<SiteTag> get _others => widget.tags().where((tag) => tag.name != _self?.name);
+
+  /// The id field to start with: the tag's, the one in the frame of an entry to declare, none.
+  String get _startId {
+    final tag = _tag;
+    if (tag != null) return tag.declared ? '${tag.id}' : '';
+    final id = widget.prefill?.frameId;
+    return id == null ? '' : '$id';
+  }
 
   @override
   void initState() {
@@ -99,20 +126,22 @@ class _TagDialogState extends State<TagDialog> {
   void _changed() => setState(() {});
 
   /// The tag as typed, checked: its name, id and size in m; null when a rule is broken (each
-  /// error is under its field).
+  /// error is under its field). The sheet of an entry without a declaration checks the name and
+  /// the dock role only (its id and size are -1 and 0).
   (String, int, double)? _checked() {
     final name = _name.text;
     final id = TagRules.parseId(_id.text);
     final cm = TagRules.parseCm(_size.text);
     setState(() {
-      _nameError = TagRules.nameError(name, _others, t);
-      _idError = TagRules.idError(id, _others, t);
-      _sizeError = TagRules.sizeError(cm, t);
+      _nameError = TagRules.nameError(name, _others, t, id: id ?? _self?.frameId);
+      _idError = _poseOnly ? null : TagRules.idError(id, _others, t);
+      _sizeError = _poseOnly ? null : TagRules.sizeError(cm, t);
       _dockError = TagRules.dockError(_dock, _others, t);
     });
     if (_nameError != null || _idError != null || _sizeError != null || _dockError != null) {
       return null;
     }
+    if (_poseOnly) return (name, _tag!.id, _tag.size);
     return (name, id!, TagRules.metres(cm!));
   }
 
@@ -130,10 +159,16 @@ class _TagDialogState extends State<TagDialog> {
     final size = cm == null ? null : TagRules.metres(cm);
     return {
       if (_name.text != tag.name) 'to': _name.text,
-      if (id != tag.id) 'id': id,
-      if (size == null || (size - tag.size).abs() > 0.00006) 'size': size,
+      if (!_poseOnly && id != tag.id) 'id': id,
+      if (!_poseOnly && (size == null || (size - tag.size).abs() > 0.00006)) 'size': size,
       if (_dock != tag.dock) 'role': _dock ? 'dock' : '',
     };
+  }
+
+  /// The sheet's id or size differs from the tag's: Simpan clears its survey.
+  bool get _clearsSurvey {
+    final changes = _changes;
+    return changes.containsKey('id') || changes.containsKey('size');
   }
 
   Future<void> _record() async {
@@ -166,18 +201,36 @@ class _TagDialogState extends State<TagDialog> {
       _sending = false;
       _refusal = result.message.isEmpty ? t('failed') : result.message;
     });
+    // the name is declared otherwise (another id or size, a pose without declaration): asked,
+    // the same tag goes again declared anew
+    if (command == 'record_tag' &&
+        args['replace'] != true &&
+        TagRules.replaceOffered(result.message)) {
+      final ok = await confirmAction(
+        context,
+        title: t('tag_replace_title'),
+        body: '${result.message}\n\n${t('tag_replace_body')}',
+        action: t('tag_replace'),
+        cancel: t('cancel'),
+        icon: Icons.swap_horiz_rounded,
+        actionKey: const ValueKey('tag-replace-confirm'),
+      );
+      if (ok && mounted) await _send(command, {...args, 'replace': true});
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final tag = _tag;
-    final localized = widget.localized;
+    final blocked = widget.blocked;
     // the answer is awaited here: neither the back key nor a tap beside closes it meanwhile
-    return PopScope(canPop: !_sending, child: _dialog(tag, localized));
+    return PopScope(canPop: !_sending, child: _dialog(tag, blocked));
   }
 
-  Widget _dialog(SiteTag? tag, ValueListenable<bool>? localized) {
+  Widget _dialog(SiteTag? tag, ValueListenable<String?>? blocked) {
     final editable = !_sending && (tag == null || widget.canEdit);
+    // an entry without a declaration keeps id -1 and size 0 in the sheet: "-"
+    final measures = editable && !_poseOnly;
     return AlertDialog(
       backgroundColor: Palette.panel,
       scrollable: true,
@@ -185,7 +238,7 @@ class _TagDialogState extends State<TagDialog> {
         children: [
           Expanded(
             child: Text(
-              tag == null ? t('tag_add') : t('tag_edit'),
+              t(tag != null ? 'tag_edit' : (widget.prefill == null ? 'tag_add' : 'tag_record_row')),
               style: Txt.title.copyWith(fontSize: 20),
             ),
           ),
@@ -235,11 +288,12 @@ class _TagDialogState extends State<TagDialog> {
                   child: TextField(
                     key: const ValueKey('tag-id'),
                     controller: _id,
-                    enabled: editable,
+                    enabled: measures,
                     keyboardType: TextInputType.number,
                     inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                     decoration: InputDecoration(
                       labelText: t('tag_id'),
+                      hintText: _poseOnly ? '-' : null,
                       errorText: _idError,
                       errorMaxLines: 3,
                     ),
@@ -255,12 +309,14 @@ class _TagDialogState extends State<TagDialog> {
                   child: TextField(
                     key: const ValueKey('tag-size'),
                     controller: _size,
-                    enabled: editable,
+                    enabled: measures,
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
                     inputFormatters: [FilteringTextInputFormatter.allow(RegExp('[0-9.,]'))],
                     decoration: InputDecoration(
                       labelText: t('tag_size'),
-                      helperText: t('tag_size_help'),
+                      hintText: _poseOnly ? '-' : null,
+                      helperText: _poseOnly ? null : t('tag_size_help'),
+                      helperMaxLines: 2,
                       errorText: _sizeError,
                       errorMaxLines: 2,
                     ),
@@ -303,9 +359,31 @@ class _TagDialogState extends State<TagDialog> {
                 ),
               ],
             ),
+            const SizedBox(height: 4),
+            // every tag is tag36h11: shown, never asked for
+            Text(
+              t('tag_family', {'family': 'tag36h11'}),
+              key: const ValueKey('tag-family'),
+              style: Txt.small,
+            ),
             if (tag == null) ...[
               const SizedBox(height: 4),
               Text(t('tag_aim'), key: const ValueKey('tag-aim'), style: Txt.small),
+            ] else if (_poseOnly) ...[
+              const SizedBox(height: 4),
+              Text(
+                t('tag_edit_undeclared'),
+                key: const ValueKey('tag-undeclared'),
+                style: Txt.small.copyWith(color: Palette.caution),
+              ),
+            ] else if (widget.canEdit) ...[
+              const SizedBox(height: 4),
+              // another id or size clears the survey: amber once the sheet has one
+              Text(
+                t('tag_edit_clears'),
+                key: const ValueKey('tag-edit-clears'),
+                style: Txt.small.copyWith(color: _clearsSurvey ? Palette.caution : null),
+              ),
             ],
             if (_sending) ...[
               const SizedBox(height: 8),
@@ -348,18 +426,18 @@ class _TagDialogState extends State<TagDialog> {
               child: Text(t('cancel')),
             ),
             const Spacer(),
-            if (tag == null && localized != null)
-              ValueListenableBuilder<bool>(
-                valueListenable: localized,
-                builder: (context, localized, _) => Column(
+            if (tag == null && blocked != null)
+              ValueListenableBuilder<String?>(
+                valueListenable: blocked,
+                builder: (context, why, _) => Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    if (!localized)
+                    if (why != null)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 4),
                         child: Text(
-                          t('tag_localize_first'),
+                          why,
                           key: const ValueKey('tag-localize-first'),
                           style: Txt.small.copyWith(color: Palette.caution),
                         ),
@@ -367,7 +445,7 @@ class _TagDialogState extends State<TagDialog> {
                     _primary(
                       const ValueKey('tag-record'),
                       t('tag_record'),
-                      localized && !_sending ? _record : null,
+                      why == null && !_sending ? _record : null,
                       icon: _sending
                           ? const SizedBox.square(
                               dimension: 16,

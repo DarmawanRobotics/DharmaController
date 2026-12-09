@@ -53,8 +53,9 @@ class _RoutesScreenState extends State<RoutesScreen> with SiteFlows, TagFlows {
   SitesBook? _book;
 
   /// What the page shows of the robot's state, with sites: why a site change would wait, how it
-  /// localizes, the site it maps, the active site, its tags.
-  Selected<(String?, String, String?, String?, _Tags)>? _live;
+  /// localizes, the site it maps, the active site, its tags, the tags in view and the tag the
+  /// robot is localized from.
+  Selected<(String?, String, String?, String?, _Tags, String, String?)>? _live;
 
   /// The active site the state said last: when it changes, everything is listed again.
   String? _lastSite;
@@ -102,6 +103,8 @@ class _RoutesScreenState extends State<RoutesScreen> with SiteFlows, TagFlows {
           state.mapping?.site,
           state.site,
           _Tags(state.siteTags),
+          state.tagsSeen.join('\n'),
+          state.localizationTagName,
         );
       })..addListener(_onLive);
     }
@@ -136,7 +139,7 @@ class _RoutesScreenState extends State<RoutesScreen> with SiteFlows, TagFlows {
     final was = _lastSite;
     _lastSite = site;
     // another site's tags: what was said of the last one's goes
-    if (site != was) tagNotice = null;
+    if (site != was) forgetTags();
     _rebuild();
     if (site != null && was != null && site != was) book.refresh();
   }
