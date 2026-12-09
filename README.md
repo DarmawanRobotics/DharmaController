@@ -40,7 +40,9 @@ Drive it, see through its cameras, teach it a route and let it patrol.
   each switched on or off on the map.
 - **Patrol.** Record a route, mark stop points, then start, pause and resume the patrol. On a
   robot with Dharma's docking, "Start & end at the dock" lets the robot leave its dock, run the
-  route and dock again by itself; End stops it wherever it is.
+  route and dock again by itself; End stops it wherever it is. On a robot with NeuPAN, the patrol
+  settings choose who drives the routes, Standard or NeuPAN (which steers around obstacles on the
+  LiDAR), and the map shows NeuPAN's plan ahead of the robot.
 - **Inspect.** The robot's AI looks at what it sees and reports findings; you choose what
   it looks for.
 - **Monitor.** Battery, link, localization, the robot's internet, CPU, GPU and temperature.
