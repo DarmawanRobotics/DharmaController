@@ -2,6 +2,7 @@ import 'devices.dart';
 import 'docking.dart';
 import 'inspection.dart';
 import 'json_fields.dart';
+import 'layers.dart';
 import 'navigation.dart';
 import 'perception.dart';
 import 'sites.dart';
@@ -61,6 +62,7 @@ class RobotState {
     this.recorder,
     this.substation,
     this.ptz,
+    this.layers = const {},
   });
 
   factory RobotState.fromJson(Map<String, dynamic> json) {
@@ -113,6 +115,7 @@ class RobotState {
       recorder: RecorderStatus.fromJson(json['recorder']),
       substation: SubstationStatus.fromJson(json['substation']),
       ptz: PtzStatus.fromJson(json['ptz']),
+      layers: LayerStatus.mapFromJson(json['layers']),
     );
   }
 
@@ -187,6 +190,10 @@ class RobotState {
 
   /// Where the pan-tilt-zoom camera points; null without one.
   final PtzStatus? ptz;
+
+  /// The map's layers as the robot has them now (`lidar`, `map`, `field`: [Layers]), by name;
+  /// empty from a robot that does not say (an older bridge).
+  final Map<String, LayerStatus> layers;
 
   bool get remote => mode == 'remote';
 

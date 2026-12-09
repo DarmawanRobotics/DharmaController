@@ -16,6 +16,12 @@ enum TypeId {
   /// A segment of the loaded route.
   routePoints(4, 'M_RP_NA_1'),
 
+  /// A segment of the map: the registered clouds' points near the robot, map frame.
+  lidarMap(5, 'M_LM_NA_1'),
+
+  /// A segment of the protective field's view: its zones and obstacles, robot frame.
+  fieldView(6, 'M_FV_NA_1'),
+
   /// The sticks: vx, vy, wz.
   joystick(45, 'C_JS_NA_1'),
 
@@ -51,7 +57,7 @@ enum TypeId {
 
 /// The cause of transmission.
 enum Cause {
-  /// Sent at its own rate: state, camera, lidar.
+  /// Sent at its own rate: state, camera, lidar, map, field view.
   periodic(1),
 
   /// Sent because it changed.

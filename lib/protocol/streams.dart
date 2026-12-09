@@ -1,4 +1,5 @@
-/// Binary streams of the teleop protocol: camera JPEG, lidar points and the loaded route.
+/// Binary streams of the teleop protocol: camera JPEG, lidar points and the loaded route; over
+/// protocol v2 also the map and the protective field's view.
 library;
 
 import 'dart:convert';
@@ -9,6 +10,12 @@ import 'messages.dart';
 const streamCamera = 1;
 const streamLidar = 2;
 const streamRoute = 3;
+
+/// The streams only protocol v2 carries (docs/protocol-v2.md, types 5 and 6): the map of the
+/// registered clouds and the protective field's view. v1 has no stream id for them; their numbers
+/// here lie beyond its stream byte, so no v1 chunk is ever taken for one.
+const streamMap = 0x105;
+const streamField = 0x106;
 
 /// `PSH1` magic, u8 stream, u32 frame, u16 chunk index, u16 chunk count (little-endian).
 const headerSize = 13;
@@ -103,7 +110,8 @@ class Reassembler {
   }
 }
 
-/// Lidar payload: int16 x, y, z in centimetres per point, robot frame (base_link).
+/// Lidar payload: int16 x, y, z in centimetres per point, robot frame (base_link). The map's
+/// payload is the same in the map frame.
 Float32List decodePoints(Uint8List payload) {
   final count = payload.length ~/ 6;
   final out = Float32List(count * 3);
@@ -138,5 +146,15 @@ List<RoutePoint> decodeRoute(Uint8List payload) {
     return route;
   } on FormatException {
     return const [];
+  }
+}
+
+/// Field view payload: one JSON object `{"t": "field", "state": ..., ...}` in the robot frame
+/// ([FieldView]), come at [at]; null when it is none.
+FieldView? decodeField(Uint8List payload, {required DateTime at}) {
+  try {
+    return FieldView.fromJson(jsonDecode(utf8.decode(payload)), at: at);
+  } on FormatException {
+    return null;
   }
 }

@@ -7,6 +7,7 @@ export 'commands.dart';
 export 'devices.dart';
 export 'docking.dart';
 export 'inspection.dart';
+export 'layers.dart';
 export 'navigation.dart';
 export 'perception.dart';
 export 'robot_state.dart';

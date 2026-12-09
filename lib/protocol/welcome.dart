@@ -1,5 +1,6 @@
 import 'commands.dart';
 import 'json_fields.dart';
+import 'layers.dart' show Layers;
 
 /// Where and how to ask the robot's MediaMTX for one camera over WHEP.
 class WhepTarget {
@@ -156,6 +157,7 @@ class Welcome {
     this.cameras = const [],
     this.serial = '',
     this.version = '',
+    this.layers,
   });
 
   factory Welcome.fromJson(Map<String, dynamic> json) {
@@ -177,6 +179,7 @@ class Welcome {
       cameras: asStrings(json['cameras']),
       serial: asStr(json['serial']),
       version: asStr(json['version']),
+      layers: json.containsKey('layers') ? asStrings(json['layers']) : null,
     );
   }
 
@@ -201,6 +204,10 @@ class Welcome {
   /// The robot's serial number and its software's version, when it says.
   final String serial;
   final String version;
+
+  /// The layers the robot has for the map (`lidar`, `map`, `field`: [Layers]); null from a robot
+  /// that names none (an older bridge), which shows the live scan as before and no other layer.
+  final List<String>? layers;
 
   bool has(String command) => commands.contains(command);
 }
