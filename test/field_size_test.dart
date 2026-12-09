@@ -1,5 +1,5 @@
 /// The protective field's size from the app (docs/briefs/field-size.md): the field view's
-/// `settings`, the command `field_size` and its answer's data, and the panel beside the map that
+/// `settings`, the command `field_size` and its answer's data, and the settings' Field tab that
 /// reads, changes and resets the sizes.
 library;
 
@@ -15,17 +15,18 @@ import 'package:flutter_teleop/protocol/streams.dart';
 import 'package:flutter_teleop/protocol/v2/elements.dart';
 import 'package:flutter_teleop/robots/robots.dart';
 import 'package:flutter_teleop/screens/drive/drive_screen.dart';
-import 'package:flutter_teleop/screens/drive/field_size_control.dart';
-import 'package:flutter_teleop/screens/drive/widgets/info_strip.dart';
+import 'package:flutter_teleop/screens/settings/field_size_control.dart';
+import 'package:flutter_teleop/screens/settings/settings_screen.dart';
+import 'package:flutter_teleop/screens/settings/widgets/settings_page.dart';
+import 'package:flutter_teleop/screens/settings/widgets/tab_tile.dart';
 import 'package:flutter_teleop/theme/theme.dart';
-import 'package:flutter_teleop/widgets/map/map_painter.dart';
-import 'package:flutter_teleop/widgets/touch_stick.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/memory_link.dart';
 import 'support/screens.dart';
 import 'support/site_robot.dart';
+import 'support/tap_targets.dart';
 
 /// The S10's sizes now (the brief's table), as the answer's data says them.
 const _sizes = <String, Object?>{
@@ -57,19 +58,14 @@ class _Robot extends SiteRobot {
 FieldView _view(Map<String, Object?> settings) =>
     FieldView.fromJson({'t': 'field', 'state': 'clear', 'settings': settings}, at: DateTime.now())!;
 
-/// The drive screen at [size] (physical pixels, two to a dp) in English with the map as the big
-/// view (unless [prefs] say), connected to an S10 that offers [layers] (null: an older bridge)
-/// and the stack's commands, `field_size` among them unless [offer] is false; in a sealed
-/// session unless [sealed] is false. `field_size` answers with the S10's sizes.
-Future<(Services, SiteRobot)> _drive(
-  WidgetTester tester, {
+/// An S10 that offers [layers] (null: an older bridge) and the stack's commands, `field_size`
+/// among them unless [offer] is false, in a sealed session unless [sealed] is false; it answers
+/// `field_size` with its sizes.
+SiteRobot _robot({
   List<String>? layers = const ['lidar', 'map', 'field'],
   bool offer = true,
   bool sealed = true,
-  Size size = const Size(1920, 1200),
-  Map<String, Object> prefs = const {},
-}) async {
-  screenAt(tester, size);
+}) {
   final robot = sealed ? _Robot() : SiteRobot();
   addTearDown(robot.dispose);
   connect(robot, {
@@ -83,21 +79,38 @@ Future<(Services, SiteRobot)> _drive(
   });
   robot.push(_state);
   robot.answers['field_size'] = SiteRobot.ok('protective field size set', _sizes);
-  final s = await servicesFor(
-    tester,
-    robot,
-    prefs: {'language': 'en', 'main_view': 'map', ...prefs},
-  );
-  // a screen of before goes: the new one starts with its own controller
+  return robot;
+}
+
+/// The settings opened while driving [robot] (a new one by default) at [size] (physical pixels,
+/// two to a dp; a G12 by default) in English unless [prefs] say, the Field tab open unless [open]
+/// is false.
+Future<(Services, SiteRobot)> _settings(
+  WidgetTester tester, {
+  SiteRobot? robot,
+  Size size = const Size(1506, 846),
+  Map<String, Object> prefs = const {},
+  bool open = true,
+}) async {
+  screenAt(tester, size);
+  robot ??= _robot();
+  final s = await servicesFor(tester, robot, prefs: {'language': 'en', ...prefs});
+  // a screen of before goes: the new one starts with its own state
   await tester.pumpWidget(const SizedBox.shrink());
-  await showScreen(tester, DriveScreen(services: s));
+  await showScreen(tester, SettingsScreen(services: s, onLeave: () {}));
+  if (open) await _openTab(tester, 'field');
   return (s, robot);
 }
 
-final _open = find.byKey(const ValueKey('field-size-open'));
-final _panel = find.byKey(const ValueKey('field-size-panel'));
+/// Opens the settings' tab [id] and lets the robot's answer come.
+Future<void> _openTab(WidgetTester tester, String id) async {
+  await tester.tap(find.byKey(ValueKey('tab-$id')));
+  await tester.pumpAndSettle();
+}
 
-/// [key], also where the panel's list has it out of view.
+final _tab = find.byKey(const ValueKey('tab-field'));
+
+/// [key], also where the card's list has it out of view.
 Finder _key(String key) => find.byKey(ValueKey(key), skipOffstage: false);
 
 /// The words of the text [key], and their colour.
@@ -109,38 +122,19 @@ bool _enabled(WidgetTester tester, String key) {
   final widget = tester.widget(_key(key));
   return switch (widget) {
     ButtonStyleButton(:final onPressed) => onPressed != null,
-    IconButton(:final onPressed) => onPressed != null,
-    InkWell(:final onTap) => onTap != null,
     _ => throw StateError('$key is no button'),
   };
 }
 
-/// Taps [key] (scrolled into the panel's view first) and lets the answer come.
+/// Taps [key] (scrolled into the card's view first) and lets the answer come.
 Future<void> _tap(WidgetTester tester, String key) async {
   await tester.ensureVisible(_key(key));
   await tester.tap(_key(key));
   await tester.pump();
 }
 
-/// Opens the panel and lets the robot's answer to the read come.
-Future<void> _openPanel(WidgetTester tester) async {
-  await tester.tap(_open);
-  await tester.pump();
-  expect(_panel, findsOneWidget);
-}
-
-/// The painter of the map on the screen.
-MapPainter _mapPainter(WidgetTester tester) => tester
-    .widgetList<CustomPaint>(find.byType(CustomPaint))
-    .map((paint) => paint.painter)
-    .whereType<MapPainter>()
-    .first;
-
-/// Where [element] is on the screen.
-Rect _rectOf(Element element) {
-  final box = element.renderObject! as RenderBox;
-  return box.localToGlobal(Offset.zero) & box.size;
-}
+/// Where [finder] is on the screen.
+Rect _rect(WidgetTester tester, Finder finder) => tester.getRect(finder);
 
 void main() {
   setUpAll(() => setRobots(File('assets/robots.json').readAsStringSync()));
@@ -260,63 +254,91 @@ void main() {
     });
   });
 
-  group('the drive screen', () {
+  group('the settings\' Field tab', () {
     setUpAll(loadAppFonts);
 
-    testWidgets('the control beside the Field toggle: only when the robot takes field_size and '
-        'offers the Field layer', (tester) async {
-      await _drive(tester);
-      expect(_open, findsOneWidget);
-      final field = tester.getRect(find.byKey(const ValueKey('layer-field')));
-      final control = tester.getRect(_open);
-      expect(control.left, greaterThan(field.right));
-      expect((control.top, control.height), (field.top, field.height));
+    testWidgets('only when the robot takes field_size and offers the Field layer: after Patroli, '
+        'as the other tabs', (tester) async {
+      await _settings(tester, open: false);
+      expect(_tab, findsOneWidget);
+      final tile = tester.widget<TabTile>(_tab);
+      expect((tile.label, tile.icon), ('Field', Icons.shield_rounded));
+      final tabs = find.byType(TabTile).evaluate().map((e) => (e.widget.key! as ValueKey).value);
+      expect(tabs, [
+        'tab-control',
+        'tab-display',
+        'tab-patrol',
+        'tab-field',
+        'tab-system',
+        'tab-about',
+      ]);
+      expect(
+        _rect(tester, _tab).height,
+        _rect(tester, find.byKey(const ValueKey('tab-patrol'))).height,
+      );
 
-      // no field_size, no Field layer, an older bridge, a v1 session: nothing changes
+      // no field_size, no Field layer, an older bridge, a v1 session: no tab, nothing asked
       for (final (offer, layers, sealed) in [
         (false, const ['lidar', 'map', 'field'], true),
         (true, const ['lidar', 'map'], true),
         (true, null, true),
         (true, const ['lidar', 'map', 'field'], false),
       ]) {
-        await _drive(tester, offer: offer, layers: layers, sealed: sealed);
-        expect(_open, findsNothing, reason: '$offer $layers $sealed');
-        expect(_panel, findsNothing);
+        final robot = _robot(offer: offer, layers: layers, sealed: sealed);
+        await _settings(tester, robot: robot, open: false);
+        expect(_tab, findsNothing, reason: '$offer $layers $sealed');
+        expect(find.byType(TabTile), findsNWidgets(5));
+        expect(robot.count('field_size'), 0);
       }
+
+      // the robot no longer offers it while the tab shows: the first tab takes its place
+      final (_, robot) = await _settings(tester);
+      expect(find.text('Protective field size'), findsOneWidget);
+      robot.offer(['set_mode']);
+      robot.push();
+      await tester.pumpAndSettle();
+      expect(_tab, findsNothing);
+      expect(find.text('Protective field size'), findsNothing);
+      expect(
+        find.descendant(of: find.byType(SettingsPage), matching: find.text('Control')),
+        findsOneWidget,
+      );
     });
 
-    testWidgets('opening it reads the sizes with field_size {}; no page, so the field stream '
-        'stays on, switched on if it was off', (tester) async {
-      final (s, robot) = await _drive(tester);
-      await tester.tap(find.byKey(const ValueKey('layer-field')));
-      await tester.pump();
-      expect(robot.fieldEnabled, isFalse);
-
-      await _openPanel(tester);
+    testWidgets('opening it reads the sizes with field_size {}, once; the note under the title', (
+      tester,
+    ) async {
+      final (_, robot) = await _settings(tester);
       expect(robot.count('field_size'), 1);
       expect(robot.last('field_size'), isEmpty);
       expect(_text(tester, 'field-size-margin-now'), '0.07 m');
       expect(_text(tester, 'field-size-remote_margin-now'), '0.05 m');
       expect(_text(tester, 'field-size-lateral_margin-now'), '0.06 m');
       expect(_text(tester, 'field-size-yaw_margin-now'), '8.6°');
-      expect(find.text('Applies until the app is closed'), findsOneWidget);
-      expect(s.settings.layerOn(s.settings.robot.id, 'field'), isTrue);
-      expect((robot.lidarEnabled, robot.mapEnabled, robot.fieldEnabled), (true, true, true));
+      final title = _rect(tester, find.text('Protective field size'));
+      final note = _rect(tester, find.text('Applies until the app is closed'));
+      expect(note.top, greaterThan(title.bottom));
+      expect(note.bottom, lessThan(_rect(tester, _key('field-size-margin')).top));
+      // the buttons at the card's end, a dialog's answers: Reset, then Terapkan
+      final reset = _rect(tester, _key('field-size-reset'));
+      final apply = _rect(tester, _key('field-size-apply'));
+      expect(reset.top, greaterThan(_rect(tester, _key('field-size-yaw_margin')).bottom));
+      expect(apply.left, greaterThan(reset.right));
+      expect(find.text('Apply'), findsOneWidget);
+      expect(find.text('Reset'), findsOneWidget);
       await tester.pump(const Duration(seconds: 3));
-      expect((robot.lidarEnabled, robot.mapEnabled, robot.fieldEnabled), (true, true, true));
-      // the map gets the field view, whose zones show the change
-      final view = _view(_sizes);
-      robot.fieldView.value = view;
-      await tester.pump();
-      expect(_mapPainter(tester).field, same(view));
-      // nothing went but the read
-      expect(robot.count('field_size'), 1);
+      expect(robot.count('field_size'), 1, reason: 'nothing but the read');
+
+      // the tab opened again reads again
+      await _openTab(tester, 'display');
+      await _openTab(tester, 'field');
+      expect(robot.count('field_size'), 2);
+      expect(robot.last('field_size'), isEmpty);
     });
 
-    testWidgets('Terapkan sends the changed sizes only, the turn in radians; the panel then shows '
-        'what the robot says, never what was sent', (tester) async {
-      final (_, robot) = await _drive(tester);
-      await _openPanel(tester);
+    testWidgets('Terapkan sends the changed sizes only, the turn in radians; off while nothing '
+        'changed', (tester) async {
+      final (_, robot) = await _settings(tester);
       expect(_enabled(tester, 'field-size-apply'), isFalse, reason: 'nothing changed');
       await _tap(tester, 'field-size-lateral_margin-down');
       await _tap(tester, 'field-size-lateral_margin-down');
@@ -327,6 +349,7 @@ void main() {
       expect(_text(tester, 'field-size-yaw_margin-edit'), '9°');
       expect(_key('field-size-margin-edit'), findsNothing);
       expect(_enabled(tester, 'field-size-apply'), isTrue);
+      expect(robot.count('field_size'), 1, reason: 'a step sends nothing');
 
       robot.answers['field_size'] = SiteRobot.ok('protective field size set', {
         ..._sizes,
@@ -338,76 +361,80 @@ void main() {
       expect(sent.keys, unorderedEquals(['lateral_margin', 'yaw_margin']));
       expect(sent['lateral_margin'], 0.04);
       expect(sent['yaw_margin'], closeTo(9 * math.pi / 180, 1e-12));
-      // the answer's data until the view says them
       expect(_text(tester, 'field-size-lateral_margin-now'), '0.04 m');
       expect(_text(tester, 'field-size-yaw_margin-now'), '9°');
       expect(_key('field-size-lateral_margin-edit'), findsNothing);
       expect(_enabled(tester, 'field-size-apply'), isFalse);
-
-      // the robot uses 0.06 after all: 0.06 it is
-      robot.fieldView.value = _view({..._sizes, 'yaw_margin': 9 * math.pi / 180});
-      await tester.pump();
-      expect(_text(tester, 'field-size-lateral_margin-now'), '0.06 m');
-
-      // an answer without data: the sizes in use stay, the change goes
-      robot.answers['field_size'] = SiteRobot.ok('protective field size set');
-      await _tap(tester, 'field-size-margin-up');
-      expect(_text(tester, 'field-size-margin-edit'), '0.08 m');
-      await _tap(tester, 'field-size-apply');
-      expect(robot.last('field_size'), {'margin': 0.08});
-      expect(_text(tester, 'field-size-margin-now'), '0.07 m');
-      expect(_key('field-size-margin-edit'), findsNothing);
     });
 
-    testWidgets('a step back onto the size in use leaves no change', (tester) async {
-      await _drive(tester);
-      await _openPanel(tester);
+    testWidgets('a step back onto the size in use leaves no change; the steps stop at the range\'s '
+        'ends', (tester) async {
+      final (_, robot) = await _settings(tester);
       await _tap(tester, 'field-size-yaw_margin-up');
       expect(_text(tester, 'field-size-yaw_margin-edit'), '9°');
       await _tap(tester, 'field-size-yaw_margin-down');
       expect(_key('field-size-yaw_margin-edit'), findsNothing);
       expect(_enabled(tester, 'field-size-apply'), isFalse);
-      // at the range's end the step is off
-      await _tap(tester, 'field-size-remote_margin-down');
-      for (var i = 0; i < 4; i++) {
+      // down to 0: the step down is off there
+      for (var i = 0; i < 5; i++) {
         await _tap(tester, 'field-size-remote_margin-down');
       }
       expect(_text(tester, 'field-size-remote_margin-edit'), '0.00 m');
       expect(_enabled(tester, 'field-size-remote_margin-down'), isFalse);
       expect(_enabled(tester, 'field-size-remote_margin-up'), isTrue);
+      // at the top of the range the step up is off
+      robot.fieldView.value = _view({..._sizes, 'margin': 2.0, 'lateral_margin': 1.0});
+      await tester.pump();
+      expect(_enabled(tester, 'field-size-margin-up'), isFalse);
+      expect(_enabled(tester, 'field-size-lateral_margin-up'), isFalse);
+      expect(_enabled(tester, 'field-size-margin-down'), isTrue);
     });
 
-    testWidgets('Reset sends the sizes read when the panel opened that differ from those in use; '
-        'a field view there first is what was read', (tester) async {
-      final (_, robot) = await _drive(tester);
-      await _openPanel(tester);
+    testWidgets('Reset sends the sizes read at the opening that differ from those in use', (
+      tester,
+    ) async {
+      final (_, robot) = await _settings(tester);
       expect(_enabled(tester, 'field-size-reset'), isFalse, reason: 'nothing differs');
-      // another handheld, or a change from here: the view says what is in use now
+      // a change applied, and another handheld's: the robot says what is in use now
+      for (var i = 0; i < 3; i++) {
+        await _tap(tester, 'field-size-lateral_margin-down');
+      }
+      robot.answers['field_size'] = SiteRobot.ok('protective field size set', {
+        ..._sizes,
+        'lateral_margin': 0.03,
+      });
+      await _tap(tester, 'field-size-apply');
+      expect(_text(tester, 'field-size-lateral_margin-now'), '0.03 m');
+      expect(_enabled(tester, 'field-size-reset'), isTrue);
       robot.fieldView.value = _view({..._sizes, 'lateral_margin': 0.03, 'yaw_margin': 0.3});
       await tester.pump();
-      expect(_enabled(tester, 'field-size-reset'), isTrue);
+
+      robot.answers['field_size'] = SiteRobot.ok('protective field size set', _sizes);
       await _tap(tester, 'field-size-reset');
       expect(robot.last('field_size'), {'lateral_margin': 0.06, 'yaw_margin': 0.15});
+      expect(_text(tester, 'field-size-lateral_margin-now'), '0.06 m');
+      expect(_enabled(tester, 'field-size-reset'), isFalse);
 
-      // closed and opened again with a view here: the view is what was read, not the answer
-      await _tap(tester, 'field-size-close');
+      // opened again with a field view here: the view is what was read, not the answer after it
       robot.fieldView.value = _view({..._sizes, 'margin': 0.1});
-      await tester.pump();
-      await _openPanel(tester);
+      await _openTab(tester, 'display');
+      await _openTab(tester, 'field');
       expect(_text(tester, 'field-size-margin-now'), '0.07 m', reason: 'the answer came after');
       await _tap(tester, 'field-size-reset');
       expect(robot.last('field_size'), {'margin': 0.1});
     });
 
-    testWidgets('a refusal shows word for word; Terapkan and the steps are off while the robot is '
-        'asked', (tester) async {
-      final (_, robot) = await _drive(tester);
-      await _openPanel(tester);
+    testWidgets('a refusal shows word for word; the buttons and the steps are off while the robot '
+        'is asked', (tester) async {
+      final (_, robot) = await _settings(tester);
       await _tap(tester, 'field-size-margin-up');
       final held = robot.hold('field_size');
       await _tap(tester, 'field-size-apply');
       expect(robot.last('field_size'), {'margin': 0.08});
+      // the hint the path controller's switch shows while it asks
       expect(find.text('Asking the robot…'), findsOneWidget);
+      expect(tr('en', 'field_size_asking'), tr('en', 'path_controller_asking'));
+      expect(tr('id', 'field_size_asking'), tr('id', 'path_controller_asking'));
       for (final key in [
         'field-size-apply',
         'field-size-reset',
@@ -416,32 +443,67 @@ void main() {
       ]) {
         expect(_enabled(tester, key), isFalse, reason: key);
       }
-      // a refusal the app has words of its own for still reads as the robot said it
+      // a refusal the app has words of its own for still reads as the robot said it, beside the
+      // buttons where the hint was
       const why = 'a dock patrol is running: nav_stop ends it';
       held.complete(SiteRobot.refused(why));
       await tester.pump();
       expect(find.text(why), findsOneWidget);
-      expect(find.byKey(const ValueKey('field-size-refused')), findsOneWidget);
+      expect(_key('field-size-refused'), findsOneWidget);
+      expect(find.text('Asking the robot…'), findsNothing);
       expect(_text(tester, 'field-size-margin-now'), '0.07 m');
       expect(_key('field-size-margin-edit'), findsNothing);
 
-      // out of range, the robot's words again; a command that goes clears it
+      // out of range, the robot's words again; a command that goes clears them
       robot.answers['field_size'] = SiteRobot.refused('margin 2.5 out of range [0, 2]');
       await _tap(tester, 'field-size-margin-up');
       await _tap(tester, 'field-size-apply');
       expect(find.text('margin 2.5 out of range [0, 2]'), findsOneWidget);
+      expect(find.text(why), findsNothing);
       robot.answers['field_size'] = SiteRobot.ok('protective field size set', _sizes);
       await _tap(tester, 'field-size-margin-up');
       await _tap(tester, 'field-size-apply');
-      expect(find.byKey(const ValueKey('field-size-refused')), findsNothing);
+      expect(_key('field-size-refused'), findsNothing);
+
+      // the read refused: no sizes, no steps, the robot's words
+      robot.answers['field_size'] = SiteRobot.refused('the field is not running');
+      await _settings(tester, robot: robot);
+      expect(find.text('the field is not running'), findsOneWidget);
+      expect(_text(tester, 'field-size-margin-now'), '–');
+      expect(_enabled(tester, 'field-size-margin-up'), isFalse);
+      expect(_enabled(tester, 'field-size-reset'), isFalse);
     });
 
-    testWidgets('metre sizes below 0.05 m are amber, in use and changed; in_remote marks the '
-        'margin in use', (tester) async {
-      final (_, robot) = await _drive(tester);
-      await _openPanel(tester);
-      expect(find.byKey(const ValueKey('field-size-low')), findsNothing);
-      expect(_key('field-size-margin-in-use'), findsNothing, reason: 'the answer does not say');
+    testWidgets('it shows what the robot says, never what was sent: the answer\'s data, then the '
+        'field view\'s settings', (tester) async {
+      final (_, robot) = await _settings(tester);
+      // the robot kept 0.07: 0.07 it is
+      await _tap(tester, 'field-size-margin-up');
+      await _tap(tester, 'field-size-apply');
+      expect(robot.last('field_size'), {'margin': 0.08});
+      expect(_text(tester, 'field-size-margin-now'), '0.07 m');
+      expect(_key('field-size-margin-edit'), findsNothing);
+
+      // an answer without data: the sizes in use stay, the change goes
+      robot.answers['field_size'] = SiteRobot.ok('protective field size set');
+      await _tap(tester, 'field-size-lateral_margin-up');
+      await _tap(tester, 'field-size-apply');
+      expect(robot.last('field_size'), {'lateral_margin': 0.07});
+      expect(_text(tester, 'field-size-lateral_margin-now'), '0.06 m');
+      expect(_key('field-size-lateral_margin-edit'), findsNothing);
+
+      // the field view says what is in use: also a change from elsewhere
+      robot.fieldView.value = _view({..._sizes, 'margin': 0.1, 'yaw_margin': 0.2});
+      await tester.pump();
+      expect(_text(tester, 'field-size-margin-now'), '0.10 m');
+      expect(_text(tester, 'field-size-yaw_margin-now'), '11.5°');
+    });
+
+    testWidgets('metre sizes below 0.05 m are amber, in use and changed, with the hint', (
+      tester,
+    ) async {
+      final (_, robot) = await _settings(tester);
+      expect(_key('field-size-low'), findsNothing);
       expect(_color(tester, 'field-size-remote_margin-now'), Palette.text, reason: '0.05');
 
       robot.fieldView.value = _view({
@@ -449,131 +511,153 @@ void main() {
         'remote_margin': 0.049,
         'lateral_margin': 0.0,
         'yaw_margin': 0.01,
-        'in_remote': true,
       });
       await tester.pump();
       expect(_color(tester, 'field-size-margin-now'), Palette.text);
       expect(_color(tester, 'field-size-remote_margin-now'), Palette.caution);
       expect(_color(tester, 'field-size-lateral_margin-now'), Palette.caution);
       expect(_color(tester, 'field-size-yaw_margin-now'), Palette.text);
-      expect(find.byKey(const ValueKey('field-size-low')), findsOneWidget);
-      expect(_key('field-size-remote_margin-in-use'), findsOneWidget);
-      expect(_key('field-size-margin-in-use'), findsNothing);
+      expect(_key('field-size-low'), findsOneWidget);
+      expect(
+        _text(tester, 'field-size-low'),
+        "Amber: under 0.05 m, where the scan ignores the robot's own legs beside the body.",
+      );
 
-      // a change below 0.05 is amber too, one above it is not
+      // a change below 0.05 is amber too, one at 0.05 is not
       await _tap(tester, 'field-size-margin-down');
       expect(_text(tester, 'field-size-margin-edit'), '0.04 m');
       expect(_color(tester, 'field-size-margin-edit'), Palette.caution);
-      await _tap(tester, 'field-size-lateral_margin-up');
-      await _tap(tester, 'field-size-lateral_margin-up');
-      await _tap(tester, 'field-size-lateral_margin-up');
-      await _tap(tester, 'field-size-lateral_margin-up');
-      await _tap(tester, 'field-size-lateral_margin-up');
+      for (var i = 0; i < 5; i++) {
+        await _tap(tester, 'field-size-lateral_margin-up');
+      }
       expect(_text(tester, 'field-size-lateral_margin-edit'), '0.05 m');
       expect(_color(tester, 'field-size-lateral_margin-edit'), Palette.auto);
+    });
 
-      // in AUTO: the margin of AUTO
+    testWidgets('the front gap in use: in_remote when the field view says it, else the robot\'s '
+        'mode', (tester) async {
+      final (_, robot) = await _settings(tester);
+      // REMOTE (the state), and the answer does not say
+      expect(_key('field-size-remote_margin-in-use'), findsOneWidget);
+      expect(_key('field-size-margin-in-use'), findsNothing);
+      expect(find.text('IN USE'), findsOneWidget);
+      robot.push({'mode': 'auto'});
+      await tester.pump();
+      expect(_key('field-size-margin-in-use'), findsOneWidget);
+      expect(_key('field-size-remote_margin-in-use'), findsNothing);
+
+      // the view says REMOTE: it counts over the state, also after an answer
+      robot.fieldView.value = _view({..._sizes, 'in_remote': true});
+      await tester.pump();
+      expect(_key('field-size-remote_margin-in-use'), findsOneWidget);
+      expect(_key('field-size-margin-in-use'), findsNothing);
+      await _tap(tester, 'field-size-margin-up');
+      await _tap(tester, 'field-size-apply');
+      expect(_key('field-size-remote_margin-in-use'), findsOneWidget);
       robot.fieldView.value = _view({..._sizes, 'in_remote': false});
       await tester.pump();
       expect(_key('field-size-margin-in-use'), findsOneWidget);
       expect(_key('field-size-remote_margin-in-use'), findsNothing);
     });
 
-    testWidgets('it closes with its button and with Back; Back then leaves as before', (
-      tester,
-    ) async {
-      await _drive(tester);
-      await _openPanel(tester);
-      await _tap(tester, 'field-size-close');
-      expect(_panel, findsNothing);
+    testWidgets('an answer after the tab closed changes nothing', (tester) async {
+      final robot = _robot();
+      final held = robot.hold('field_size');
+      await _settings(tester, robot: robot);
+      await _openTab(tester, 'display');
+      held.complete(SiteRobot.refused('late'));
+      await tester.pumpAndSettle();
+      expect(find.text('late'), findsNothing);
+      expect(tester.takeException(), isNull);
+      await _openTab(tester, 'field');
+      expect(_text(tester, 'field-size-margin-now'), '0.07 m');
+    });
+  });
 
-      await _openPanel(tester);
-      await tester.binding.handlePopRoute();
-      await tester.pump();
-      expect(_panel, findsNothing);
-      expect(find.byKey(const ValueKey('drive-confirm')), findsNothing);
+  group('the drive screen', () {
+    setUpAll(loadAppFonts);
 
+    testWidgets('no control of the field\'s size and no panel any more', (tester) async {
+      screenAt(tester, const Size(1506, 846));
+      final robot = _robot();
+      final s = await servicesFor(tester, robot, prefs: {'language': 'en', 'main_view': 'camera'});
+      await showScreen(tester, DriveScreen(services: s));
+      expect(find.byKey(const ValueKey('layer-field')), findsOneWidget);
+      for (final key in ['field-size-open', 'field-size-panel']) {
+        expect(find.byKey(ValueKey(key)), findsNothing, reason: key);
+      }
+      expect(find.byIcon(Icons.tune_rounded), findsNothing);
+      expect(robot.count('field_size'), 0);
+      // the toggles as wide as the small view above them
+      final field = _rect(tester, find.byKey(const ValueKey('layer-field')));
+      final first = _rect(tester, find.byKey(const ValueKey('layer-map')));
+      expect(field.right - first.left, lessThanOrEqualTo((1506 / 2 * 0.27).clamp(168.0, 250.0)));
+      // Back asks to leave, as it always did
       await tester.binding.handlePopRoute();
       await tester.pump();
       expect(find.byKey(const ValueKey('drive-confirm')), findsOneWidget);
     });
+  });
 
-    testWidgets('while it is open the map is the big view, its robot clear of the panel; the '
-        'camera comes back after', (tester) async {
-      final (s, _) = await _drive(tester, prefs: {'main_view': 'camera'});
-      expect(_mapPainter(tester).compact, isTrue);
-      await _openPanel(tester);
-      final painter = _mapPainter(tester);
-      expect(painter.compact, isFalse);
-      expect(painter.area.left, greaterThan(tester.getRect(_panel).right));
-      expect(s.settings.mainView, 'camera', reason: 'the setting stays');
-      await _tap(tester, 'field-size-close');
-      expect(_mapPainter(tester).compact, isTrue);
-    });
-
-    testWidgets('a drawer opening closes it', (tester) async {
-      await _drive(tester);
-      await _openPanel(tester);
-      await tester.tap(find.byKey(const ValueKey('rail-gaits')));
-      await tester.pump();
-      expect(_panel, findsNothing);
-    });
+  group('nothing overflows', () {
+    setUpAll(loadAppFonts);
 
     for (final (name, size) in const [('753x423', Size(1506, 846)), ('667x375', Size(1334, 750))]) {
       for (final language in const ['en', 'id']) {
         for (final controller in const ['phone', 'retroid', 'g12']) {
-          testWidgets('at $name in $language with the $controller controls: the control and the '
-              'panel fit, clear of the sticks', (tester) async {
-            final (_, robot) = await _drive(
+          testWidgets('at $name in $language with the $controller controls: the settings with the '
+              'Field tab open', (tester) async {
+            final semantics = tester.ensureSemantics();
+            final (s, robot) = await _settings(
               tester,
               size: size,
               prefs: {'language': language, 'controller': controller},
             );
             expect(tester.takeException(), isNull);
+            expect(find.text(s.t('field_size')), findsOneWidget);
+            expect(find.text(s.t('field_size_session')), findsOneWidget);
             final screen = Offset.zero & (size / 2);
-            final control = tester.getRect(_open);
-            expect(screen.intersect(control), control);
-            expect(control.width, greaterThanOrEqualTo(40));
-            expect(control.height, greaterThanOrEqualTo(40));
-            List<Rect> others() => [
-              ...find.byType(TouchStick).evaluate(),
-              ...find.byType(InfoStrip).evaluate(),
-            ].map(_rectOf).toList();
-            for (final other in others()) {
-              expect(other.overlaps(control), isFalse, reason: '$other');
+            // every tab a finger high at least, leaving the robot in view
+            for (final tile in find.byType(TabTile).evaluate()) {
+              expect(
+                tester.getSize(find.byWidget(tile.widget)).height,
+                greaterThanOrEqualTo(Hit.min),
+              );
             }
+            final leave = _rect(tester, find.byKey(const ValueKey('settings-leave')));
+            expect(screen.intersect(leave), leave);
 
-            await _openPanel(tester);
+            // the longest it gets: amber with its hint, changes, the robot asked
             robot.fieldView.value = _view({..._sizes, 'lateral_margin': 0.04, 'in_remote': true});
             await tester.pump();
             await _tap(tester, 'field-size-yaw_margin-up');
+            await _tap(tester, 'field-size-lateral_margin-down');
+            expect(_key('field-size-low'), findsOneWidget);
             expect(tester.takeException(), isNull);
-            final panel = tester.getRect(_panel);
-            expect(screen.intersect(panel), panel);
-            for (final stick in find.byType(TouchStick).evaluate().map(_rectOf)) {
-              expect(stick.overlaps(panel), isFalse, reason: '$stick');
-            }
-            // the steps a glove wide, Terapkan and Reset a finger high
+            // the steps a glove's square, Reset and Terapkan a glove high
             for (final name in FieldSize.names) {
               for (final way in ['up', 'down']) {
-                final step = tester.getRect(_key('field-size-$name-$way'));
+                final step = _rect(tester, _key('field-size-$name-$way'));
                 expect(step.width, greaterThanOrEqualTo(Hit.glove), reason: '$name $way');
                 expect(step.height, greaterThanOrEqualTo(Hit.glove), reason: '$name $way');
               }
             }
-            for (final key in ['field-size-apply', 'field-size-reset', 'field-size-close']) {
-              expect(tester.getRect(_key(key)).height, greaterThanOrEqualTo(Hit.min), reason: key);
+            for (final key in ['field-size-apply', 'field-size-reset']) {
+              expect(_rect(tester, _key(key)).height, greaterThanOrEqualTo(Hit.glove), reason: key);
             }
-            // the map's robot beside it
-            expect(_mapPainter(tester).area.left, greaterThan(panel.right));
-            expect(
-              find.text(tr(language, 'field_size_session')),
-              findsOneWidget,
-              reason: 'the session note',
-            );
+            await expectLater(tester, meetsGuideline(const TapTargets()));
 
-            await _tap(tester, 'field-size-close');
+            // the robot asked, then its refusal beside the buttons
+            final held = robot.hold('field_size');
+            await _tap(tester, 'field-size-apply');
+            expect(find.text(s.t('field_size_asking')), findsOneWidget);
             expect(tester.takeException(), isNull);
+            held.complete(SiteRobot.refused('a dock patrol is running: nav_stop ends it'));
+            await tester.pump();
+            expect(_key('field-size-refused'), findsOneWidget);
+            expect(tester.takeException(), isNull);
+            await expectLater(tester, meetsGuideline(const TapTargets()));
+            semantics.dispose();
           });
         }
       }
@@ -581,25 +665,16 @@ void main() {
   });
 
   test('its words in both languages, the brief\'s in Indonesian', () {
-    bool ours(String key) => key.startsWith('field_size');
+    bool ours(String key) => key.startsWith('field_size') || key == 'section_field';
     final en = stringsEn.keys.where(ours).toSet();
     expect(en, hasLength(12));
     expect(stringsId.keys.where(ours).toSet(), en);
+    expect(tr('id', 'field_size'), 'Ukuran field pengaman');
+    expect(tr('en', 'field_size'), 'Protective field size');
+    expect(tr('id', 'section_field'), 'Field');
     expect(tr('id', 'field_size_apply'), 'Terapkan');
     expect(tr('id', 'field_size_reset'), 'Reset');
     expect(tr('id', 'field_size_session'), 'Berlaku sampai aplikasi ditutup');
     expect(tr('en', 'field_size_session'), 'Applies until the app is closed');
-  });
-
-  testWidgets('a held answer after the panel closed changes nothing', (tester) async {
-    final (_, robot) = await _drive(tester);
-    final held = robot.hold('field_size');
-    await tester.tap(_open);
-    await tester.pump();
-    await _tap(tester, 'field-size-close');
-    held.complete(SiteRobot.refused('late'));
-    await tester.pump();
-    await _openPanel(tester);
-    expect(find.text('late'), findsNothing);
   });
 }
