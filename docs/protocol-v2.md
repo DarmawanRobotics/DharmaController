@@ -267,7 +267,8 @@ before, no layer toggles, and asks for nothing new.
   15 %, line 60 %) and the stop zone red (`#E5484D`, fill 20 %, line 70 %, stronger while `stop`);
   none while `stale` or `off`. Points: level 1 amber (4 px), level 2 red (5 px) with a halo, level
   0 left to the live scan. Blind sectors: red hatched wedges from the robot out to 1.5 m, each
-  centre ± `sector`/2, neighbours as one. Order: the map, the live scan, the trail and the route,
+  centre ± `sector`/2, neighbours as one. Order: the map, the live scan, the trail, path shift's
+  lane and band, the route,
   the zones, the blind wedges, the points, NeuPAN's plan (7), the robot on top. For 2 s after a
   view came its `state` counts over the state's `field` (a blind field: the view says `blind`
   where the state says `stale` for older handhelds). A banner says it: `limited` "Melambat: ada
@@ -508,16 +509,16 @@ repeated after the stop, and a late answer to it releases nothing on the handhel
   `stop` (an obstacle stops it), `stale` or `blind` (no scan to trust), `off`. A robot that
   lists the `field` layer also sends what the field sees (the field view, "Layers").
 - **Protective field size.** `{"name": "field_size", "args": {"lateral_margin": 0.06}}` changes
-  the field's size for this session. The arguments are all optional, and only the ones given
+  the field's size, permanently. The arguments are all optional, and only the ones given
   change: `margin` (m, 0..2, the gap kept ahead of the body in AUTO), `remote_margin` (m, 0..2,
   the same in REMOTE), `lateral_margin` (m, 0..1, extra width beside the body, both sides) and
   `yaw_margin` (rad, 0..1, how far a turn stops short of a contact). `"args": {}` only reads
   them. The ok answer's `data` is always the four sizes after the command,
   `{"margin": 0.07, "remote_margin": 0.05, "lateral_margin": 0.06, "yaw_margin": 0.15}`; a
   refusal says why (an unknown name, not a number, out of range, the mux's own reason), and the
-  handheld shows it as the robot says it. The sizes last for the session: when it ends (the app
-  closed, the link lost for 3 s) the robot sets them back to what they were before its first
-  change. The permanent sizes are in the robot profile. The command is always in the welcome's
+  handheld shows it as the robot says it. The sizes are permanent (Dharma #74): the robot stores
+  them in `~/.dharma/tuning.yaml` and reads them at every start, so they outlast the session, the
+  app and a restart of the robot (the robot profile's sizes are only the defaults under them). The command is always in the welcome's
   `commands`; the field view's `settings` (6) say the sizes in use at any time, also after a
   change by someone else or a restart, and they are the truth, not what the handheld last sent.
   The handheld offers it only when the welcome lists `field_size` and the robot offers the
@@ -532,7 +533,7 @@ repeated after the stop, and a late answer to it releases nothing on the handhel
   sizes read at the opening that differ from those in use; both are off while the robot is
   asked, and the tab says it asks as the path controller's switch does. After an answer the tab
   shows the answer's `data` (the view's `settings` when they come), never what was sent, a
-  refusal in the robot's words, and that the sizes apply until the app is closed. A v1 session
+  refusal in the robot's words, and that the robot saves the sizes permanently. A v1 session
   gets no tab (no field layer).
 - **Path controller (NeuPAN).** A robot that can drive its routes with NeuPAN, which steers
   around an obstacle on the raw LiDAR points instead of stopping at it, lists the controllers it
@@ -551,6 +552,27 @@ repeated after the stop, and a late answer to it releases nothing on the handhel
   The drive screen shows `solve_ms` and `min_distance` small in its line along the bottom, amber
   above 100 ms, and "NeuPAN: holding" while `ok` is `false`. A robot whose welcome does not list
   `neupan` (an older bridge) sees the handheld as before: nothing of NeuPAN is shown or sent.
+  The `neupan` object also carries `lane` (m or `null`, Dharma #82): the line NeuPAN drives
+  beside the route now, **+ = left** of the route's direction, - = right. While it is a number
+  other than 0 the drive screen shows it next to NeuPAN's figures, "NeuPAN 0.50 m kanan"
+  (NeuPAN 0.50 m right), the size with two decimals.
+- **Path shift.** The standard controller's way past an obstacle on the loaded route: the robot
+  slides sideways off the route, passes and comes back. The state (not the welcome) carries
+  `"path_shift": {"active": true, "offset": -0.45, "target": -0.6, "limit": 0.8}` (Dharma #82):
+  `active`, true while path shift passes obstacles on the route (false with no route loaded and
+  under NeuPAN, which avoids by itself, see `neupan.lane`); `offset`, how far the robot is off
+  the route now, m, **+ = left** of the route's direction, - = right, 0 between passes;
+  `target`, the offset it slides to; `limit`, the furthest it may go (0.8 m on the S10, 1.5 m
+  while it searches a way around; 0 while not active). A number the robot cannot give is
+  `null`; an older robot sends no key. The handheld shows nothing without the key (or with one
+  that is no object), nor while `active` is false or `offset` is 0. Otherwise, on the drive
+  screen under the pill of what the route does, a chip "Geser 0.45 m kanan" (Shift 0.45 m
+  right; "kiri", left, for +), the size with two decimals and "-" for a `null` offset; amber
+  while `target` differs from `offset` (still sliding), plain once they match. On the map a
+  dashed line parallel to the loaded route at `offset`, from the robot's place on the route 5 m
+  ahead, in the route's colour at lower opacity, over a faint band out to `limit` on both sides;
+  drawn with the route, above the scan and below the field's zones. The chip and the map change
+  only when `path_shift` does, not with every state.
 - **NeuPAN's plan (7).** While NeuPAN drives a route the robot sends the poses it plans ahead,
   about 10 times a second: 10-20 of them, float32 x, y pairs in m, little-endian, in the map
   frame, as segments (6) under cause periodic. A frame is used only whole; an empty one clears

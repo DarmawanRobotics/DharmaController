@@ -10,6 +10,7 @@ export 'inspection.dart';
 export 'layers.dart';
 export 'navigation.dart';
 export 'neupan.dart';
+export 'path_shift.dart';
 export 'perception.dart';
 export 'robot_state.dart';
 export 'sites.dart';

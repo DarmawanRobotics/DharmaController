@@ -8,6 +8,16 @@ All notable changes to this app are written down here. The format follows
 
 ### Added
 
+- Path shift on the route (the state's `path_shift`, Dharma #82): while the standard controller
+  slides the robot beside its route to pass an obstacle, the drive screen shows a chip under the
+  route's pill, "Geser 0.45 m kanan" (Shift 0.45 m right; "kiri", left, for +), amber while
+  the robot still slides to its target and plain once there, "-" for a size the robot cannot
+  give. The map draws the lane as a dashed line beside the route from the robot 5 m ahead, in
+  the route's colour, fainter, over a faint band out to the limit on both sides. Nothing shows
+  from an older robot (no key), while path shift is not active, or on the route (offset 0).
+- NeuPAN's lane (`neupan.lane`): next to NeuPAN's figures, "NeuPAN 0.50 m kanan" (NeuPAN 0.50 m
+  right) while it drives beside the route; nothing while it is on it or the robot does not say.
+
 - The map's layers, on a robot whose welcome lists them in `layers` (protocol v2 only):
   - **Peta**: the map the robot builds from its registered clouds (`M_LM_NA_1`, type 5), grey
     under everything else, the higher points lighter. Each frame is the whole map: it replaces the
@@ -229,8 +239,8 @@ All notable changes to this app are written down here. The format follows
   with a hint. "Terapkan" (Apply) sends the changed sizes only, "Reset" the sizes read at the
   opening; while the robot is asked the tab says so, and a refusal shows in the robot's words.
   The tab shows what the robot says it uses (the answer's `data`, the field view's new
-  `settings` when they come), never what was sent, and that the sizes apply until the app is
-  closed. Nothing of it shows on the drive screen. With the Field tab the settings' tabs are a
+  `settings` when they come), never what was sent, and that the robot saves the sizes
+  permanently (in its `~/.dharma/tuning.yaml`, read at every start). Nothing of it shows on the drive screen. With the Field tab the settings' tabs are a
   finger high where a glove's height does not fit (a G12); where even that does not fit (a
   Retroid) they scroll, and "Leave the robot" stays at the column's foot.
 

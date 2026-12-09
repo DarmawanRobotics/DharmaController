@@ -30,6 +30,7 @@ class MapPainter extends CustomPainter {
     this.cloud,
     this.field,
     this.plan,
+    this.pathShift,
   });
 
   /// Kept by the map's State from paint to paint: the trail's path, the laid-out labels.
@@ -72,6 +73,15 @@ class MapPainter extends CustomPainter {
   /// NeuPAN's plan: x, y pairs in the map frame, the poses it drives next; null for none. A new
   /// plan is a new list.
   final Float32List? plan;
+
+  /// Path shift: while it has the robot beside the route ([PathShift.shown]) the lane it takes
+  /// is drawn along the route ahead of the robot, with a faint band out to its limit; null for
+  /// none. Equal path shifts are no change.
+  final PathShift? pathShift;
+
+  /// How far ahead of the robot path shift's lane is drawn along the route, in metres: the
+  /// stretch it passes an obstacle on, not the rest of the route.
+  static const shiftAhead = 5.0;
 
   /// The colours of the map and of the field view: its points grey, the zones green while the
   /// way is clear, else the limited zone yellow and the stop zone red, as the obstacles in them.
@@ -162,6 +172,8 @@ class MapPainter extends CustomPainter {
 
     if (trail.length > 1) _trail(canvas);
 
+    // path shift's lane and band with the route, under it
+    if (route.length > 1 && (pathShift?.shown ?? false)) _pathShift(canvas, pose, toScreen);
     if (route.length > 1) _route(canvas, toScreen);
     for (final m in marks) {
       _stopPoint(canvas, toScreen(m.dx, m.dy));
@@ -557,6 +569,125 @@ class MapPainter extends CustomPainter {
     }
   }
 
+  /// Path shift's lane: the route's colour, fainter.
+  static Color get shiftColor => Palette.auto.withValues(alpha: 0.55);
+
+  /// Its band out to the limit on both sides of the route: fainter still.
+  static Color get shiftBandColor => Palette.auto.withValues(alpha: 0.08);
+
+  /// The lane path shift takes: [shiftAhead] metres of the route from the robot's place on it,
+  /// as far beside it as the robot is now (dashed, as long on screen whatever the zoom), over a
+  /// band as wide as the robot may go from the route on either side. No lane while the robot
+  /// cannot say how far.
+  void _pathShift(Canvas canvas, Pose pose, Offset Function(double, double) toScreen) {
+    final shift = pathShift!;
+    final ahead = routeAhead(route, pose);
+    if (ahead.length < 2) return;
+    Path through(List<Offset> line) {
+      final path = Path();
+      for (var i = 0; i < line.length; i++) {
+        final o = toScreen(line[i].dx, line[i].dy);
+        i == 0 ? path.moveTo(o.dx, o.dy) : path.lineTo(o.dx, o.dy);
+      }
+      return path;
+    }
+
+    final limit = shift.limit;
+    if (limit != null && limit > 0) {
+      canvas.drawPath(
+        through(ahead),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2 * limit * scale
+          ..strokeJoin = StrokeJoin.round
+          ..color = shiftBandColor,
+      );
+    }
+    final offset = shift.offset;
+    if (offset == null) return;
+    final lane = parallel(ahead, offset);
+    if (lane.length < 2) return;
+    final dash = compact ? 5.0 : 8.0, gap = compact ? 4.0 : 6.0;
+    final dashed = Path();
+    for (final metric in through(lane).computeMetrics()) {
+      for (var d = 0.0; d < metric.length; d += dash + gap) {
+        dashed.addPath(metric.extractPath(d, math.min(d + dash, metric.length)), Offset.zero);
+      }
+    }
+    canvas.drawPath(
+      dashed,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = compact ? 1.5 : 2.5
+        ..strokeCap = StrokeCap.round
+        ..color = shiftColor,
+    );
+  }
+
+  /// [ahead] metres of [route] from the robot's place on it, in the map frame, no point twice in
+  /// a row; empty without a route of two points. The robot's place is the route's point nearest
+  /// to it, a leg that runs against the way the robot looks counted up to a metre further (a
+  /// route that comes back along itself).
+  @visibleForTesting
+  static List<Offset> routeAhead(List<RoutePoint> route, Pose pose, {double ahead = shiftAhead}) {
+    if (route.length < 2) return const [];
+    final robot = Offset(pose.x, pose.y);
+    final lookX = math.cos(pose.yaw), lookY = math.sin(pose.yaw);
+    var best = double.infinity;
+    var leg = 0;
+    var from = robot;
+    for (var i = 0; i + 1 < route.length; i++) {
+      final a = Offset(route[i].x, route[i].y);
+      final d = Offset(route[i + 1].x, route[i + 1].y) - a;
+      final length = d.distance;
+      final r = robot - a;
+      final t = length == 0 ? 0.0 : (r.dx * d.dx + r.dy * d.dy) / (length * length);
+      final at = a + d * t.clamp(0.0, 1.0);
+      final along = length == 0 ? 1.0 : (d.dx * lookX + d.dy * lookY) / length;
+      final cost = (robot - at).distance + (1 - along) / 2;
+      if (cost < best) {
+        best = cost;
+        leg = i;
+        from = at;
+      }
+    }
+    final line = [from];
+    var left = ahead;
+    for (var i = leg + 1; i < route.length && left > 0; i++) {
+      final next = Offset(route[i].x, route[i].y);
+      final step = (next - line.last).distance;
+      if (step == 0) continue;
+      line.add(step > left ? line.last + (next - line.last) * (left / step) : next);
+      left -= step;
+    }
+    return line;
+  }
+
+  /// [points] (none twice in a row) moved [offset] metres to its left (+; - to its right),
+  /// each corner mitred so both legs stay as far away (at most twice that at a sharp turn, so it
+  /// draws no spike).
+  @visibleForTesting
+  static List<Offset> parallel(List<Offset> points, double offset) {
+    if (points.length < 2) return const [];
+    // the unit normal to the left of each leg
+    final normals = [
+      for (var i = 0; i + 1 < points.length; i++)
+        Offset(points[i].dy - points[i + 1].dy, points[i + 1].dx - points[i].dx) /
+            (points[i + 1] - points[i]).distance,
+    ];
+    Offset out(int i) {
+      if (i == 0) return normals.first;
+      if (i == normals.length) return normals.last;
+      final sum = normals[i - 1] + normals[i];
+      if (sum.distance < 1e-6) return normals[i - 1]; // the route turns right back
+      final mitre = sum / sum.distance;
+      final half = mitre.dx * normals[i].dx + mitre.dy * normals[i].dy;
+      return mitre / math.max(half, 0.5);
+    }
+
+    return [for (var i = 0; i < points.length; i++) points[i] + out(i) * offset];
+  }
+
   void _stopPoint(Canvas canvas, Offset at) {
     final radius = compact ? 3.5 : 6.0;
     canvas.drawCircle(at, radius, Paint()..color = Palette.caution);
@@ -700,5 +831,6 @@ class MapPainter extends CustomPainter {
       old.area != area ||
       !identical(old.cloud, cloud) ||
       !identical(old.field, field) ||
-      !identical(old.plan, plan);
+      !identical(old.plan, plan) ||
+      old.pathShift != pathShift;
 }

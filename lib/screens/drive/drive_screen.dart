@@ -29,6 +29,7 @@ import 'widgets/info_strip.dart';
 import 'widgets/layer_toggles.dart';
 import 'widgets/link_overlay.dart';
 import 'widgets/notices.dart';
+import 'widgets/path_shift_chip.dart';
 import 'widgets/status_bar.dart';
 import 'widgets/view_box.dart';
 import 'widgets/view_buttons.dart';
@@ -84,6 +85,9 @@ class _DriveScreenState extends State<DriveScreen> {
   /// The notices follow the robot and the field view, which comes on its own.
   late final Listenable _notices;
 
+  /// Path shift beside the route: its chip among the notices is built when it changes.
+  late final Selected<Object?> _shift;
+
   /// The gait menu and the actions drawer are built while open and while they slide shut; closed,
   /// they are not there at all.
   bool _gaitsShown = false;
@@ -100,6 +104,7 @@ class _DriveScreenState extends State<DriveScreen> {
     _viewButtons = Listenable.merge([c.viewport, client]);
     _layers = Selected(Listenable.merge([client, s.settings]), () => LayerToggles.pick(c));
     _notices = Listenable.merge([client, client.fieldView]);
+    _shift = Selected(client, () => PathShiftChip.pick(c));
     _input.start();
     _lifecycle = AppLifecycleListener(onInactive: c.rest, onPause: c.suspend, onResume: c.resume);
     // after the first frame: setting the streams notifies the screens below while this one builds
@@ -115,6 +120,7 @@ class _DriveScreenState extends State<DriveScreen> {
     _top.dispose();
     _bottom.dispose();
     _layers.dispose();
+    _shift.dispose();
     _input.stop();
     _lifecycle.dispose();
     c.dispose();
@@ -241,6 +247,11 @@ class _DriveScreenState extends State<DriveScreen> {
       builder: (context, _) => _camera(mapMain),
     );
     final map = ListenableBuilder(listenable: client, builder: (context, _) => _map(mapMain, side));
+    // one widget through the notices' every build: only path shift changing builds the chip
+    final pathShift = ListenableBuilder(
+      listenable: _shift,
+      builder: (context, _) => PathShiftChip.slot(c),
+    );
 
     return Stack(
       children: [
@@ -366,7 +377,7 @@ class _DriveScreenState extends State<DriveScreen> {
           top: viewTop,
           child: ListenableBuilder(
             listenable: _notices,
-            builder: (context, _) => Notices(c: c, mapMain: mapMain),
+            builder: (context, _) => Notices(c: c, mapMain: mapMain, pathShift: pathShift),
           ),
         ),
 
@@ -508,8 +519,8 @@ class _DriveScreenState extends State<DriveScreen> {
   }
 
   /// The map with the robot, its route, trail and scans, the layers the robot offers (its map of
-  /// the registered clouds, its field view) and NeuPAN's plan; [side] is the width of the left
-  /// column.
+  /// the registered clouds, its field view), NeuPAN's plan and the lane path shift takes beside
+  /// the route; [side] is the width of the left column.
   Widget _map(bool mapMain, double side) {
     BuildProbe.hit('drive.map');
     final state = client.state;
@@ -531,6 +542,7 @@ class _DriveScreenState extends State<DriveScreen> {
       // while the robot's own charging program runs its field is off: no zones
       fieldShown: !c.fieldResting,
       plan: client.planPoints,
+      pathShift: state.pathShift,
       insets: EdgeInsets.only(
         left: side + 16,
         top: DriveLayout.topHeight + 40,

@@ -7,10 +7,12 @@ import '../../../protocol/messages.dart';
 import '../../../theme/theme.dart';
 import '../drive_controller.dart';
 import 'figure.dart';
+import 'path_shift_chip.dart';
 
 /// One quiet line of figures along the bottom of the view: over the map the trip (hold to
 /// reset) and the lidar, over the camera what it sees (the AI's last finding, people); NeuPAN
-/// first in both while it drives, the robot's computer at the end of both.
+/// and the lane it drives beside the route first in both while it drives, the robot's computer
+/// at the end of both.
 class InfoStrip extends StatelessWidget {
   const InfoStrip({super.key, required this.c, required this.mapMain, required this.onOpenPatrol});
 
@@ -35,6 +37,7 @@ class InfoStrip extends StatelessWidget {
     final language = s.settings.language;
     final items = <Widget>[
       ?_neupan(),
+      ?_neupanLane(),
       if (mapMain && s.settings.showTrip && trip != null)
         GestureDetector(
           key: const ValueKey('trip'),
@@ -117,6 +120,19 @@ class InfoStrip extends StatelessWidget {
       ].join(' · '),
       key: key,
       color: neupan.slow ? Palette.caution : Palette.text,
+    );
+  }
+
+  /// The lane NeuPAN drives beside the route, next to its figures, while it is off the route:
+  /// "NeuPAN 0.50 m kanan" (+ left of the route's way).
+  Widget? _neupanLane() {
+    final lane = client.state.neupan?.lane;
+    if (lane == null || lane == 0) return null;
+    if (!PathControllers.of(client.welcome, client.state).neupan) return null;
+    return Figure(
+      Icons.swap_horiz_rounded,
+      s.t('neupan_lane', {'d': besideRoute(s, lane)}),
+      key: const ValueKey('neupan-lane'),
     );
   }
 
