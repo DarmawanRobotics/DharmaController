@@ -18,12 +18,12 @@ import 'status_pill.dart';
 import 'stop_banner.dart';
 
 /// The camera choice (when the camera is the big view), the recording or patrol state, path
-/// shift beside the route, a patrol from the dock (its phase while it runs, for a while how it
+/// shift beside the route, the tags in view, a patrol from the dock (its phase while it runs, for a while how it
 /// ended), the docking, the e-stop or a STOP the robot has not confirmed (one banner at a time),
 /// obstacle avoidance off, what the protective field does (on a robot that sends its field view),
 /// why the robot does not move as asked, a missing controller and the last message.
 class Notices extends StatelessWidget {
-  const Notices({super.key, required this.c, required this.mapMain, this.pathShift});
+  const Notices({super.key, required this.c, required this.mapMain, this.pathShift, this.tagsSeen});
 
   final DriveController c;
 
@@ -33,6 +33,10 @@ class Notices extends StatelessWidget {
   /// Path shift's chip (PathShiftChip.slot), built by the drive screen when path shift changes:
   /// the same widget through the notices' every build, so a state of the robot does not build it.
   final Widget? pathShift;
+
+  /// The tags in view by name with "Lokalisasi tag" (TagsSeenChip.slot), built by the drive
+  /// screen when they change, like [pathShift].
+  final Widget? tagsSeen;
 
   Services get s => c.s;
   TeleopClient get client => c.client;
@@ -98,6 +102,9 @@ class Notices extends StatelessWidget {
         // keyed, so a pill coming or going does not build it anew
         if (pathShift case final shift?)
           KeyedSubtree(key: const ValueKey('path-shift-slot'), child: shift),
+        // the tags a camera sees, by name, and "Lokalisasi tag" beside them
+        if (tagsSeen case final seen?)
+          KeyedSubtree(key: const ValueKey('tags-seen-slot'), child: seen),
         // a patrol from the dock: its phase from the state while it runs (also while the link is
         // lost), then for a while how it ended
         if (c.dockPatrol case final patrol?)

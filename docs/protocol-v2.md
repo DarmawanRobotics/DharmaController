@@ -451,10 +451,11 @@ repeated after the stop, and a late answer to it releases nothing on the handhel
     (`mapping_stop {"save": false}`, after a confirmation drawn as a deletion). It shows the
     robot's refusals in its own words, and greys out what the busy rule would refuse as far as
     the state tells.
-- **Tags of a site.** When the welcome's `commands` has `record_tag`, `edit_tag` or
-  `delete_tag` (docs/briefs/tag-record.md), the operator records the active site's AprilTags one
-  at a time from the sites page, by name, marker id and size; each site has its own. Every tag is
-  `tag36h11`: the handheld never asks for a family and never sends one.
+- **Tags of a site.** When the welcome's `commands` has `record_tag`, `edit_tag` and
+  `delete_tag` (docs/briefs/tag-record.md, Dharma #86 and #87), the operator records the active
+  site's AprilTags one at a time from the sites page, by name, marker id and size; each site has
+  its own. Without all three the page shows no tags. Every tag is `tag36h11`: the handheld never
+  asks for a family and never sends one, and shows `tag36h11` as a fixed label in the form.
   - *State.* The state carries `"tags": [{"name": "Pintu lobby", "frame": "tag36h11:5", "id": 5,
     "family": "tag36h11", "size": 0.162, "role": "", "surveyed": true, "x": 3.214, "y": -1.07,
     "yaw": 1.571}, ...]`, the active site's tags sorted by name, at most 50, absent until the
@@ -462,49 +463,91 @@ repeated after the stop, and a late answer to it releases nothing on the handhel
     is loaded. `size` is the edge of the black square in m; `role` is `""` or `"dock"` (the
     charger's tag, at most one per site); `surveyed` says the tag has a saved map pose, and only
     then `x`, `y` (m, map frame) and `yaw` (rad, the way the printed tag faces) are there.
-    `frame` is the robot's own key: the handheld shows it nowhere and never sends it. Absent, the
-    handheld knows nothing of the site's tags; an empty list is none. An entry without a name,
-    a whole `id` or a numeric `size` is left out. (An older robot's `tags`, rows of an id and the
-    corners of a tag in the camera picture, are still read as before.)
+    `frame` is the robot's own key: the handheld shows it nowhere and never sends it. An entry
+    without a name, a whole `id` or a numeric `size` is left out. An entry of an older tags file
+    holds a pose only: `id` -1, `family` `""`, `size` 0. (An older robot's `tags`, rows of an id
+    and the corners of a tag in the camera picture, are still read as before.)
+  - *Kept across states.* `tags` is not in every state: the robot sends it when the list changes
+    (in 3 states in a row) and once a second. The client keeps the session's last list: a state
+    with `tags` replaces it, a state without leaves it as it was. It forgets the list when the
+    session ends (leaving, a new session's welcome). Until the first `tags` the list is unknown
+    ("Tag belum tersedia"); `[]` is a site without tags.
+  - *In view.* `"tags_seen": ["Test", ...]`, in every state while a camera sees declared tags (a
+    detection at most 1 s old): their names, as in `tags`, sorted; absent when no tag is in view.
+    Never kept: each state says it anew.
+  - `localize` without arguments: the robot localizes once from the most precise known tag in
+    view and answers ok, or refuses with the reason (`no usable tag: none of [...] in view`).
+    The state's `localization` is then `tag:<frame>`; the handheld shows the tag's name found by
+    its frame in `tags` (`tag:tag36h11:5`: "Tag Lobby door"), the raw text when none matches.
+  - `tag_localization {"mode": "manual"}` or `{"mode": "auto"}` (when offered): manual, tags
+    localize the robot only on `localize`; auto, any tag in view localizes and corrects it by
+    itself. `tag_localization {}` reads it: `data.mode` is `auto`, `manual` or `mixed`. The robot
+    keeps it across restarts.
   - `record_tag {"name": "Pintu lobby", "id": 5, "size": 0.162, "role": "dock"}`: `name` 1-48
     characters, no line break, no space at either end, unique in the site; `id` an integer
     0..586 not used by another tag of the site; `size` m, 0.01..2.0; `role` optional (`""` or
     `"dock"`; left out, a new tag has none and an old one keeps its own); `replace` optional
-    (true declares an existing name anew with another id or size; the handheld does not send it).
-    The robot waits up to 10 s for the tag to come into a camera's view (at most 4 m away), then
-    records it for 2 s, and answers only then, without `running` first: the handheld waits 70 s
-    for this answer (the client's per-command timeout, counted from the first send). Ok with a
+    (true declares the tag anew without its old pose: another id or size, or the same).
+    The robot answers `running`, waits up to 10 s for the tag to come into a camera's view (at
+    most 4 m away), then records it for 2 s: the handheld waits 90 s for the answer, like
+    `load_site` (the client's per-command timeout, counted from the first send). Ok with a
     message such as `Pintu lobby recorded as tag36h11:5 from 18 detections (0.4 cm, 0.3 deg)`
-    and `data` the saved tag (as in `tags`, plus `z`). `<name> declared but not recorded: <why>;
-    record_tag again to record it`: the tag stays in the list with `surveyed: false`. Refused
-    before anything: no active site, `not localized: localize first, a tag is saved as a map
-    pose`, a site change or another recording running, the name or id taken, a second dock tag,
-    an existing name with another id or size without `replace`, a bad arg.
+    and `data` the saved tag (as in `tags`, plus `z` and `site`). `<name> declared but not
+    recorded: <why>; record_tag again to record it`, or for a tag surveyed before `<name> not
+    recorded again, its previous pose stays: <why>`: the tag stays in the list. The robot
+    localized from this very tag: `<name> declared but not recorded: the robot is localized from
+    this tag; localize again ...`, or `<name> not recorded again, its previous pose stays: the
+    robot is localized from this tag; record_tag with replace true clears its pose, ...`.
+    Refused before anything: no active site, `not localized: ...`, `localization is uncertain:
+    localize again, a tag is saved as a map pose`, a site change or another recording running,
+    the name or id taken, a second dock tag, a name like a frame (`tag36h11:9 is the frame of
+    tag36h11 id 9: choose another name`) or another tag's frame (`tag_1 is the frame of Lift:
+    choose another name`), a bad arg, and a name declared otherwise without `replace`: `<name>
+    is already tag36h11 id <id>, <size> m: replace declares it anew` or `<name> holds a pose
+    without declaration under tag36h11:7: replace declares it anew`.
   - `edit_tag {"name": "Pintu lobby", "to": "Pintu depan"}`: `name` the tag, and any of `to` (a
     new name, the pose kept), `id`, `size`, `role`. A new `id` or `size` clears the pose:
     `<name> changed, not surveyed any more: record it again`. Refused: `no tag <name>`, `<to> is
-    the name of another tag`, the rules above.
+    the name of another tag`, an `id` or `size` for an entry without a declaration
+    (`... holds a pose without declaration: record_tag with its id and size declares it`), the
+    rules above.
   - `delete_tag {"name": "Pintu depan"}` removes the tag and its pose from the site; refused with
     `no tag <name>`. The older `record_tags` (every tag in view) stays; the handheld's page does
     not use it for this.
-  - *The handheld.* Under the active site's tools, a **Tag** list (each control only when its
-    command is offered): per tag its name, `ID 5 · 16.2 cm`, a "Dock" badge for the charger's,
-    and "Tersimpan" (surveyed) or "Belum direkam"; "Belum ada tag" for an empty list. "Tambah tag"
-    opens a form: Nama, ID (0-586), Ukuran in cm (of the black square, sent as cm / 100 m), the
-    box "Tag charger (dock)", the hint "Arahkan kamera depan robot ke tag, jarak < 4 m", and
-    **Rekam**, on only while the state says it is localized (`localization` neither empty nor
-    `none`), else "Lokalisasi dulu" beside it. The form checks the rules above first, the name and
-    id against `tags` and one dock tag per site, each error under its field; nothing goes while
-    one is broken. While `record_tag` runs the form shows a spinner, "Mencari tag…", with Rekam
-    and Batal off. A tapped row opens its edit sheet (the same fields, Simpan, Hapus): Simpan sends
-    `edit_tag` with only what changed; Hapus asks "Hapus tag <name>?" first. Answers: a refusal
-    stays in the form or sheet word for word; an ok closes it and shows the robot's message; the
-    two answers above (declared but not recorded; changed, not surveyed any more) show as a warning
-    with "Rekam ulang", which sends `record_tag` again (the same arguments, or the tag's name, id
-    and size after the edit). The map draws each surveyed tag at `x`, `y`: a small violet square
-    turned the way it faces, a tick from its middle along `yaw`, and its name (the big map only);
-    above the route, below the field's zones and the robot, painted again only when `tags`
-    changes.
+  - *The handheld.* Under the active site's tools, a **Tag** list: per tag its name,
+    `ID 5 · 16.2 cm` (`ID - · - cm` for an entry without a declaration), a "Dock" badge for the
+    charger's, and "Terekam" with `x`, `y` in m (surveyed) or "Belum direkam"; "Tag belum
+    tersedia" until the first `tags`, "Belum ada tag" for an empty list. Over the rows: the tags in
+    view ("Terlihat: Test") with **Lokalisasi tag** (`localize`, offered while `tags_seen` is not
+    empty), the tag the robot is localized from, and why recording waits. "Tambah tag" opens a
+    form: Nama, ID (0-586), Ukuran in cm (of the black square, sent as cm / 100 m) with "ukur sisi
+    kotak hitam, bukan kertasnya", the box "Tag charger (dock)", the label "Family: tag36h11",
+    that the robot must see the tag (at most 4 m, not too oblique) and stand still while it
+    records, and **Rekam**, on only with an active site (`site` not empty) and while the state
+    says it is localized (`localization` neither empty nor `none`), else "Muat situs dulu" or
+    "Lokalisasi dulu" beside it. The form checks the rules above first, the name (not like a
+    frame, not another tag's frame) and id against `tags` and one dock tag per site, each error
+    under its field; nothing goes while one is broken. While `record_tag` runs the form shows a
+    spinner, "Mencari tag... maks 10 detik", with Rekam and Batal off. A name declared otherwise
+    asks "Ganti tag ini?" and sends the same tag again with `"replace": true`. Each row has
+    **Rekam ulang**: `record_tag` with its name, id and size and `"replace": true`, after
+    "Posisi lama dihapus, lalu tag direkam ulang?" for a surveyed tag; an entry without a
+    declaration has **Rekam tag** instead, the form with its name and the id in its frame. A
+    tapped row opens its edit sheet (the same fields, Simpan, Hapus): Simpan sends `edit_tag`
+    with only what changed and warns that another id or size clears the survey ("tag harus
+    direkam ulang"); for an entry without a declaration only the name and the dock role. Hapus
+    asks "Hapus tag <name>?" first. Answers: a refusal stays in the form or sheet word for word;
+    an ok closes it, shows the robot's message and the saved tag in its row from the answer's
+    `data` until the state says it; the kept-not-recorded answers and "changed, not surveyed any
+    more" show as a warning with "Rekam ulang", which sends `record_tag` again (the same
+    arguments, with `"replace": true` when the robot is localized from a tag whose previous pose
+    stays, or the tag's name, id and size after the edit). The drive screen shows "Tag: Test"
+    (the names in view only) with a compact **Lokalisasi tag** beside it. The map draws each
+    surveyed tag at `x`, `y`: a small violet square turned the way it faces, a tick from its
+    middle along `yaw`, and its name (the big map only), never its id or frame; a tag in view is
+    filled stronger, ringed and named on either map. Above the route, below the field's zones and
+    the robot, painted again only when `tags` or `tags_seen` changes. Settings > Patrol has the
+    tag localization mode, Manual or Auto, when the robot offers `tag_localization`.
 - **Charging from the charging point.** When the welcome's `commands` has `dock_start`:
   `dock_start` (the robot walks to the charging point with its normal safety, turns to its
   heading, then starts the robot's own charging program and leaves it alone), `dock_stop` (the

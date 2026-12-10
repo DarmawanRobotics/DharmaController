@@ -4,7 +4,8 @@ import 'json_fields.dart';
 
 /// One AprilTag of the active site, as the state's `tags` says it (docs/briefs/tag-record.md):
 /// declared by its name, marker id and size, and saved as a map pose once recorded. Every tag is
-/// `tag36h11`; the app never asks for or sends a family.
+/// `tag36h11`; the app never asks for or sends a family. An entry of an older tags file holds a
+/// pose only: id -1, family `""`, size 0 ([declared] false).
 @immutable
 class SiteTag {
   const SiteTag({
@@ -20,7 +21,8 @@ class SiteTag {
     this.frame = '',
   });
 
-  /// Null unless [json] is a tag with a name, a whole id and a size.
+  /// Null unless [json] is a tag with a name, a whole id and a size (-1 and 0 for an entry
+  /// without a declaration).
   static SiteTag? fromJson(Object? json) {
     if (json is! Map) return null;
     final name = json['name'];
@@ -46,10 +48,10 @@ class SiteTag {
 
   final String name;
 
-  /// The marker id, 0..586.
+  /// The marker id, 0..586; -1 for an entry without a declaration.
   final int id;
 
-  /// The edge of the black square, m.
+  /// The edge of the black square, m; 0 for an entry without a declaration.
   final double size;
   final String family;
 
@@ -69,6 +71,14 @@ class SiteTag {
   final String frame;
 
   bool get dock => role == 'dock';
+
+  /// Declared with a marker id and a size: an entry of an older file holds a pose only (id -1,
+  /// size 0); recording it with the id of its frame declares it and keeps its pose.
+  bool get declared => id >= 0 && size > 0;
+
+  /// The marker id in [frame] (`tag36h11:7`: 7); null when the frame carries none (a frame written
+  /// by hand, `tag_1`).
+  int? get frameId => TagRules.frameIdOf(frame);
 
   /// Surveyed with a whole pose: drawn on the map.
   bool get placed => surveyed && x != null && y != null && yaw != null;
@@ -111,12 +121,24 @@ abstract final class TagRules {
   static const minCm = 1.0;
   static const maxCm = 200.0;
 
-  /// How long the handheld waits for `record_tag`'s answer: the robot waits up to 10 s for the
-  /// tag to come into view, then records it for 2 s.
-  static const recordWait = Duration(seconds: 70);
+  /// How long the handheld waits for `record_tag`'s answer: the robot answers "running", waits up
+  /// to 10 s for the tag to come into view and records it for 2 s; up to 90 s like `load_site`.
+  static const recordWait = Duration(seconds: 90);
 
-  /// Why [name] cannot be a tag's name in a site with [others] (the other tags), or null.
-  static String? nameError(String name, Iterable<SiteTag> others, TagWords t) {
+  /// A frame of a tag family and a marker id (`tag36h11:9`), the robot's key of a tag.
+  static final _frame = RegExp(r'^tag[A-Za-z0-9]*:(\d+)$');
+
+  /// The marker id in [frame] when it is a `tag36h11` frame (`tag36h11:7`: 7), else null.
+  static int? frameIdOf(String frame) {
+    if (!frame.startsWith('tag36h11:')) return null;
+    final id = _frame.firstMatch(frame)?.group(1);
+    return id == null ? null : int.tryParse(id);
+  }
+
+  /// Why [name] cannot be a tag's name in a site with [others] (the other tags), or null. [id]:
+  /// the marker id the name goes with, when known: a tag may be named after its own frame (an
+  /// entry of an older file), never after another's.
+  static String? nameError(String name, Iterable<SiteTag> others, TagWords t, {int? id}) {
     final length = name.runes.length;
     if (length < 1 ||
         length > maxName ||
@@ -125,7 +147,13 @@ abstract final class TagRules {
         name.trim() != name) {
       return t('tag_name_invalid');
     }
+    // a name like a frame (`tag36h11:9`) would be taken for that tag's frame
+    if (_frame.hasMatch(name) && (id == null || frameIdOf(name) != id)) {
+      return t('tag_name_frame_like');
+    }
     if (others.any((tag) => tag.name == name)) return t('tag_name_taken');
+    final owner = others.where((tag) => tag.frame == name).firstOrNull;
+    if (owner != null) return t('tag_name_frame', {'name': owner.name});
     return null;
   }
 
@@ -165,9 +193,20 @@ abstract final class TagRules {
     return text.endsWith('.0') ? text.substring(0, text.length - 2) : text;
   }
 
-  /// `record_tag`'s answer: the tag is declared but not recorded (not in view, ...).
+  /// `record_tag`'s answer: the tag is in the list but not recorded this time (not in view, ...):
+  /// declared but not recorded, or for a tag surveyed before, its previous pose kept.
   static bool keptNotRecorded(String message) =>
-      message.contains(' declared but not recorded: ') && message.contains('record_tag again');
+      message.contains(' declared but not recorded: ') ||
+      message.contains(' not recorded again, its previous pose stays: ');
+
+  /// `record_tag`'s answer: the robot is localized from this very tag, which it cannot record
+  /// until it is localized again without it (the dock, another tag, a pose estimate).
+  static bool localizedFromIt(String message) =>
+      keptNotRecorded(message) && message.contains(': the robot is localized from this tag');
+
+  /// `record_tag`'s refusal for a name that is already declared otherwise (another id or size, or
+  /// a pose without declaration): `"replace": true` declares it anew, without its old pose.
+  static bool replaceOffered(String message) => message.endsWith(': replace declares it anew');
 
   /// `edit_tag`'s answer: a new id or size cleared the saved pose.
   static bool notSurveyedAnyMore(String message) =>
