@@ -8,6 +8,32 @@ All notable changes to this app are written down here. The format follows
 
 ### Added
 
+- "Diam dulu sebelum mundur" in the Fitur tab's Retreat row (`retreat.after_sec`, Dharma
+  feat/live-floor-height): how long the robot stands still in an emergency before it backs
+  away, 0.5-5.0 s in 0.5 s steps (the S10's 2.0). A bridge older than it leaves the key out,
+  so the row shows `–` and cannot step; its refusal of the key shows as the bridge wrote it.
+- Still obstacles, fast pivots and wide detours on the S10 (docs/briefs/s10-static-pivot.md; the
+  robot side is not built yet, so nothing shows today). Three Fitur rows when the robot offers
+  them: "Lewati benda diam (mepet)" (`static_pass`: gaps ahead/behind and beside a still
+  obstacle, the slow-down distance and speed near it, with the note that moving obstacles keep
+  the full field), "Putar cepat di tempat" (`pivot`: the slowest pure turn, in rad/s and °/s)
+  and "Belok jauh dari rute (AUTO)" (`detour`: the farthest off the route). While `pivot` is on,
+  the drive screen shows two glove-sized buttons ⟲ ⟳ by the turn stick: hold to turn in place at
+  the robot's full turn rate in every gear, release to stop at once; the buttons and the sticks
+  never drive together. The field view's `static` draws still points grey-blue with a legend
+  "diam / bergerak", and its `why` shows under the field banner's state, at most one change a
+  second.
+- **Fitur** tab in the settings, for a robot whose welcome lists `features` (v2 only; the robot
+  side is not built yet, so it shows nothing today): switches for "Mundur dulu sebelum belok"
+  (`make_room`), "Mundur saat darurat" (`retreat`) and "Deteksi kamera samping"
+  (`side_camera`, shadow mode, read-only label), their steppers (grey while off), the side
+  cameras' status line and the body height in cm. Terapkan sends only the changed keys, Reset ke
+  profil asks first; as the Field tab, `saved: false` warns and refusals show in the robot's
+  words. The state's `body_height` and `side_camera` are kept for the session.
+- **Kamera samping** layer on the map (`side_camera`, proposed v2 type 8 `M_SC_NA_1`): off each
+  session, purple points, `near` ones hollow, never a field stop; with four layers the toggles
+  show icons only. An amber chip "Kamera samping: <state>" while the side cameras are degraded
+  or down.
 - Tags per site from the app (the state's `tags`, `record_tag`, `edit_tag`, `delete_tag`;
   docs/briefs/tag-record.md): under the active site on the sites page, a **Tag** list with each
   tag's name, ID, size in cm, a "Dock" badge and "Tersimpan" or "Belum direkam". "Tambah tag"
@@ -259,6 +285,11 @@ All notable changes to this app are written down here. The format follows
 
 ### Changed
 
+- The map layer switches moved to Settings > Tampilan: a "Lapisan peta" (Map layers) group
+  with Peta, LiDAR, Field and Kamera samping, each only for a layer the connected robot lists.
+  They are display switches only; nothing is switched on the robot. The drive screen has no
+  layer toggles any more; the note of a layer that waits or is unavailable is a chip among its
+  notices. On a robot that lists LiDAR, its row stands for "Titik lidar di peta".
 - Settings > Field follows the robot's saved field size (docs/briefs/field-size.md, Dharma
   #74): the note reads "Tersimpan di robot" (Saved on the robot). An answer whose `data` says
   `saved: false` shows "Berlaku sekarang, TIDAK tersimpan" (Applies now, NOT saved) with the

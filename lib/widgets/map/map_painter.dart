@@ -32,6 +32,7 @@ class MapPainter extends CustomPainter {
     this.plan,
     this.pathShift,
     this.tags = const [],
+    this.sideCamera,
   });
 
   /// Kept by the map's State from paint to paint: the trail's path, the laid-out labels.
@@ -83,6 +84,21 @@ class MapPainter extends CustomPainter {
   /// The active site's tags: each one surveyed drawn where it is saved, a small square with a
   /// tick the way it faces and its name; equal lists are no change.
   final List<SiteTag> tags;
+
+  /// The side cameras' points, robot frame: purple over the field, `near` ones hollow; never a
+  /// field stop. Null for none.
+  final SideCameraView? sideCamera;
+
+  /// The side cameras' points: purple, apart from the field's colours and the tags' violet.
+  static Color get sideCameraColor =>
+      Palette.light ? const Color(0xFFA21CAF) : const Color(0xFFE879F9);
+
+  /// The field view's still obstacles (`static`): a calm grey-blue, apart from the amber and red
+  /// of the moving ones, which keep the field's colours.
+  static Color get stillColor => Palette.light ? const Color(0xFF52677F) : const Color(0xFF8FA6BF);
+
+  /// A moving obstacle in the field's legend: the stop red it turns when it stops the robot.
+  static const movingColor = _stopRed;
 
   /// How far ahead of the robot path shift's lane is drawn along the route, in metres: the
   /// stretch it passes an obstacle on, not the rest of the route.
@@ -190,6 +206,7 @@ class MapPainter extends CustomPainter {
     // the field over the robot as it stands now, NeuPAN's plan over it, the robot on top
     final field = this.field;
     if (field != null) _field(canvas, field, _robotFrame(pose));
+    if (sideCamera != null) _sideCamera(canvas, sideCamera!, _robotFrame(pose));
     if (plan != null) _plan(canvas, at, toScreen);
     _robot(canvas, at, pose.yaw + rotation);
     if (!compact) _scaleBar(canvas, size);
@@ -232,7 +249,8 @@ class MapPainter extends CustomPainter {
   /// way is clear, else the limited one yellow and the stop one red, stronger while it stops the
   /// robot; none while the field is stale or off), the sectors it cannot see, then the obstacles
   /// that slow the robot (amber) and those that stop it (red, with a halo). Level 0 is left to
-  /// the live scan.
+  /// the live scan. A view that says which obstacles are still (`static`) draws those grey-blue
+  /// (with a halo where they stop the robot); the moving ones keep the colours.
   void _field(Canvas canvas, FieldView field, Offset Function(double x, double y) toScreen) {
     final width = compact ? 1.0 : 1.5;
     switch (field.state) {
@@ -260,7 +278,7 @@ class MapPainter extends CustomPainter {
       ..strokeWidth = 1
       ..color = _limitedEdge;
     for (final point in field.points) {
-      if (point.level != 1) continue;
+      if (point.level != 1 || point.still == true) continue;
       final at = toScreen(point.x, point.y);
       canvas
         ..drawCircle(at, 2 * k, amber)
@@ -269,11 +287,33 @@ class MapPainter extends CustomPainter {
     final halo = Paint()..color = _stopRed.withValues(alpha: 0.3);
     final red = Paint()..color = _stopRed;
     for (final point in field.points) {
-      if (point.level < 2) continue;
+      if (point.level < 2 || point.still == true) continue;
       final at = toScreen(point.x, point.y);
       canvas
         ..drawCircle(at, 6 * k, halo)
         ..drawCircle(at, 2.5 * k, red);
+    }
+    final still = Paint()..color = stillColor;
+    final stillHalo = Paint()..color = stillColor.withValues(alpha: 0.3);
+    for (final point in field.points) {
+      if (point.level < 1 || point.still != true) continue;
+      final at = toScreen(point.x, point.y);
+      if (point.level >= 2) canvas.drawCircle(at, 6 * k, stillHalo);
+      canvas.drawCircle(at, 2.5 * k, still);
+    }
+  }
+
+  /// The side cameras' points through [toScreen] (robot frame to the canvas): purple dots, the
+  /// `near` ones hollow rings.
+  void _sideCamera(Canvas canvas, SideCameraView view, Offset Function(double, double) toScreen) {
+    final k = compact ? 0.7 : 1.0;
+    final fill = Paint()..color = sideCameraColor;
+    final ring = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5 * k
+      ..color = sideCameraColor;
+    for (final point in view.points) {
+      canvas.drawCircle(toScreen(point.x, point.y), 2.5 * k, point.near ? ring : fill);
     }
   }
 
@@ -857,6 +897,9 @@ class MapPainter extends CustomPainter {
     if (field != null) {
       _field(canvas, field, (x, y) => Offset(at.dx - scale * y, at.dy - scale * x));
     }
+    if (sideCamera != null) {
+      _sideCamera(canvas, sideCamera!, (x, y) => Offset(at.dx - scale * y, at.dy - scale * x));
+    }
     _robot(canvas, at, math.pi / 2);
     if (!compact) _scaleBar(canvas, size);
   }
@@ -882,6 +925,7 @@ class MapPainter extends CustomPainter {
       !identical(old.cloud, cloud) ||
       !identical(old.field, field) ||
       !identical(old.plan, plan) ||
+      !identical(old.sideCamera, sideCamera) ||
       old.pathShift != pathShift ||
       !listEquals(old.tags, tags);
 }

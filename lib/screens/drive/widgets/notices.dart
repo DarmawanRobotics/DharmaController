@@ -142,6 +142,33 @@ class Notices extends StatelessWidget {
             padding: const EdgeInsets.only(bottom: 8),
             child: AvoidanceBanner(c: c),
           ),
+        // the side cameras degraded or down while switched on: one small amber chip
+        if (c.sideCameraTrouble case final side?)
+          IgnorePointer(
+            key: const ValueKey('side-camera-chip'),
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: ToastView(
+                toast: Toast(
+                  s.t('side_camera_chip', {'state': s.t('side_camera_state_${side.state}')}),
+                  color: Palette.caution,
+                  icon: Icons.switch_video_rounded,
+                ),
+              ),
+            ),
+          ),
+        // a map layer switched on in Settings that the robot says waits or is unavailable: one
+        // quiet chip, never an error
+        if (c.layerNote case final note?)
+          IgnorePointer(
+            key: const ValueKey('layer-note'),
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: ToastView(
+                toast: Toast(note, color: Palette.muted, icon: Icons.hourglass_top_rounded),
+              ),
+            ),
+          ),
         // what the protective field does, the map drawing why
         if (field != null)
           IgnorePointer(

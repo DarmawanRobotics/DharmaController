@@ -198,6 +198,42 @@ class TeleopClient extends ChangeNotifier {
   /// NeuPAN. Protocol v2 only.
   final planPoints = ValueNotifier<Float32List?>(null);
 
+  /// The side cameras' last points (robot frame) while fresh: null once [fieldViewFresh] passed
+  /// without a frame, and while the layer is not wanted. Protocol v2 only.
+  final sideCameraView = ValueNotifier<SideCameraView?>(null);
+
+  /// The side camera layer is wanted: off at the start of every session ([disconnect]).
+  bool sideCameraEnabled = false;
+
+  /// The last `body_height` and `side_camera` of this session: not every state carries them.
+  double? _bodyHeight;
+  SideCameraStatus? _sideCamera;
+
+  /// How high the body stands (m): this state's, else the session's last; null in a v1 session
+  /// and before a state said it.
+  double? get bodyHeight => protocol == 2 ? state.bodyHeight ?? _bodyHeight : null;
+
+  /// The side cameras' status: this state's, else the session's last; null in a v1 session.
+  SideCameraStatus? get sideCamera => protocol == 2 ? state.sideCamera ?? _sideCamera : null;
+
+  /// The features the robot offers (`"available": true`), as its last ok answer to `features` in
+  /// this session said them; null before one, and in a v1 session.
+  Map<String, Feature>? get features => protocol == 2 ? _features : null;
+  Map<String, Feature>? _features;
+
+  /// The robot offers the fast pivot and has it on: the drive screen shows its buttons.
+  bool get pivotOn => features?[FeatureKeys.pivot]?.enabled ?? false;
+
+  /// The robot answered `features` with [result] (the drive screen's read, the Fitur tab's): an
+  /// ok answer's data is what it uses now.
+  void keepFeatures(CommandResult result) {
+    if (protocol != 2 || !result.ok || status != LinkStatus.connected) return;
+    if (Features.fromJson(result.data) case final answer?) {
+      _features = answer.features;
+      notifyListeners();
+    }
+  }
+
   /// When the last plan frame came: a plan the robot stopped sending (its empty frame lost) goes.
   DateTime? _lastPlan;
   static const _planTimeout = Duration(seconds: 2);
@@ -416,6 +452,11 @@ class TeleopClient extends ChangeNotifier {
     fieldView.value = null;
     planPoints.value = null;
     _lastPlan = null;
+    sideCameraView.value = null;
+    sideCameraEnabled = false;
+    _bodyHeight = null;
+    _sideCamera = null;
+    _features = null;
     _address = null; // late datagrams of this robot are ignored from now on
     _setStatus(LinkStatus.idle);
   }
@@ -435,6 +476,7 @@ class TeleopClient extends ChangeNotifier {
     mapPoints.dispose();
     fieldView.dispose();
     planPoints.dispose();
+    sideCameraView.dispose();
     super.dispose();
   }
 
@@ -755,6 +797,7 @@ class TeleopClient extends ChangeNotifier {
     String? cameraName,
     bool? map,
     bool? field,
+    bool? sideCamera,
   }) {
     cameraEnabled = camera ?? cameraEnabled;
     lidarEnabled = lidar ?? lidarEnabled;
@@ -762,11 +805,13 @@ class TeleopClient extends ChangeNotifier {
     cameraFps = fps ?? cameraFps;
     mapEnabled = map ?? mapEnabled;
     fieldEnabled = field ?? fieldEnabled;
+    sideCameraEnabled = sideCamera ?? sideCameraEnabled;
     this.cameraName = cameraName ?? this.cameraName;
     if (!cameraEnabled) cameraFrame.value = null;
     if (!lidarEnabled) lidarPoints.value = null;
     if (!mapEnabled) mapPoints.value = null;
     if (!fieldEnabled) fieldView.value = null;
+    if (!sideCameraEnabled) sideCameraView.value = null;
     if (isLive) _sendStreams(_now());
     notifyListeners();
   }
@@ -785,12 +830,13 @@ class TeleopClient extends ChangeNotifier {
       if (cameraName.isNotEmpty) 'camera_name': cameraName, // the X30's visible or thermal
       if (layers.contains(Layers.map)) 'map': mapEnabled,
       if (layers.contains(Layers.field)) 'field': fieldEnabled,
+      if (layers.contains(Layers.sideCamera)) 'side_camera': sideCameraEnabled,
     };
   }
 
   /// The layer keys [streams] carries.
   static Set<String> _layerKeys(Map<String, Object?> streams) => {
-    for (final key in const [Layers.map, Layers.field])
+    for (final key in const [Layers.map, Layers.field, Layers.sideCamera])
       if (streams.containsKey(key)) key,
   };
 
@@ -982,6 +1028,9 @@ class TeleopClient extends ChangeNotifier {
           _reassembler.reset();
           _lastSeq = 0;
           _lastCameraFrame = null;
+          _bodyHeight = null;
+          _sideCamera = null;
+          _features = null;
           _setStatus(LinkStatus.connected);
           // pressed while the link was down: ask again
           if (_estopWanted) unawaited(_stopAgain());
@@ -997,6 +1046,8 @@ class TeleopClient extends ChangeNotifier {
         _trackLoss(next.seq);
         _trackTrail(next.pose);
         state = next;
+        _bodyHeight = next.bodyHeight ?? _bodyHeight;
+        _sideCamera = next.sideCamera ?? _sideCamera;
         _remoteAnswered = false; // the state says which mode the robot is in from now on
         if (next.estop) {
           _estopWanted = false; // the robot holds the stop itself now
@@ -1087,6 +1138,8 @@ class TeleopClient extends ChangeNotifier {
   void _expireFieldView(DateTime now) {
     final view = fieldView.value;
     if (view != null && now.difference(view.at) > fieldViewFresh) fieldView.value = null;
+    final side = sideCameraView.value;
+    if (side != null && now.difference(side.at) > fieldViewFresh) sideCameraView.value = null;
   }
 
   void _onFrame(StreamFrame frame) {
@@ -1121,6 +1174,11 @@ class TeleopClient extends ChangeNotifier {
         }
       case streamPlan:
         _onPlan(frame.payload);
+      case streamSideCamera:
+        if (sideCameraEnabled && (layers?.contains(Layers.sideCamera) ?? false)) {
+          final view = decodeSideCamera(frame.payload, at: _now());
+          if (view != null) sideCameraView.value = view.points.isEmpty ? null : view;
+        }
     }
   }
 

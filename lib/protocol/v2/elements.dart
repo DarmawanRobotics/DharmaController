@@ -63,6 +63,7 @@ int? streamOf(TypeId type) => switch (type) {
   TypeId.lidarMap => streamMap,
   TypeId.fieldView => streamField,
   TypeId.neupanPlan => streamPlan,
+  TypeId.sideCamera => streamSideCamera,
   _ => null,
 };
 

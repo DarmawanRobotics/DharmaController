@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/map_layers.dart';
 import '../../app/services.dart';
 import '../../l10n/l10n.dart' show categoryLabel;
 import '../../l10n/layer_words.dart';
@@ -14,6 +15,8 @@ import '../../theme/theme.dart';
 import '../../widgets/map/map_viewport.dart';
 import '../../widgets/toast.dart';
 import 'battery_estimate.dart';
+import 'field_why.dart';
+import 'pivot_control.dart';
 import 'ptz_control.dart';
 import 'rejected_scans.dart';
 import 'robot_offer.dart';
@@ -28,6 +31,7 @@ class DriveController extends ChangeNotifier {
   DriveController(this.s, {required this.confirm, Confirm? confirmLoss})
     : confirmLoss = confirmLoss ?? confirm {
     client.addListener(followClient);
+    client.fieldView.addListener(_followWhy);
     s.settings.addListener(syncStreams);
     s.video.addListener(syncStreams);
   }
@@ -54,6 +58,15 @@ class DriveController extends ChangeNotifier {
 
   /// The pan-tilt-zoom camera's speeds.
   late final ptz = PtzControl(s);
+
+  /// The fast-pivot buttons: the one held, and the sticks that keep them off.
+  late final pivot = PivotControl(this);
+
+  /// Why the field stops or slows the robot, as its banner shows it (at most one change a second).
+  final fieldWhy = FieldWhy();
+
+  /// `features {}` went out in this session: the drive screen learns whether the fast pivot is on.
+  bool _featuresAsked = false;
 
   /// The commands under way.
   final Set<String> busy = {};
@@ -129,10 +142,13 @@ class DriveController extends ChangeNotifier {
     _toastTimer?.cancel();
     _dockPatrolEndTimer?.cancel();
     client.removeListener(followClient);
+    client.fieldView.removeListener(_followWhy);
     s.settings.removeListener(syncStreams);
     s.video.removeListener(syncStreams);
     s.video.want(null, '');
     viewport.dispose();
+    pivot.dispose();
+    fieldWhy.dispose();
     super.dispose();
   }
 
@@ -201,7 +217,11 @@ class DriveController extends ChangeNotifier {
   void followClient() {
     syncStreams();
     final state = client.state;
-    if (!client.isLive) _forgetDockPatrol();
+    if (!client.isLive) {
+      _forgetDockPatrol();
+      _featuresAsked = false;
+    }
+    _askFeatures();
     if (client.status != LinkStatus.connected || state.seq == 0) {
       _seenReports = null;
       rejectedScans.reset();
@@ -217,6 +237,22 @@ class DriveController extends ChangeNotifier {
     _noticeUndocked();
     _followDockPatrol();
   }
+
+  /// Once a session: what the robot's features are, for the fast-pivot buttons. The Fitur tab's
+  /// answers update them too ([TeleopClient.features]).
+  void _askFeatures() {
+    if (_featuresAsked ||
+        client.status != LinkStatus.connected ||
+        client.protocol != 2 ||
+        !(client.welcome?.has('features') ?? false) ||
+        client.features != null) {
+      return;
+    }
+    _featuresAsked = true;
+    unawaited(client.command('features').then(client.keepFeatures));
+  }
+
+  void _followWhy() => fieldWhy.see(client.fieldView.value?.why);
 
   /// Leaving the dock has ended: the robot is the driver's again, say how to walk off. Not in a
   /// patrol from the dock: the robot goes on by itself.
@@ -344,31 +380,24 @@ class DriveController extends ChangeNotifier {
     );
   }
 
-  /// The toggles of the map's layers, in their order (Peta, LiDAR, Field): the layers the robot
-  /// offers in its welcome (none from an older bridge, nor in a v1 session), the live scan only
-  /// while the display setting shows lidar points at all.
-  List<String> get layerToggles {
-    final offered = client.welcome == null ? null : client.layers;
-    if (offered == null) return const [];
-    return [
-      for (final layer in Layers.all)
-        if (offered.contains(layer) && (layer != Layers.lidar || s.settings.lidar)) layer,
-    ];
+  /// The map's layers the robot offers, in their order ([MapLayers.offered]); switched on and
+  /// off in Settings > Display, not on this screen.
+  List<String> get mapLayers => MapLayers.offered(s);
+
+  /// The map of this robot shows [layer] ([MapLayers.on]).
+  bool layerOn(String layer) => MapLayers.on(s, layer);
+
+  /// The side cameras' status says `degraded` or `down` (so the feature is on): the drive
+  /// screen's amber chip; null otherwise, and in a v1 session.
+  SideCameraStatus? get sideCameraTrouble {
+    final status = client.sideCamera;
+    return status != null && status.troubled ? status : null;
   }
 
-  /// The map of this robot shows [layer] ([AppSettings.layerOn]).
-  bool layerOn(String layer) => s.settings.layerOn(s.settings.robot.id, layer);
-
-  /// Switches [layer] on or off on this robot's map; the robot hears of it at once.
-  void toggleLayer(String layer) {
-    HapticFeedback.selectionClick();
-    s.settings.setLayer(s.settings.robot.id, layer, !layerOn(layer));
-  }
-
-  /// The note on the toggles: the first layer switched on that the robot says waits or is
+  /// The drive screen's note: the first layer switched on that the robot says waits or is
   /// unavailable (the state's `layers`), and why, in words; null while none does.
   String? get layerNote {
-    for (final layer in layerToggles) {
+    for (final layer in mapLayers) {
       final status = client.state.layers[layer];
       if (status == null || !status.pending || !layerOn(layer)) continue;
       final text = s.t(status.state == 'waiting' ? 'layer_waiting' : 'layer_unavailable', {
@@ -381,7 +410,7 @@ class DriveController extends ChangeNotifier {
 
   /// The robot offers its field view and the driver wants it on this robot's map: the map draws
   /// the field and a banner says what it does.
-  bool get fieldShown => layerToggles.contains(Layers.field) && layerOn(Layers.field);
+  bool get fieldShown => mapLayers.contains(Layers.field) && layerOn(Layers.field);
 
   /// The robot's own charging program has the robot: its field is off, and the map draws none of
   /// the field view it may still send.
