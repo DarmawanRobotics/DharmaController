@@ -1,14 +1,17 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/app_settings.dart';
+import '../../../app/map_layers.dart';
 import '../../../app/services.dart';
+import '../../../net/teleop_client.dart';
+import '../../../protocol/layers.dart' show Layers;
 import '../../../theme/theme.dart';
 import '../../../widgets/form_rows.dart';
 import '../widgets/settings_page.dart';
 import '../widgets/video_status.dart';
 
-/// Display: the camera and its rate, how solid the panels are, the lidar on the map and which
-/// figures the driving screen shows.
+/// Display: the camera and its rate, how solid the panels are, the lidar and the layers on the
+/// map (those the connected robot offers) and which figures the driving screen shows.
 class DisplaySection extends StatefulWidget {
   const DisplaySection({super.key, required this.services});
 
@@ -27,7 +30,39 @@ class _DisplaySectionState extends State<DisplaySection> {
   late double _opacity = _settings.panelOpacity;
 
   AppSettings get _settings => widget.services.settings;
+  TeleopClient get _client => widget.services.client;
   String t(String key, [Map<String, Object> args = const {}]) => widget.services.t(key, args);
+
+  /// The lidar points show on the map: the LiDAR layer of a robot that offers it, else the
+  /// display setting alone.
+  bool get _lidarShown => MapLayers.offered(widget.services).contains(Layers.lidar)
+      ? MapLayers.on(widget.services, Layers.lidar)
+      : _settings.lidar;
+
+  /// The lidar switch, and the map's layers the robot offers ([layers]): display switches only,
+  /// what the map draws and which streams the app asks for; nothing is switched on the robot.
+  /// Without a robot, or from an older bridge that offers none, only the lidar switch.
+  Widget _layers(List<String> layers) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (!layers.contains(Layers.lidar))
+          SwitchRow(t('lidar_on_map'), _settings.lidar, (value) => _settings.update(lidar: value)),
+        if (layers.isNotEmpty) ...[
+          SectionTitle(t('map_layers')),
+          Text(t('map_layers_hint'), style: Txt.small),
+          for (final layer in layers)
+            SwitchRow(
+              key: ValueKey('layer-$layer'),
+              t('layer_$layer'),
+              MapLayers.on(widget.services, layer),
+              (value) => MapLayers.set(widget.services, layer, value),
+              hint: layer == Layers.sideCamera ? t('layer_side_camera_hint') : null,
+            ),
+        ],
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -84,8 +119,13 @@ class _DisplaySectionState extends State<DisplaySection> {
           onChanged: (value) => setState(() => _opacity = value),
           onChangeEnd: (value) => _settings.update(panelOpacity: value),
         ),
-        SwitchRow(t('lidar_on_map'), _settings.lidar, (value) => _settings.update(lidar: value)),
-        if (_settings.lidar) ...[
+        // the map's layers the connected robot offers; on one that offers its live scan as a
+        // layer, its LiDAR row stands for the lidar switch below
+        ListenableBuilder(
+          listenable: _client,
+          builder: (context, _) => _layers(MapLayers.offered(widget.services)),
+        ),
+        if (_lidarShown) ...[
           ChoiceRow(
             t('lidar_color'),
             SegmentedButton<String>(

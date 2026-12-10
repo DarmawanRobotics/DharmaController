@@ -14,6 +14,8 @@ import 'package:flutter_teleop/protocol/v2/type_ids.dart';
 import 'package:flutter_teleop/robots/robots.dart';
 import 'package:flutter_teleop/screens/drive/drive_screen.dart';
 import 'package:flutter_teleop/screens/drive/widgets/info_strip.dart';
+import 'package:flutter_teleop/screens/settings/sections/display_section.dart';
+import 'package:flutter_teleop/screens/settings/settings_screen.dart';
 import 'package:flutter_teleop/theme/theme.dart';
 import 'package:flutter_teleop/widgets/map/map_paint_cache.dart';
 import 'package:flutter_teleop/widgets/map/map_painter.dart';
@@ -132,11 +134,41 @@ Rect _rectOf(Element element) {
   return box.localToGlobal(Offset.zero) & box.size;
 }
 
-/// The toggle of [layer] says it is on.
-bool? _toggled(WidgetTester tester, String layer) => tester
-    .widgetList<Semantics>(find.ancestor(of: _toggle(layer), matching: find.byType(Semantics)))
-    .map((semantics) => semantics.properties.toggled)
-    .firstWhere((toggled) => toggled != null, orElse: () => null);
+/// Settings > Display for [s], scrolled to the row of [layer] when given.
+Future<void> _display(WidgetTester tester, Services s, [String? layer]) async {
+  await tester.pumpWidget(const SizedBox.shrink());
+  await showScreen(tester, SettingsScreen(services: s, onLeave: () {}));
+  await tester.tap(find.byKey(const ValueKey('tab-display')));
+  await tester.pump(const Duration(milliseconds: 500));
+  if (layer != null) {
+    await tester.scrollUntilVisible(
+      _toggle(layer),
+      80,
+      scrollable: find.descendant(
+        of: find.byType(DisplaySection),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 500));
+  }
+}
+
+/// Switches [layer] by its row in Settings > Display, as the driver does, and comes back to the
+/// drive screen.
+Future<void> _switch(WidgetTester tester, Services s, String layer) async {
+  await _display(tester, s, layer);
+  await tester.tap(_toggle(layer));
+  await tester.pump();
+  await tester.pumpWidget(const SizedBox.shrink());
+  await showScreen(tester, DriveScreen(services: s));
+}
+
+/// The row of [layer] in Settings > Display says it is on.
+bool _toggled(WidgetTester tester, String layer) => tester
+    .widget<SwitchListTile>(
+      find.descendant(of: _toggle(layer), matching: find.byType(SwitchListTile)),
+    )
+    .value;
 
 /// The painter of the map on the screen.
 MapPainter _mapPainter(WidgetTester tester) => tester
@@ -492,57 +524,75 @@ void main() {
   });
 
   group('the drive screen', () {
-    testWidgets('the toggles: those the robot offers in their order; none from an older bridge '
-        'nor in a v1 session', (tester) async {
-      await _drive(tester);
-      final x = [for (final layer in Layers.all) tester.getCenter(_toggle(layer)).dx];
-      expect(x, [...x]..sort());
+    testWidgets('no layer toggles on the drive screen; Settings rows for those the robot offers, '
+        'in their order; none from an older bridge nor in a v1 session', (tester) async {
+      final (s, _) = await _drive(tester);
+      for (final layer in [...Layers.all, Layers.sideCamera]) {
+        expect(_toggle(layer), findsNothing, reason: layer);
+      }
+      expect(find.byKey(const ValueKey('layer-toggles')), findsNothing);
+      await _display(tester, s, 'field');
+      final y = [for (final layer in Layers.all) tester.getCenter(_toggle(layer)).dy];
+      expect(y, [...y]..sort());
       expect(find.text('Peta'), findsWidgets);
+      expect(find.text('LAPISAN PETA'), findsOneWidget);
+      // the LiDAR row stands for the lidar switch
+      expect(find.text('Titik lidar di peta'), findsNothing);
 
       // odometry without FAST-LIO: no map offered, no Peta
-      await _drive(tester, layers: ['lidar', 'field']);
+      final (odometry, _) = await _drive(tester, layers: ['lidar', 'field']);
+      await _display(tester, odometry);
       expect(_toggle('map'), findsNothing);
       expect(_toggle('lidar'), findsOneWidget);
       expect(_toggle('field'), findsOneWidget);
 
-      // an older bridge: the live scan as today, no toggles
-      final (_, older) = await _drive(tester, layers: null);
-      expect(find.byKey(const ValueKey('layer-toggles')), findsNothing);
+      // an older bridge: the live scan as today, no rows, the lidar switch
+      final (olderServices, older) = await _drive(tester, layers: null);
       // (the map and the field view are wished for, but the robot is not asked: the client)
       expect((older.lidarEnabled, older.layers), (true, null));
-
-      // v1: no stream for them, no toggles
-      final (_, v1) = await _drive(tester, sealed: false);
-      expect(find.byKey(const ValueKey('layer-toggles')), findsNothing);
-      expect((v1.lidarEnabled, v1.layers), (true, null));
-
-      // the lidar points switched off in the settings: no LiDAR toggle, no scan
-      final (_, dark) = await _drive(tester, prefs: {'map': false});
+      await _display(tester, olderServices);
+      expect(find.text('LAPISAN PETA'), findsNothing);
       expect(_toggle('lidar'), findsNothing);
-      expect(_toggle('map'), findsOneWidget);
+      expect(find.text('Titik lidar di peta'), findsOneWidget);
+
+      // v1: no stream for them, no rows
+      final (v1Services, v1) = await _drive(tester, sealed: false);
+      expect((v1.lidarEnabled, v1.layers), (true, null));
+      await _display(tester, v1Services);
+      expect(find.text('LAPISAN PETA'), findsNothing);
+
+      // the lidar points switched off in the settings: the LiDAR row off, no scan
+      final (darkServices, dark) = await _drive(tester, prefs: {'map': false});
       expect(dark.lidarEnabled, isFalse);
+      await _display(tester, darkServices, 'lidar');
+      expect(_toggled(tester, 'lidar'), isFalse);
+      expect(_toggled(tester, 'map'), isTrue);
+      // switched on there: the scan is asked for again
+      await _switch(tester, darkServices, 'lidar');
+      expect(darkServices.settings.lidar, isTrue);
+      expect(dark.lidarEnabled, isTrue);
     });
 
-    testWidgets('a tap switches a layer of this robot\'s map; the robot hears of it at once', (
+    testWidgets('a Settings row switches a layer of this robot\'s map; the robot hears of it', (
       tester,
     ) async {
       final (s, client) = await _drive(tester);
       expect((client.lidarEnabled, client.mapEnabled, client.fieldEnabled), (true, true, true));
+      await _display(tester, s, 'map');
       expect(_toggled(tester, 'map'), isTrue);
-      await tester.tap(_toggle('map'));
-      await tester.pump();
+      await _switch(tester, s, 'map');
       expect(client.mapEnabled, isFalse);
-      expect(_toggled(tester, 'map'), isFalse);
       expect(s.settings.layerOn(s.settings.robot.id, 'map'), isFalse);
       expect(s.settings.layerOn('another robot', 'map'), isTrue);
-      await tester.tap(_toggle('lidar'));
-      await tester.tap(_toggle('field'));
-      await tester.pump();
+      await _display(tester, s, 'map');
+      expect(_toggled(tester, 'map'), isFalse);
+      await _switch(tester, s, 'lidar');
+      await _switch(tester, s, 'field');
       expect((client.lidarEnabled, client.mapEnabled, client.fieldEnabled), (false, false, false));
-      await tester.tap(_toggle('map'));
-      await tester.pump();
+      // the lidar switch of all robots stays on: only this robot's layer is off
+      expect(s.settings.lidar, isTrue);
+      await _switch(tester, s, 'map');
       expect(client.mapEnabled, isTrue);
-      expect(_toggled(tester, 'map'), isTrue);
     });
 
     testWidgets('a page over the map switches the layers off until it closes; a dialog does '
@@ -583,7 +633,7 @@ void main() {
     testWidgets('the note: a layer switched on that waits or is unavailable, in words', (
       tester,
     ) async {
-      final (_, client) = await _drive(tester);
+      final (s, client) = await _drive(tester);
       expect(find.byKey(const ValueKey('layer-note')), findsNothing);
       push(
         client,
@@ -621,14 +671,13 @@ void main() {
       expect(find.text('Field tidak tersedia'), findsOneWidget);
 
       // switched off: no note of it
-      await tester.tap(_toggle('field'));
-      await tester.pump();
+      await _switch(tester, s, 'field');
       expect(find.byKey(const ValueKey('layer-note')), findsNothing);
     });
 
     testWidgets('the field\'s banner: the view\'s word over the state\'s; "Charging" and no '
         'zones while the charging program runs', (tester) async {
-      final (_, client) = await _drive(tester);
+      final (s, client) = await _drive(tester);
       expect(find.byKey(const ValueKey('field')), findsNothing);
 
       push(client, {..._state, 'field': 'stop'}, 1, from: 1);
@@ -677,8 +726,7 @@ void main() {
       // switched off: no banner, no field on the map
       push(client, {..._state, 'field': 'stop'}, 1, from: 4);
       await tester.pump();
-      await tester.tap(_toggle('field'));
-      await tester.pump();
+      await _switch(tester, s, 'field');
       expect(find.text('Berhenti: halangan di zona stop'), findsNothing);
       expect(find.byKey(const ValueKey('hold-back-blocked')), findsOneWidget);
     });
@@ -709,9 +757,9 @@ void main() {
     for (final (name, size) in const [('753x423', Size(1506, 846)), ('667x375', Size(1334, 750))]) {
       for (final language in const ['en', 'id']) {
         for (final controller in const ['phone', 'retroid', 'g12']) {
-          testWidgets('at $name in $language with the $controller controls: the toggles, their '
-              'note and a banner fit', (tester) async {
-            await _drive(
+          testWidgets('at $name in $language with the $controller controls: no toggles, the '
+              'note, a banner and the Settings rows fit', (tester) async {
+            final (s, _) = await _drive(
               tester,
               size: size,
               prefs: {'language': language, 'controller': controller},
@@ -725,17 +773,12 @@ void main() {
             );
             expect(tester.takeException(), isNull);
             final screen = Offset.zero & (size / 2);
-            final toggles = tester.getRect(find.byKey(const ValueKey('layer-toggles')));
-            expect(screen.intersect(toggles), toggles);
+            expect(find.byKey(const ValueKey('layer-toggles')), findsNothing);
             for (final layer in Layers.all) {
-              final rect = tester.getRect(_toggle(layer));
-              expect(rect.height, greaterThanOrEqualTo(40));
-              expect(rect.width, greaterThanOrEqualTo(48));
+              expect(_toggle(layer), findsNothing);
             }
             final note = tester.getRect(find.byKey(const ValueKey('layer-note')));
             expect(screen.intersect(note), note);
-            final views = tester.getRect(find.byKey(const ValueKey('view-buttons')));
-            expect(toggles.top, greaterThanOrEqualTo(views.bottom));
             // clear of the touch sticks and of the line along the bottom
             final others = [
               ...find.byType(TouchStick).evaluate(),
@@ -743,9 +786,14 @@ void main() {
             ].map(_rectOf);
             for (final other in others) {
               expect(other.overlaps(note), isFalse, reason: '$other');
-              for (final layer in Layers.all) {
-                expect(other.overlaps(tester.getRect(_toggle(layer))), isFalse, reason: '$other');
-              }
+            }
+
+            // the rows in Settings > Display
+            await _display(tester, s, 'field');
+            expect(tester.takeException(), isNull);
+            for (final layer in Layers.all) {
+              final rect = tester.getRect(_toggle(layer));
+              expect(rect.height, greaterThanOrEqualTo(40), reason: layer);
             }
           });
         }

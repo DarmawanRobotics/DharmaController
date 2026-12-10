@@ -169,6 +169,7 @@ handheld for 3 s. The keys go with it. A sender must end the session before its 
 | 5 | `M_LM_NA_1` lidar map | robot | segment of the map's points (int16 x, y, z in cm) | 1 |
 | 6 | `M_FV_NA_1` field view | robot | segment of the field view JSON | 1 |
 | 7 | `M_NP_NA_1` NeuPAN's plan | robot | segment of float32 x, y pairs (m, map frame) | 1 |
+| 8 | `M_SC_NA_1` side camera points (**proposed**) | robot | segment of the side camera JSON | 1 |
 | 45 | `C_JS_NA_1` joystick | handheld | 3 x float32: vx m/s, vy m/s, wz rad/s | 6 |
 | 46 | `C_PT_NA_1` pan-tilt-zoom | handheld | 3 x float32: pan, tilt, zoom, each -1..1 | 6 |
 | 47 | `C_NC_NA_1` named command | both | JSON | 6, 7, 10 |
@@ -217,7 +218,7 @@ besides the route and the trail: `lidar` (the live scan, type 3), `map` (the map
 registered clouds, type 5) and `field` (its protective field's view, type 6), e.g.
 `"layers": ["lidar", "map", "field"]`. A robot whose odometry is not FAST-LIO (`method:
 external`) lists no `map`. An older bridge sends no `layers`: the handheld shows the live scan as
-before, no layer toggles, and asks for nothing new.
+before, no layer switches, and asks for nothing new.
 
 - *Asking.* The session open's `streams` and the stream selection take the booleans `map` and
   `field`; a key left out keeps its value, and a session wants neither until it asks. `lidar`
@@ -284,10 +285,23 @@ before, no layer toggles, and asks for nothing new.
   (sent lately), `waiting` (wanted, nothing to send yet) or `unavailable` (the robot has no such
   layer). The map adds `points` (voxels kept), `voxel` (m) and, while waiting or unavailable,
   `reason` (English, one line). The handheld shows `waiting` and `unavailable` of a layer
-  switched on as a small note under the toggles, the reason in its own words where it knows it
+  switched on as a small chip among its notices, the reason in its own words where it knows it
   ("Peta belum tersedia: belum terlokalisasi"), never as an error.
+- *Side camera (8), proposed for the robot side: not built on the robot yet.* A robot with side
+  cameras lists `side_camera` in `layers`. The session open's `streams` and the stream selection
+  take the boolean `side_camera`, sent only to a robot that lists it; the handheld asks for it
+  only while the driver switched "Kamera samping" on, which is off at the start of every session
+  and never kept per robot. Segments (section 6) of one JSON object (UTF-8), robot frame (the
+  field view's frame and units), about 2 Hz, at most 200 points:
+  `{"layer": "side_camera", "points": [[0.62, -0.71], [0.64, -0.73]], "near": [false, true]}`.
+  `near: true` marks an obstacle somewhere between the body and that point (the camera saw the
+  floor there already blocked). A frame without points clears the layer, a frame with another
+  `layer` is dropped, and the handheld forgets the points 2 s after the last frame. It draws them
+  purple (`#E879F9`, `#A21CAF` on the light look), the `near` ones hollow, over the field view and
+  under NeuPAN's plan; they are information only, never a field stop. The handheld switches
+  the layers in Settings > Tampilan (Display), "Lapisan peta".
 - *v1.* v1 has no stream id for the map or the field view, and gets none: a v1 session carries
-  neither, its `streams` have no `map` or `field`, and the handheld shows no layer toggles.
+  neither, its `streams` have no `map` or `field`, and the handheld shows no layer switches.
 
 **Named command (47).** Activation: `{"id": <int>, "name": "<command>", "args": {...}}`,
 repeated until answered. Confirmation (7): `{"id": ...}`, the robot is running it. Termination
@@ -598,6 +612,29 @@ repeated after the stop, and a late answer to it releases nothing on the handhel
   "Kembali ke profil robot setelah Dharma restart" (Back to the robot profile after Dharma
   restarts) with the robot's message, the sizes in use unchanged. A v1 session gets no tab (no
   field layer).
+- **Features** (docs/briefs/s10-features.md; **the robot has not built this yet**). When the
+  welcome's `commands` lists `features`, in a v2 session, the handheld shows a Fitur tab after
+  Field. `{"name": "features", "args": {}}` reads; a change sends only the features and keys that
+  changed, e.g. `{"make_room": {"pre_turn_distance": 0.15}, "side_camera": {"enabled": false}}`;
+  `{"reset": true}`, alone, forgets the saved values (the profile's apply after Dharma restarts).
+  The ok answer's `data` holds every available feature after the command, plus `saved` after a
+  change: `{"make_room": {"available": true, "enabled": true, "pre_turn_distance": 0.10,
+  "max_distance": 0.70}, "retreat": {"available": true, "enabled": true, "distance": 0.30,
+  "max_angle_deg": 60}, "side_camera": {"available": true, "enabled": true, "mode": "shadow"},
+  "saved": true}`. A feature absent or `"available": false` has no row. Ranges and steppers:
+  `make_room.pre_turn_distance` 0.00-0.30 m (1 cm), `make_room.max_distance` 0.20-1.00 m (5 cm),
+  `retreat.distance` 0.10-0.50 m (5 cm), `retreat.max_angle_deg` 0-75 (5°), each `enabled` a
+  switch; `side_camera.mode` is `"shadow"` only, a read-only label "Mode: Shadow — hanya
+  merekam, tidak mengerem" (`brake` is refused and never offered). The rules of `field_size`
+  apply: the tab shows the answer, never what was sent; `saved: false` shows "Berlaku sekarang,
+  TIDAK tersimpan"; a refusal (`not while the robot drives: stop first`) shows in the robot's
+  words; Reset ke profil asks first. A switch that is off greys its steppers. The state may carry
+  `"body_height": 0.385` (m) and `"side_camera": {"state": "ok", "fps": [3.0, 3.0], "obstacles":
+  4, "mode": "shadow"}` (`state`: `ok`, `degraded`, `down`, `off`, `learning`), about 1 Hz, not
+  in every state: the handheld keeps the last of the session and forgets it when the session
+  ends. The tab shows the body height in cm ("lantai LiDAR mengikuti tinggi ini") and the side
+  cameras' status, fps per camera and obstacles; the drive screen shows a small amber chip
+  "Kamera samping: <state>" while it is `degraded` or `down`. A v1 session gets none of this.
 - **Path controller (NeuPAN).** A robot that can drive its routes with NeuPAN, which steers
   around an obstacle on the raw LiDAR points instead of stopping at it, lists the controllers it
   has in the welcome, `"controllers": ["holonomic", "neupan"]`, with the one driving,

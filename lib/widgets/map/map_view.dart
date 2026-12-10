@@ -43,6 +43,7 @@ class MapView extends StatefulWidget {
     this.plan,
     this.pathShift,
     this.tags = const [],
+    this.sideCamera,
   });
 
   final MapViewport viewport;
@@ -94,6 +95,9 @@ class MapView extends StatefulWidget {
   /// The active site's tags (the state's): those surveyed are drawn where they are saved, above
   /// the route and below the zones and the robot.
   final List<SiteTag> tags;
+
+  /// The side cameras' points (robot frame), while the layer is listed and on; null inside: none.
+  final ValueListenable<SideCameraView?>? sideCamera;
 
   @override
   State<MapView> createState() => _MapViewState();
@@ -176,6 +180,7 @@ class _MapViewState extends State<MapView> {
     widget.cloud,
     widget.field,
     widget.plan,
+    widget.sideCamera,
   ]);
 
   @override
@@ -191,7 +196,8 @@ class _MapViewState extends State<MapView> {
         oldWidget.route != widget.route ||
         oldWidget.cloud != widget.cloud ||
         oldWidget.field != widget.field ||
-        oldWidget.plan != widget.plan) {
+        oldWidget.plan != widget.plan ||
+        oldWidget.sideCamera != widget.sideCamera) {
       _changes = _merge();
     }
   }
@@ -359,6 +365,7 @@ class _MapViewState extends State<MapView> {
                       plan: widget.plan?.value,
                       pathShift: widget.pathShift,
                       tags: widget.tags,
+                      sideCamera: widget.sideCamera?.value,
                     ),
                   ),
                   if (!widget.compact &&

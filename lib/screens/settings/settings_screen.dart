@@ -8,6 +8,7 @@ import 'sections/about_section.dart';
 import 'sections/connection_section.dart';
 import 'sections/control_section.dart';
 import 'sections/display_section.dart';
+import 'sections/features_section.dart';
 import 'sections/field_section.dart';
 import 'sections/patrol_section.dart';
 import 'sections/system_section.dart';
@@ -42,11 +43,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
     () => FieldSection.offeredBy(widget.services.client),
   );
 
+  /// The robot offers its safety features (`features`): the Fitur tab shows.
+  late final _features = Selected(
+    widget.services.client,
+    () => FeaturesSection.offeredBy(widget.services.client),
+  );
+
   String t(String key, [Map<String, Object> args = const {}]) => widget.services.t(key, args);
 
   @override
   void dispose() {
     _field.dispose();
+    _features.dispose();
     super.dispose();
   }
 
@@ -56,7 +64,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       backgroundColor: Palette.night,
       body: SafeArea(
         child: ListenableBuilder(
-          listenable: Listenable.merge([_settings, _field]),
+          listenable: Listenable.merge([_settings, _field, _features]),
           builder: (context, _) {
             final tabs = widget.admin
                 ? [('connection', Icons.lan_rounded, t('section_connection'))]
@@ -65,6 +73,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ('display', Icons.monitor_rounded, t('section_display')),
                     ('patrol', Icons.route_rounded, t('section_patrol')),
                     if (_field.value) ('field', Icons.shield_rounded, t('section_field')),
+                    if (_features.value) ('features', Icons.tune_rounded, t('section_features')),
                     ('system', Icons.settings_suggest_rounded, t('section_system')),
                     ('about', Icons.info_outline_rounded, t('section_about')),
                   ];
@@ -175,6 +184,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       'display' => DisplaySection(services: services),
       'patrol' => PatrolSection(services: services),
       'field' => FieldSection(services: services),
+      'features' => FeaturesSection(services: services),
       'system' => SystemSection(services: services),
       'about' => AboutSection(services: services),
       _ => ControlSection(services: services, admin: widget.admin),

@@ -37,8 +37,11 @@ Drive it, see through its cameras, teach it a route and let it patrol.
   the picture. Pan, tilt and zoom on robots with a PTZ camera.
 - **Map.** Lidar, the route, the robot and its trail. Pinch, drag and twist. On a robot that
   offers them: the map it builds as it goes, and its protective field (what slows or stops it),
-  each switched on or off on the map. Settings > Field sizes the protective field, saved on
+  each switched on or off in Settings > Tampilan > Lapisan peta. Settings > Field sizes the protective field, saved on
   the robot permanently.
+- **Features.** On a robot that offers them, Settings > Fitur switches its safety features
+  (back up before turning, back away in an emergency, side camera detection) and the map shows
+  what the side cameras see.
 - **Tags.** Record a site's AprilTags from the sites page: name, ID and size, then Rekam with
   the robot's front camera on the tag; the map shows where each one is.
 - **Patrol.** Record a route, mark stop points, then start, pause and resume the patrol. On a

@@ -66,7 +66,9 @@ class SwitchRow extends StatelessWidget {
 
   final String title;
   final bool value;
-  final ValueChanged<bool> onChanged;
+
+  /// Null: greyed, it does not turn.
+  final ValueChanged<bool>? onChanged;
 
   /// A line under the title, saying what the switch does.
   final String? hint;
