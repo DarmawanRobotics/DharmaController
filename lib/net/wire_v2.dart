@@ -195,7 +195,8 @@ class WireV2 extends Wire {
           TypeId.routePoints ||
           TypeId.lidarMap ||
           TypeId.fieldView ||
-          TypeId.neupanPlan:
+          TypeId.neupanPlan ||
+          TypeId.sideCamera:
         final chunk = decodeSegment(asdu.type, asdu.element);
         if (chunk != null) deliver(Piece(chunk));
       case TypeId.namedCommand:

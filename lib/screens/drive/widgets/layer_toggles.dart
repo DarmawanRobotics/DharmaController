@@ -40,6 +40,7 @@ class LayerToggles extends StatelessWidget {
     Layers.map: Icons.map_rounded,
     Layers.lidar: Icons.radar_rounded,
     Layers.field: Icons.shield_rounded,
+    Layers.sideCamera: Icons.switch_video_rounded,
   };
 
   @override
@@ -58,7 +59,8 @@ class LayerToggles extends StatelessWidget {
             children: [
               for (var i = 0; i < layers.length; i++) ...[
                 if (i > 0) const SizedBox(width: 5),
-                Expanded(child: _toggle(layers[i], height)),
+                // four share the row as the view buttons above them: icons, names on a hold
+                Expanded(child: _toggle(layers[i], height, label: layers.length < 4)),
               ],
             ],
           ),
@@ -72,13 +74,13 @@ class LayerToggles extends StatelessWidget {
     );
   }
 
-  Widget _toggle(String layer, double height) {
+  Widget _toggle(String layer, double height, {bool label = true}) {
     final on = c.layerOn(layer);
-    final label = s.t('layer_$layer');
+    final name = s.t('layer_$layer');
     return Semantics(
       toggled: on,
       child: Tooltip(
-        message: label,
+        message: name,
         child: Material(
           key: ValueKey('layer-$layer'),
           color: on ? Palette.auto.withValues(alpha: 0.28) : glassColor(s.settings.panelOpacity),
@@ -100,11 +102,13 @@ class LayerToggles extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(_icons[layer], size: 18, color: on ? Palette.auto : Palette.muted),
-                      const SizedBox(width: 4),
-                      Text(
-                        label,
-                        style: Txt.label.copyWith(color: on ? Palette.text : Palette.muted),
-                      ),
+                      if (label) ...[
+                        const SizedBox(width: 4),
+                        Text(
+                          name,
+                          style: Txt.label.copyWith(color: on ? Palette.text : Palette.muted),
+                        ),
+                      ],
                     ],
                   ),
                 ),

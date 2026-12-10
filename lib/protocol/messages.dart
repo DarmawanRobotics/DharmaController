@@ -6,6 +6,7 @@ export 'beacon.dart';
 export 'commands.dart';
 export 'devices.dart';
 export 'docking.dart';
+export 'features.dart';
 export 'inspection.dart';
 export 'layers.dart';
 export 'navigation.dart';

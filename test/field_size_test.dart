@@ -71,8 +71,9 @@ SiteRobot _robot({
   connect(robot, {
     ...s10Welcome(
       commands: [
+        // not the features: the Fitur tab has tests of its own (features_test.dart)
         for (final command in stackCommands)
-          if (offer || command != 'field_size') command,
+          if ((offer || command != 'field_size') && command != 'features') command,
       ],
     ),
     'layers': ?layers,

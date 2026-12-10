@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/app_settings.dart';
 import '../../app/services.dart';
 import '../../net/teleop_client.dart';
+import '../../protocol/layers.dart' show Layers;
 import '../../theme/theme.dart';
 import '../../widgets/build_probe.dart';
 import '../../widgets/camera/camera_view.dart';
@@ -544,6 +545,8 @@ class _DriveScreenState extends State<DriveScreen> {
       plan: client.planPoints,
       pathShift: state.pathShift,
       tags: state.siteTags ?? const [],
+      // only from a robot that lists the layer; the client takes its frames only then
+      sideCamera: c.layerToggles.contains(Layers.sideCamera) ? client.sideCameraView : null,
       insets: EdgeInsets.only(
         left: side + 16,
         top: DriveLayout.topHeight + 40,

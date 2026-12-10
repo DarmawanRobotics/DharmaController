@@ -18,7 +18,12 @@ abstract final class Layers {
   /// The protective field's view (`M_FV_NA_1`), robot frame.
   static const field = 'field';
 
-  /// In the order the map's toggles show them: Peta, LiDAR, Field.
+  /// What the side cameras see beside the body (`M_SC_NA_1`, proposed), robot frame. Off each
+  /// session, never kept per robot; information only, never a field stop.
+  static const sideCamera = 'side_camera';
+
+  /// The layers kept per robot, in the order the map's toggles show them: Peta, LiDAR, Field.
+  /// The side camera's toggle comes after them.
   static const all = [map, lidar, field];
 }
 

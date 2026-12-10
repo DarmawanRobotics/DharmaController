@@ -353,16 +353,33 @@ class DriveController extends ChangeNotifier {
     return [
       for (final layer in Layers.all)
         if (offered.contains(layer) && (layer != Layers.lidar || s.settings.lidar)) layer,
+      // the side cameras' points, last; off at the start of every session
+      if (offered.contains(Layers.sideCamera)) Layers.sideCamera,
     ];
   }
 
-  /// The map of this robot shows [layer] ([AppSettings.layerOn]).
-  bool layerOn(String layer) => s.settings.layerOn(s.settings.robot.id, layer);
+  /// The map of this robot shows [layer] ([AppSettings.layerOn]); the side camera's as this
+  /// session asks for it.
+  bool layerOn(String layer) => layer == Layers.sideCamera
+      ? client.sideCameraEnabled
+      : s.settings.layerOn(s.settings.robot.id, layer);
 
-  /// Switches [layer] on or off on this robot's map; the robot hears of it at once.
+  /// Switches [layer] on or off on this robot's map (the side camera's for this session only);
+  /// the robot hears of it at once.
   void toggleLayer(String layer) {
     HapticFeedback.selectionClick();
+    if (layer == Layers.sideCamera) {
+      client.setStreams(sideCamera: !client.sideCameraEnabled);
+      return;
+    }
     s.settings.setLayer(s.settings.robot.id, layer, !layerOn(layer));
+  }
+
+  /// The side cameras' status says `degraded` or `down` (so the feature is on): the drive
+  /// screen's amber chip; null otherwise, and in a v1 session.
+  SideCameraStatus? get sideCameraTrouble {
+    final status = client.sideCamera;
+    return status != null && status.troubled ? status : null;
   }
 
   /// The note on the toggles: the first layer switched on that the robot says waits or is

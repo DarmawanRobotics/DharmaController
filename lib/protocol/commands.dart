@@ -50,6 +50,8 @@ const stackCommands = {
   'set_controller',
   // the protective field's size, for this session
   'field_size',
+  // the S10's safety features: make-room, retreat, side-camera detection
+  'features',
   // the X30's (x30_bridge): not the robot driver's actions
   'dock',
   'undock',

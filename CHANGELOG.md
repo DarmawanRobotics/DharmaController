@@ -8,6 +8,17 @@ All notable changes to this app are written down here. The format follows
 
 ### Added
 
+- **Fitur** tab in the settings, for a robot whose welcome lists `features` (v2 only; the robot
+  side is not built yet, so it shows nothing today): switches for "Mundur dulu sebelum belok"
+  (`make_room`), "Mundur saat darurat" (`retreat`) and "Deteksi kamera samping"
+  (`side_camera`, shadow mode, read-only label), their steppers (grey while off), the side
+  cameras' status line and the body height in cm. Terapkan sends only the changed keys, Reset ke
+  profil asks first; as the Field tab, `saved: false` warns and refusals show in the robot's
+  words. The state's `body_height` and `side_camera` are kept for the session.
+- **Kamera samping** layer on the map (`side_camera`, proposed v2 type 8 `M_SC_NA_1`): off each
+  session, purple points, `near` ones hollow, never a field stop; with four layers the toggles
+  show icons only. An amber chip "Kamera samping: <state>" while the side cameras are degraded
+  or down.
 - Tags per site from the app (the state's `tags`, `record_tag`, `edit_tag`, `delete_tag`;
   docs/briefs/tag-record.md): under the active site on the sites page, a **Tag** list with each
   tag's name, ID, size in cm, a "Dock" badge and "Tersimpan" or "Belum direkam". "Tambah tag"
