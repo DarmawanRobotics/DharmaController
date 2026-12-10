@@ -18,7 +18,7 @@ abstract final class FeatureKeys {
   /// The steppers of each feature, in the tab's order.
   static const numbers = {
     makeRoom: ['pre_turn_distance', 'max_distance'],
-    retreat: ['distance', 'max_angle_deg'],
+    retreat: ['distance', 'max_angle_deg', 'after_sec'],
     sideCamera: <String>[],
     staticPass: ['margin', 'lateral_margin', 'slow_distance', 'slow_speed'],
     pivot: ['min_rate'],
@@ -32,8 +32,8 @@ class Feature {
 
   final bool enabled;
 
-  /// The feature's numeric keys the robot said: m, degrees for `max_angle_deg`, m/s for
-  /// `slow_speed`, rad/s for `min_rate`.
+  /// The feature's numeric keys the robot said: m, degrees for `max_angle_deg`, s for
+  /// `after_sec`, m/s for `slow_speed`, rad/s for `min_rate`.
   final Map<String, double> numbers;
 
   /// `side_camera.mode` (`shadow`); empty for the others.

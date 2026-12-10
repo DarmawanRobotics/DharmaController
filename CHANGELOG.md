@@ -8,6 +8,10 @@ All notable changes to this app are written down here. The format follows
 
 ### Added
 
+- "Diam dulu sebelum mundur" in the Fitur tab's Retreat row (`retreat.after_sec`, Dharma
+  feat/live-floor-height): how long the robot stands still in an emergency before it backs
+  away, 0.5-5.0 s in 0.5 s steps (the S10's 2.0). A bridge older than it leaves the key out,
+  so the row shows `–` and cannot step; its refusal of the key shows as the bridge wrote it.
 - Still obstacles, fast pivots and wide detours on the S10 (docs/briefs/s10-static-pivot.md; the
   robot side is not built yet, so nothing shows today). Three Fitur rows when the robot offers
   them: "Lewati benda diam (mepet)" (`static_pass`: gaps ahead/behind and beside a still

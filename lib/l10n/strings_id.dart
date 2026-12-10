@@ -701,6 +701,7 @@ const stringsId = <String, String>{
   'features_retreat': 'Mundur saat darurat',
   'features_retreat_distance': 'Jarak mundur',
   'features_retreat_max_angle_deg': 'Sudut maksimal dari lurus ke belakang',
+  'features_retreat_after_sec': 'Diam dulu sebelum mundur',
   'features_side_camera': 'Deteksi kamera samping',
   'features_side_camera_mode': 'Mode: Shadow — hanya merekam, tidak mengerem',
   'features_side_camera_status': 'Status: {state}',

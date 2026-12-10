@@ -14,6 +14,7 @@ import 'package:flutter_teleop/protocol/v2/type_ids.dart';
 import 'package:flutter_teleop/robots/robots.dart';
 import 'package:flutter_teleop/screens/drive/drive_screen.dart';
 import 'package:flutter_teleop/screens/settings/sections/display_section.dart';
+import 'package:flutter_teleop/screens/settings/features_control.dart';
 import 'package:flutter_teleop/screens/settings/settings_screen.dart';
 import 'package:flutter_teleop/widgets/map/map_painter.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -31,8 +32,16 @@ const _data = <String, Object?>{
     'pre_turn_distance': 0.10,
     'max_distance': 0.70,
   },
-  'retreat': {'available': true, 'enabled': true, 'distance': 0.30, 'max_angle_deg': 60},
+  'retreat': _retreat,
   'side_camera': {'available': true, 'enabled': true, 'mode': 'shadow'},
+};
+
+const _retreat = {'available': true, 'enabled': true, 'distance': 0.30, 'max_angle_deg': 60};
+
+/// The answer of a bridge with `retreat.after_sec` (Dharma feat/live-floor-height).
+final _withAfter = <String, Object?>{
+  ..._data,
+  'retreat': {..._retreat, 'after_sec': 2.0},
 };
 
 const _state = <String, Object?>{
@@ -61,6 +70,7 @@ SiteRobot _robot({
   bool sealed = true,
   List<String> layers = const ['lidar', 'map', 'field', 'side_camera'],
   Map<String, Object?> state = _state,
+  Map<String, Object?> data = _data,
 }) {
   final robot = sealed ? _Robot() : SiteRobot();
   addTearDown(robot.dispose);
@@ -74,7 +84,7 @@ SiteRobot _robot({
     'layers': layers,
   });
   robot.push(state);
-  robot.answers['features'] = SiteRobot.ok('features', _data);
+  robot.answers['features'] = SiteRobot.ok('features', data);
   return robot;
 }
 
@@ -315,6 +325,42 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('features-reset-confirm')));
       await tester.pumpAndSettle();
       expect(robot.last('features'), {'reset': true});
+    });
+
+    testWidgets('retreat.after_sec: in s, 0.5-5.0 in 0.5 s steps; an older bridge without it '
+        'shows a dash; a refusal of the key as the bridge wrote it', (tester) async {
+      expect(
+        Features.fromJson({
+          'retreat': {..._retreat, 'after_sec': 2},
+        })!.features['retreat']!.numbers['after_sec'],
+        2.0,
+      );
+      expect(FeaturesControl.format('after_sec', 2.0), '2.0 s');
+      expect(FeaturesControl.stepped('retreat.after_sec', 2.0, up: true), 2.5);
+      expect(FeaturesControl.stepped('retreat.after_sec', 0.5, up: false), 0.5);
+      expect(FeaturesControl.stepped('retreat.after_sec', 5.0, up: true), 5.0);
+
+      final (_, robot) = await _settings(tester, robot: _robot(data: _withAfter));
+      expect(find.text('Diam dulu sebelum mundur', skipOffstage: false), findsOneWidget);
+      expect(tester.widget<Text>(_key('features-retreat.after_sec-now')).data, '2.0 s');
+      await _tap(tester, 'features-retreat.after_sec-up');
+      await _tap(tester, 'features-apply');
+      expect(robot.last('features'), {
+        'retreat': {'after_sec': 2.5},
+      });
+
+      const why = "features: unknown key 'retreat.after_sec'";
+      robot.answers['features'] = SiteRobot.refused(why);
+      await _tap(tester, 'features-retreat.after_sec-down');
+      await _tap(tester, 'features-apply');
+      expect(find.text(why), findsOneWidget);
+    });
+
+    testWidgets('retreat.after_sec from an older bridge: a dash, no steps', (tester) async {
+      await _settings(tester);
+      expect(tester.widget<Text>(_key('features-retreat.after_sec-now')).data, '–');
+      expect(_enabled(tester, 'features-retreat.after_sec-up'), isFalse);
+      expect(_enabled(tester, 'features-retreat.distance-up'), isTrue);
     });
   });
 

@@ -630,15 +630,18 @@ repeated after the stop, and a late answer to it releases nothing on the handhel
   The ok answer's `data` holds every available feature after the command, plus `saved` after a
   change: `{"make_room": {"available": true, "enabled": true, "pre_turn_distance": 0.10,
   "max_distance": 0.70}, "retreat": {"available": true, "enabled": true, "distance": 0.30,
-  "max_angle_deg": 60}, "side_camera": {"available": true, "enabled": true, "mode": "shadow"},
+  "max_angle_deg": 60, "after_sec": 2.0}, "side_camera": {"available": true, "enabled": true, "mode": "shadow"},
   "saved": true}`. A feature absent or `"available": false` has no row. Ranges and steppers:
   `make_room.pre_turn_distance` 0.00-0.30 m (1 cm), `make_room.max_distance` 0.20-1.00 m (5 cm),
-  `retreat.distance` 0.10-0.50 m (5 cm), `retreat.max_angle_deg` 0-75 (5°), each `enabled` a
-  switch; `side_camera.mode` is `"shadow"` only, a read-only label "Mode: Shadow — hanya
+  `retreat.distance` 0.10-0.50 m (5 cm), `retreat.max_angle_deg` 0-75 (5°), `retreat.after_sec`
+  0.5-5.0 s (0.5 s; the S10's 2.0: how long the robot stands still in an emergency before it
+  backs away, "Diam dulu sebelum mundur"), each `enabled` a switch; `side_camera.mode` is `"shadow"` only, a read-only label "Mode: Shadow — hanya
   merekam, tidak mengerem" (`brake` is refused and never offered). The rules of `field_size`
   apply: the tab shows the answer, never what was sent; `saved: false` shows "Berlaku sekarang,
   TIDAK tersimpan"; a refusal (`not while the robot drives: stop first`) shows in the robot's
-  words; Reset ke profil asks first. A switch that is off greys its steppers. The state may carry
+  words; Reset ke profil asks first. A bridge older than `after_sec` (Dharma
+  feat/live-floor-height adds it) leaves it out of `retreat`, so its row shows `–` and cannot
+  step; a refusal of the key as unknown shows as the bridge wrote it. A switch that is off greys its steppers. The state may carry
   `"body_height": 0.385` (m) and `"side_camera": {"state": "ok", "fps": [3.0, 3.0], "obstacles":
   4, "mode": "shadow"}` (`state`: `ok`, `degraded`, `down`, `off`, `learning`), about 1 Hz, not
   in every state: the handheld keeps the last of the session and forgets it when the session

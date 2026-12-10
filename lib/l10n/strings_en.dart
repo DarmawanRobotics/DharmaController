@@ -710,6 +710,7 @@ const stringsEn = <String, String>{
   'features_retreat': 'Back away in an emergency',
   'features_retreat_distance': 'Back-up distance',
   'features_retreat_max_angle_deg': 'Most angle off straight back',
+  'features_retreat_after_sec': 'Stand still first, before backing away',
   'features_side_camera': 'Side camera detection',
   'features_side_camera_mode': 'Mode: Shadow — records only, never brakes',
   'features_side_camera_status': 'Status: {state}',
