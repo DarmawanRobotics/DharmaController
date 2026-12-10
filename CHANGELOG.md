@@ -270,6 +270,11 @@ All notable changes to this app are written down here. The format follows
 
 ### Changed
 
+- The map layer switches moved to Settings > Tampilan: a "Lapisan peta" (Map layers) group
+  with Peta, LiDAR, Field and Kamera samping, each only for a layer the connected robot lists.
+  They are display switches only; nothing is switched on the robot. The drive screen has no
+  layer toggles any more; the note of a layer that waits or is unavailable is a chip among its
+  notices. On a robot that lists LiDAR, its row stands for "Titik lidar di peta".
 - Settings > Field follows the robot's saved field size (docs/briefs/field-size.md, Dharma
   #74): the note reads "Tersimpan di robot" (Saved on the robot). An answer whose `data` says
   `saved: false` shows "Berlaku sekarang, TIDAK tersimpan" (Applies now, NOT saved) with the

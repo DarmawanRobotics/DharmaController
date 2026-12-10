@@ -673,16 +673,13 @@ void main() {
       final robot = _robot();
       final s = await servicesFor(tester, robot, prefs: {'language': 'en', 'main_view': 'camera'});
       await showScreen(tester, DriveScreen(services: s));
-      expect(find.byKey(const ValueKey('layer-field')), findsOneWidget);
+      // no layer toggles either: they are in Settings > Display
+      expect(find.byKey(const ValueKey('layer-field')), findsNothing);
       for (final key in ['field-size-open', 'field-size-panel']) {
         expect(find.byKey(ValueKey(key)), findsNothing, reason: key);
       }
       expect(find.byIcon(Icons.tune_rounded), findsNothing);
       expect(robot.count('field_size'), 0);
-      // the toggles as wide as the small view above them
-      final field = _rect(tester, find.byKey(const ValueKey('layer-field')));
-      final first = _rect(tester, find.byKey(const ValueKey('layer-map')));
-      expect(field.right - first.left, lessThanOrEqualTo((1506 / 2 * 0.27).clamp(168.0, 250.0)));
       // Back asks to leave, as it always did
       await tester.binding.handlePopRoute();
       await tester.pump();

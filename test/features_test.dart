@@ -13,6 +13,7 @@ import 'package:flutter_teleop/protocol/v2/elements.dart';
 import 'package:flutter_teleop/protocol/v2/type_ids.dart';
 import 'package:flutter_teleop/robots/robots.dart';
 import 'package:flutter_teleop/screens/drive/drive_screen.dart';
+import 'package:flutter_teleop/screens/settings/sections/display_section.dart';
 import 'package:flutter_teleop/screens/settings/settings_screen.dart';
 import 'package:flutter_teleop/widgets/map/map_painter.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -97,6 +98,37 @@ Future<(Services, SiteRobot)> _settings(
 }
 
 Finder _key(String key) => find.byKey(ValueKey(key), skipOffstage: false);
+
+/// Settings > Display with [robot] connected, scrolled to the row of [layer].
+Future<Services> _display(
+  WidgetTester tester,
+  SiteRobot robot,
+  String layer, {
+  Map<String, Object> prefs = const {'language': 'id', 'controller': 'g12'},
+}) async {
+  final s = await servicesFor(tester, robot, prefs: prefs);
+  await tester.pumpWidget(const SizedBox.shrink());
+  await showScreen(tester, SettingsScreen(services: s, onLeave: () {}));
+  await tester.tap(find.byKey(const ValueKey('tab-display')));
+  await tester.pump(const Duration(milliseconds: 500));
+  await tester.scrollUntilVisible(
+    find.byKey(ValueKey('layer-$layer')),
+    80,
+    scrollable: find.descendant(of: find.byType(DisplaySection), matching: find.byType(Scrollable)),
+  );
+  await tester.pump(const Duration(milliseconds: 500));
+  return s;
+}
+
+/// The row of [layer] in Settings > Display says it is on.
+bool _switchOf(WidgetTester tester, String layer) => tester
+    .widget<SwitchListTile>(
+      find.descendant(
+        of: find.byKey(ValueKey('layer-$layer')),
+        matching: find.byType(SwitchListTile),
+      ),
+    )
+    .value;
 
 Future<void> _tap(WidgetTester tester, String key) async {
   await tester.ensureVisible(_key(key));
@@ -318,11 +350,12 @@ void main() {
         .whereType<MapPainter>()
         .first;
 
-    testWidgets('the layer: a toggle only when listed, off by default, drawn only when on', (
+    testWidgets('the layer: a Settings row only when listed, off by default, drawn only when on', (
       tester,
     ) async {
       final robot = await drive(tester);
-      expect(find.byKey(const ValueKey('layer-side_camera')), findsOneWidget);
+      // no toggle on the drive screen: the row is in Settings > Display
+      expect(find.byKey(const ValueKey('layer-side_camera')), findsNothing);
       expect(robot.sideCameraEnabled, isFalse);
       robot.sideCameraView.value = SideCameraView.fromJson({
         'points': [
@@ -330,9 +363,14 @@ void main() {
         ],
       }, at: DateTime.now());
       await tester.pump();
+      final s = await _display(tester, robot, 'side_camera');
+      expect(_switchOf(tester, 'side_camera'), isFalse);
       await tester.tap(find.byKey(const ValueKey('layer-side_camera')));
       await tester.pump();
       expect(robot.sideCameraEnabled, isTrue);
+      expect(_switchOf(tester, 'side_camera'), isTrue);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await showScreen(tester, DriveScreen(services: s));
       robot.sideCameraView.value = SideCameraView.fromJson({
         'points': [
           [0.6, -0.7],
@@ -341,9 +379,11 @@ void main() {
       await tester.pump();
       expect(painter(tester).sideCamera, isNotNull);
 
-      await drive(tester, layers: const ['lidar', 'map', 'field']);
-      expect(find.byKey(const ValueKey('layer-side_camera')), findsNothing);
+      final unlisted = await drive(tester, layers: const ['lidar', 'map', 'field']);
       expect(painter(tester).sideCamera, isNull);
+      await _display(tester, unlisted, 'field');
+      expect(find.byKey(const ValueKey('layer-side_camera')), findsNothing);
+      expect(find.byKey(const ValueKey('layer-field')), findsOneWidget);
     });
 
     testWidgets('the chip: only degraded and down', (tester) async {
@@ -392,10 +432,22 @@ void main() {
           await showScreen(tester, DriveScreen(services: s));
           expect(find.byKey(const ValueKey('side-camera-chip')), findsOneWidget);
           expect(tester.takeException(), isNull);
+          // no layer toggles on the drive screen
           for (final layer in [...Layers.all, Layers.sideCamera]) {
-            final rect = tester.getRect(find.byKey(ValueKey('layer-$layer')));
-            expect(rect.width, greaterThanOrEqualTo(40), reason: layer);
-            expect(rect.height, greaterThanOrEqualTo(40), reason: layer);
+            expect(find.byKey(ValueKey('layer-$layer')), findsNothing, reason: layer);
+          }
+          // their rows in Settings > Display
+          await _display(
+            tester,
+            robot,
+            Layers.sideCamera,
+            prefs: {'language': 'id', 'controller': controller},
+          );
+          expect(tester.takeException(), isNull);
+          for (final layer in [...Layers.all, Layers.sideCamera]) {
+            final row = find.byKey(ValueKey('layer-$layer'));
+            if (row.evaluate().isEmpty) continue; // scrolled out of the list
+            expect(tester.getRect(row).height, greaterThanOrEqualTo(40), reason: layer);
           }
         });
       }

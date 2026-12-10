@@ -665,6 +665,10 @@ const stringsEn = <String, String>{
   'layer_map': 'Map',
   'layer_lidar': 'LiDAR',
   'layer_field': 'Field',
+  'map_layers': 'Map layers',
+  'map_layers_hint':
+      'What the map draws, and what the app asks of this robot. Nothing changes on the robot.',
+  'layer_side_camera_hint': 'Off at the start of each session.',
   'layer_waiting': '{layer} not available yet',
   'layer_unavailable': '{layer} not available',
   'layer_why_not_localized': 'not localized',

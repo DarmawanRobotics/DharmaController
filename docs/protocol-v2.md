@@ -218,7 +218,7 @@ besides the route and the trail: `lidar` (the live scan, type 3), `map` (the map
 registered clouds, type 5) and `field` (its protective field's view, type 6), e.g.
 `"layers": ["lidar", "map", "field"]`. A robot whose odometry is not FAST-LIO (`method:
 external`) lists no `map`. An older bridge sends no `layers`: the handheld shows the live scan as
-before, no layer toggles, and asks for nothing new.
+before, no layer switches, and asks for nothing new.
 
 - *Asking.* The session open's `streams` and the stream selection take the booleans `map` and
   `field`; a key left out keeps its value, and a session wants neither until it asks. `lidar`
@@ -285,7 +285,7 @@ before, no layer toggles, and asks for nothing new.
   (sent lately), `waiting` (wanted, nothing to send yet) or `unavailable` (the robot has no such
   layer). The map adds `points` (voxels kept), `voxel` (m) and, while waiting or unavailable,
   `reason` (English, one line). The handheld shows `waiting` and `unavailable` of a layer
-  switched on as a small note under the toggles, the reason in its own words where it knows it
+  switched on as a small chip among its notices, the reason in its own words where it knows it
   ("Peta belum tersedia: belum terlokalisasi"), never as an error.
 - *Side camera (8), proposed for the robot side: not built on the robot yet.* A robot with side
   cameras lists `side_camera` in `layers`. The session open's `streams` and the stream selection
@@ -298,10 +298,10 @@ before, no layer toggles, and asks for nothing new.
   floor there already blocked). A frame without points clears the layer, a frame with another
   `layer` is dropped, and the handheld forgets the points 2 s after the last frame. It draws them
   purple (`#E879F9`, `#A21CAF` on the light look), the `near` ones hollow, over the field view and
-  under NeuPAN's plan; they are information only, never a field stop. With four layers the
-  toggles show their icons only, each as wide as a view button above them.
+  under NeuPAN's plan; they are information only, never a field stop. The handheld switches
+  the layers in Settings > Tampilan (Display), "Lapisan peta".
 - *v1.* v1 has no stream id for the map or the field view, and gets none: a v1 session carries
-  neither, its `streams` have no `map` or `field`, and the handheld shows no layer toggles.
+  neither, its `streams` have no `map` or `field`, and the handheld shows no layer switches.
 
 **Named command (47).** Activation: `{"id": <int>, "name": "<command>", "args": {...}}`,
 repeated until answered. Confirmation (7): `{"id": ...}`, the robot is running it. Termination

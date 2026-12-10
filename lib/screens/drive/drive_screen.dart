@@ -27,7 +27,6 @@ import 'widgets/gait_menu.dart';
 import 'widgets/bottom_bar.dart';
 import 'widgets/camera_badges.dart';
 import 'widgets/info_strip.dart';
-import 'widgets/layer_toggles.dart';
 import 'widgets/link_overlay.dart';
 import 'widgets/notices.dart';
 import 'widgets/path_shift_chip.dart';
@@ -79,11 +78,8 @@ class _DriveScreenState extends State<DriveScreen> {
   /// The buttons under the small view turn the compass with the robot.
   late final Listenable _viewButtons;
 
-  /// The toggles of the map's layers, built again when what they show changes: the layers the
-  /// robot offers, which are on, the note of one that waits.
-  late final Selected<Object?> _layers;
-
-  /// The notices follow the robot and the field view, which comes on its own.
+  /// The notices follow the robot, the field view, which comes on its own, and the settings (the
+  /// map's layers switched in Settings).
   late final Listenable _notices;
 
   /// Path shift beside the route: its chip among the notices is built when it changes.
@@ -103,8 +99,7 @@ class _DriveScreenState extends State<DriveScreen> {
     _bottom = Selected(client, () => BottomBar.pick(c));
     _rail = Listenable.merge([c, client]);
     _viewButtons = Listenable.merge([c.viewport, client]);
-    _layers = Selected(Listenable.merge([client, s.settings]), () => LayerToggles.pick(c));
-    _notices = Listenable.merge([client, client.fieldView]);
+    _notices = Listenable.merge([client, client.fieldView, s.settings]);
     _shift = Selected(client, () => PathShiftChip.pick(c));
     _input.start();
     _lifecycle = AppLifecycleListener(onInactive: c.rest, onPause: c.suspend, onResume: c.resume);
@@ -120,7 +115,6 @@ class _DriveScreenState extends State<DriveScreen> {
     _shape.dispose();
     _top.dispose();
     _bottom.dispose();
-    _layers.dispose();
     _shift.dispose();
     _input.stop();
     _lifecycle.dispose();
@@ -223,10 +217,6 @@ class _DriveScreenState extends State<DriveScreen> {
     final side = (size.width * 0.27).clamp(168.0, 250.0);
     final insetHeight = side * 0.6;
     const viewTop = DriveLayout.topHeight;
-    // the map's layers under the view buttons, on a robot that offers them
-    final buttonsEnd = viewTop + insetHeight + 6 + ViewButtons.heightFor(side);
-    final layers = c.layerToggles.isNotEmpty;
-    final columnEnd = layers ? buttonsEnd + 6 + LayerToggles.heightFor(side) : buttonsEnd;
 
     // The touch sticks mirror each other, as far from the left edge as from the right one (where
     // the rail is). With room under the small view they sit in the two lower corners, beside the
@@ -235,8 +225,8 @@ class _DriveScreenState extends State<DriveScreen> {
     const stickEdge = DriveLayout.railWidth + 6;
     final sticksLow =
         c.touchSticks &&
-        // the view buttons (and the layer toggles) end there
-        size.height - 28 - stick >= columnEnd &&
+        // the view buttons end there
+        size.height - 28 - stick >= viewTop + insetHeight + 6 + ViewButtons.heightFor(side) &&
         size.width - 2 * (stickEdge + stick + 8) >= 300;
     final stickBottom = sticksLow ? 28.0 : DriveLayout.bottomHeight + 34;
     final stickLeft = sticksLow ? stickEdge : side + 18;
@@ -283,18 +273,6 @@ class _DriveScreenState extends State<DriveScreen> {
             builder: (context, _) => ViewButtons(c: c),
           ),
         ),
-        if (layers)
-          Positioned(
-            key: const ValueKey('layer-toggles'),
-            left: 8,
-            top: buttonsEnd + 6,
-            // the note may run past the small view, clear of the touch sticks
-            width: c.touchSticks ? side : (size.width / 2 - 8).clamp(side, size.width),
-            child: ListenableBuilder(
-              listenable: _layers,
-              builder: (context, _) => LayerToggles(c: c, width: side),
-            ),
-          ),
         // trip, lidar and the robot's computer in one line along the bottom of the view
         // what the robot reports, low on the left; how far the view is zoomed, low on the right
         // (where the map draws its scale)
@@ -546,7 +524,7 @@ class _DriveScreenState extends State<DriveScreen> {
       pathShift: state.pathShift,
       tags: state.siteTags ?? const [],
       // only from a robot that lists the layer; the client takes its frames only then
-      sideCamera: c.layerToggles.contains(Layers.sideCamera) ? client.sideCameraView : null,
+      sideCamera: c.mapLayers.contains(Layers.sideCamera) ? client.sideCameraView : null,
       insets: EdgeInsets.only(
         left: side + 16,
         top: DriveLayout.topHeight + 40,

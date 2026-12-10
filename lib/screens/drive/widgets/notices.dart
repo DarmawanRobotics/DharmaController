@@ -157,6 +157,18 @@ class Notices extends StatelessWidget {
               ),
             ),
           ),
+        // a map layer switched on in Settings that the robot says waits or is unavailable: one
+        // quiet chip, never an error
+        if (c.layerNote case final note?)
+          IgnorePointer(
+            key: const ValueKey('layer-note'),
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: ToastView(
+                toast: Toast(note, color: Palette.muted, icon: Icons.hourglass_top_rounded),
+              ),
+            ),
+          ),
         // what the protective field does, the map drawing why
         if (field != null)
           IgnorePointer(
