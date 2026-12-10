@@ -19,6 +19,9 @@ const streamMap = 0x100 + 5;
 const streamField = 0x100 + 6;
 const streamPlan = 0x100 + 7;
 
+/// The side cameras' points (`M_SC_NA_1`, type 8, proposed): v2 only, as the three above.
+const streamSideCamera = 0x100 + 8;
+
 /// `PSH1` magic, u8 stream, u32 frame, u16 chunk index, u16 chunk count (little-endian).
 const headerSize = 13;
 const _magic = [0x50, 0x53, 0x48, 0x31];
@@ -171,6 +174,16 @@ List<RoutePoint> decodeRoute(Uint8List payload) {
 FieldView? decodeField(Uint8List payload, {required DateTime at}) {
   try {
     return FieldView.fromJson(jsonDecode(utf8.decode(payload)), at: at);
+  } on FormatException {
+    return null;
+  }
+}
+
+/// Side camera payload: one JSON object `{"layer": "side_camera", "points": ..., "near": ...}` in
+/// the robot frame ([SideCameraView]), come at [at]; null when it is none.
+SideCameraView? decodeSideCamera(Uint8List payload, {required DateTime at}) {
+  try {
+    return SideCameraView.fromJson(jsonDecode(utf8.decode(payload)), at: at);
   } on FormatException {
     return null;
   }

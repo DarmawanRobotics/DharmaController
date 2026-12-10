@@ -43,6 +43,8 @@ class MapView extends StatefulWidget {
     this.plan,
     this.pathShift,
     this.tags = const [],
+    this.sideCamera,
+    this.fieldLegend,
   });
 
   final MapViewport viewport;
@@ -94,6 +96,13 @@ class MapView extends StatefulWidget {
   /// The active site's tags (the state's): those surveyed are drawn where they are saved, above
   /// the route and below the zones and the robot.
   final List<SiteTag> tags;
+
+  /// The side cameras' points (robot frame), while the layer is listed and on; null inside: none.
+  final ValueListenable<SideCameraView?>? sideCamera;
+
+  /// The words of the field's legend, still and moving: shown on the big map while the field
+  /// view says which obstacles are still (`static`). Null: no legend.
+  final (String, String)? fieldLegend;
 
   @override
   State<MapView> createState() => _MapViewState();
@@ -176,6 +185,7 @@ class _MapViewState extends State<MapView> {
     widget.cloud,
     widget.field,
     widget.plan,
+    widget.sideCamera,
   ]);
 
   @override
@@ -191,7 +201,8 @@ class _MapViewState extends State<MapView> {
         oldWidget.route != widget.route ||
         oldWidget.cloud != widget.cloud ||
         oldWidget.field != widget.field ||
-        oldWidget.plan != widget.plan) {
+        oldWidget.plan != widget.plan ||
+        oldWidget.sideCamera != widget.sideCamera) {
       _changes = _merge();
     }
   }
@@ -317,6 +328,46 @@ class _MapViewState extends State<MapView> {
     _twistFrom = null;
   }
 
+  /// The field's legend, still and moving, while the drawn field view says which obstacles are
+  /// still; null otherwise and on the small map.
+  Widget? _legend() {
+    final words = widget.fieldLegend;
+    final field = widget.fieldShown ? widget.field?.value : null;
+    if (words == null || widget.compact || field == null || !field.hasStatic) return null;
+    final (still, moving) = words;
+    Widget dot(Color color) => Container(
+      width: 8,
+      height: 8,
+      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+    );
+    final style = Txt.figure.copyWith(fontSize: 11.5, color: Palette.muted);
+    return IgnorePointer(
+      key: const ValueKey('field-legend'),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: Palette.glass,
+          borderRadius: BorderRadius.circular(Shape.control),
+          border: Border.all(color: Palette.line),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              dot(MapPainter.stillColor),
+              const SizedBox(width: 4),
+              Text(still, style: style),
+              const SizedBox(width: 10),
+              dot(MapPainter.movingColor),
+              const SizedBox(width: 4),
+              Text(moving, style: style),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final interactive = !widget.compact;
@@ -359,6 +410,7 @@ class _MapViewState extends State<MapView> {
                       plan: widget.plan?.value,
                       pathShift: widget.pathShift,
                       tags: widget.tags,
+                      sideCamera: widget.sideCamera?.value,
                     ),
                   ),
                   if (!widget.compact &&
@@ -372,6 +424,8 @@ class _MapViewState extends State<MapView> {
                         text: widget.statsText!(_scans.last.points.length ~/ 3, _hz),
                       ),
                     ),
+                  if (_legend() case final legend?)
+                    Positioned(left: widget.insets.left, top: widget.insets.top, child: legend),
                   if (pose == null && !widget.compact)
                     Align(
                       alignment: const Alignment(0, 0.55),

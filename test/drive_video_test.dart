@@ -41,6 +41,7 @@ class SealedClient extends TeleopClient {
     String? cameraName,
     bool? map,
     bool? field,
+    bool? sideCamera,
   }) {
     super.setStreams(
       camera: camera,
@@ -50,6 +51,7 @@ class SealedClient extends TeleopClient {
       cameraName: cameraName,
       map: map,
       field: field,
+      sideCamera: sideCamera,
     );
     asked.add((cameraEnabled, videoEnabled, this.cameraName));
   }

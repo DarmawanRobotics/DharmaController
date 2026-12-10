@@ -1,5 +1,6 @@
 import 'devices.dart';
 import 'docking.dart';
+import 'features.dart';
 import 'inspection.dart';
 import 'json_fields.dart';
 import 'layers.dart';
@@ -72,6 +73,8 @@ class RobotState {
     this.controller,
     this.neupan,
     this.pathShift,
+    this.bodyHeight,
+    this.sideCamera,
   });
 
   factory RobotState.fromJson(Map<String, dynamic> json) {
@@ -131,6 +134,8 @@ class RobotState {
       controller: json['controller'] is String ? json['controller'] as String : null,
       neupan: NeupanStatus.fromJson(json['neupan']),
       pathShift: PathShift.fromJson(json['path_shift']),
+      bodyHeight: asNum(json['body_height']),
+      sideCamera: SideCameraStatus.fromJson(json['side_camera']),
     );
   }
 
@@ -231,6 +236,13 @@ class RobotState {
   /// Path shift: how far the standard controller has the robot beside its route to pass an
   /// obstacle; null from a robot that does not say (an older bridge).
   final PathShift? pathShift;
+
+  /// How high the body stands (m), when this state says it; not in every state: the client keeps
+  /// the last of the session ([TeleopClient.bodyHeight]).
+  final double? bodyHeight;
+
+  /// The side cameras' status, when this state says it; kept as [bodyHeight].
+  final SideCameraStatus? sideCamera;
 
   bool get remote => mode == 'remote';
 

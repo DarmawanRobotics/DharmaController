@@ -25,6 +25,10 @@ enum TypeId {
   /// A segment of NeuPAN's plan: the poses it drives next (docs/briefs/neupan.md).
   neupanPlan(7, 'M_NP_NA_1'),
 
+  /// A segment of the side cameras' obstacle points, robot frame (docs/briefs/s10-features.md;
+  /// proposed, the robot has not built it yet).
+  sideCamera(8, 'M_SC_NA_1'),
+
   /// The sticks: vx, vy, wz.
   joystick(45, 'C_JS_NA_1'),
 
