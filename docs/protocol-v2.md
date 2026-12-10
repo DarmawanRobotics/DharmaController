@@ -279,6 +279,16 @@ before, no layer switches, and asks for nothing new.
   halangan sendiri" (in REMOTE with obstacle avoidance off its own banner says it), `clear` none.
   While the robot's own charging program runs (`docking.state` `program`) the state's `field` is
   `off`: the handheld says "Mengisi daya" (Charging) and draws no zones.
+- *Still and moving points, and why* (docs/briefs/s10-static-pivot.md; **not built on the robot
+  yet**). Two optional keys: `"static": [true, false]`, booleans parallel to `points` (same
+  length and order), `true` a still obstacle, present only while the `static_pass` feature is on
+  and the robot knows which points are still; and `"why": "turn: needs 0.65 m, has 0.55 m
+  front-right"`, a short English text, present only with `state` `stop` or `limited`. A `static`
+  of another length than `points`, or not all booleans, is ignored; without it the points draw
+  as before. With it the still points draw grey-blue (`#8FA6BF`, `#52677F` on the light look),
+  with a halo at level 2, the moving ones in the field's colours, and the big map shows a legend
+  "diam / bergerak". `why` shows under the banner's state, in the robot's English, changing at
+  most once a second; a `why` with another state is ignored.
 - *Layer state.* The robot state carries `layers`:
   `{"lidar": {"state": "ok"}, "map": {"state": "waiting", "points": 0, "voxel": 0.25, "reason":
   "no map -> odom yet: ..."}, "field": {"state": "ok"}}`. `state` is `off` (not wanted), `ok`
@@ -635,6 +645,21 @@ repeated after the stop, and a late answer to it releases nothing on the handhel
   ends. The tab shows the body height in cm ("lantai LiDAR mengikuti tinggi ini") and the side
   cameras' status, fps per camera and obstacles; the drive screen shows a small amber chip
   "Kamera samping: <state>" while it is `degraded` or `down`. A v1 session gets none of this.
+  Three more features (docs/briefs/s10-static-pivot.md; **not built on the robot yet**), rows
+  after the others with the same rules: `"static_pass": {"available": true, "enabled": true,
+  "margin": 0.03, "lateral_margin": 0.02, "slow_distance": 0.50, "slow_speed": 0.30}` ("Lewati
+  benda diam (mepet)": still obstacles passed closely, moving ones keep `field_size`; `margin`
+  and `lateral_margin` 0.00-0.10 m (1 cm), `slow_distance` 0.20-1.00 m (5 cm), `slow_speed`
+  0.10-0.50 m/s (0.05)), `"pivot": {"available": true, "enabled": true, "min_rate": 0.6}` ("Putar
+  cepat di tempat": the slowest pure turn in REMOTE, 0.3-1.0 rad/s (0.1), shown in rad/s and
+  °/s) and `"detour": {"available": true, "enabled": true, "max_offset": 1.5}` ("Belok jauh dari
+  rute (AUTO)": 0.5-3.0 m (0.1)). Numbers parse as numbers, integer or not. The drive screen reads
+  `features {}` once a session (the Fitur tab's answers update it too); while `pivot` is
+  available and enabled it shows two glove-sized buttons ⟲ ⟳ by the turn stick. Held, one sends
+  the ordinary drive command `(0, 0, ±limits[2])`, the full turn rate whatever the gear
+  (counter-clockwise +); released, `(0, 0, 0)` at once; nothing is latched. A moved stick turns
+  the buttons off, a held button keeps the sticks out, and after a release the sticks drive again
+  only once they rested. The robot's protective field still applies.
 - **Path controller (NeuPAN).** A robot that can drive its routes with NeuPAN, which steers
   around an obstacle on the raw LiDAR points instead of stopping at it, lists the controllers it
   has in the welcome, `"controllers": ["holonomic", "neupan"]`, with the one driving,

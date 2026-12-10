@@ -216,6 +216,24 @@ class TeleopClient extends ChangeNotifier {
   /// The side cameras' status: this state's, else the session's last; null in a v1 session.
   SideCameraStatus? get sideCamera => protocol == 2 ? state.sideCamera ?? _sideCamera : null;
 
+  /// The features the robot offers (`"available": true`), as its last ok answer to `features` in
+  /// this session said them; null before one, and in a v1 session.
+  Map<String, Feature>? get features => protocol == 2 ? _features : null;
+  Map<String, Feature>? _features;
+
+  /// The robot offers the fast pivot and has it on: the drive screen shows its buttons.
+  bool get pivotOn => features?[FeatureKeys.pivot]?.enabled ?? false;
+
+  /// The robot answered `features` with [result] (the drive screen's read, the Fitur tab's): an
+  /// ok answer's data is what it uses now.
+  void keepFeatures(CommandResult result) {
+    if (protocol != 2 || !result.ok || status != LinkStatus.connected) return;
+    if (Features.fromJson(result.data) case final answer?) {
+      _features = answer.features;
+      notifyListeners();
+    }
+  }
+
   /// When the last plan frame came: a plan the robot stopped sending (its empty frame lost) goes.
   DateTime? _lastPlan;
   static const _planTimeout = Duration(seconds: 2);
@@ -438,6 +456,7 @@ class TeleopClient extends ChangeNotifier {
     sideCameraEnabled = false;
     _bodyHeight = null;
     _sideCamera = null;
+    _features = null;
     _address = null; // late datagrams of this robot are ignored from now on
     _setStatus(LinkStatus.idle);
   }
@@ -1011,6 +1030,7 @@ class TeleopClient extends ChangeNotifier {
           _lastCameraFrame = null;
           _bodyHeight = null;
           _sideCamera = null;
+          _features = null;
           _setStatus(LinkStatus.connected);
           // pressed while the link was down: ask again
           if (_estopWanted) unawaited(_stopAgain());

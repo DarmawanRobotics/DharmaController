@@ -15,6 +15,8 @@ import '../../theme/theme.dart';
 import '../../widgets/map/map_viewport.dart';
 import '../../widgets/toast.dart';
 import 'battery_estimate.dart';
+import 'field_why.dart';
+import 'pivot_control.dart';
 import 'ptz_control.dart';
 import 'rejected_scans.dart';
 import 'robot_offer.dart';
@@ -29,6 +31,7 @@ class DriveController extends ChangeNotifier {
   DriveController(this.s, {required this.confirm, Confirm? confirmLoss})
     : confirmLoss = confirmLoss ?? confirm {
     client.addListener(followClient);
+    client.fieldView.addListener(_followWhy);
     s.settings.addListener(syncStreams);
     s.video.addListener(syncStreams);
   }
@@ -55,6 +58,15 @@ class DriveController extends ChangeNotifier {
 
   /// The pan-tilt-zoom camera's speeds.
   late final ptz = PtzControl(s);
+
+  /// The fast-pivot buttons: the one held, and the sticks that keep them off.
+  late final pivot = PivotControl(this);
+
+  /// Why the field stops or slows the robot, as its banner shows it (at most one change a second).
+  final fieldWhy = FieldWhy();
+
+  /// `features {}` went out in this session: the drive screen learns whether the fast pivot is on.
+  bool _featuresAsked = false;
 
   /// The commands under way.
   final Set<String> busy = {};
@@ -130,10 +142,13 @@ class DriveController extends ChangeNotifier {
     _toastTimer?.cancel();
     _dockPatrolEndTimer?.cancel();
     client.removeListener(followClient);
+    client.fieldView.removeListener(_followWhy);
     s.settings.removeListener(syncStreams);
     s.video.removeListener(syncStreams);
     s.video.want(null, '');
     viewport.dispose();
+    pivot.dispose();
+    fieldWhy.dispose();
     super.dispose();
   }
 
@@ -202,7 +217,11 @@ class DriveController extends ChangeNotifier {
   void followClient() {
     syncStreams();
     final state = client.state;
-    if (!client.isLive) _forgetDockPatrol();
+    if (!client.isLive) {
+      _forgetDockPatrol();
+      _featuresAsked = false;
+    }
+    _askFeatures();
     if (client.status != LinkStatus.connected || state.seq == 0) {
       _seenReports = null;
       rejectedScans.reset();
@@ -218,6 +237,22 @@ class DriveController extends ChangeNotifier {
     _noticeUndocked();
     _followDockPatrol();
   }
+
+  /// Once a session: what the robot's features are, for the fast-pivot buttons. The Fitur tab's
+  /// answers update them too ([TeleopClient.features]).
+  void _askFeatures() {
+    if (_featuresAsked ||
+        client.status != LinkStatus.connected ||
+        client.protocol != 2 ||
+        !(client.welcome?.has('features') ?? false) ||
+        client.features != null) {
+      return;
+    }
+    _featuresAsked = true;
+    unawaited(client.command('features').then(client.keepFeatures));
+  }
+
+  void _followWhy() => fieldWhy.see(client.fieldView.value?.why);
 
   /// Leaving the dock has ended: the robot is the driver's again, say how to walk off. Not in a
   /// patrol from the dock: the robot goes on by itself.

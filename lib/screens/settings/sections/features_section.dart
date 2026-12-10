@@ -98,6 +98,16 @@ class _FeaturesSectionState extends State<FeaturesSection> {
         ),
       ),
       for (final key in FeatureKeys.numbers[feature]!) _row(feature, key, on),
+      // what the robot keeps whatever the switch says, and why a pivot turns fast
+      if (feature == FeatureKeys.staticPass || feature == FeatureKeys.pivot)
+        Padding(
+          padding: const EdgeInsets.only(bottom: Gap.s),
+          child: Text(
+            t('features_${feature}_note'),
+            key: ValueKey('features-$feature-note'),
+            style: Txt.small,
+          ),
+        ),
       if (feature == FeatureKeys.sideCamera) ...[
         Text(t('features_side_camera_mode'), style: Txt.small),
         if (_client.sideCamera case final status?)

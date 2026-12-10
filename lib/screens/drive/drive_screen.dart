@@ -30,6 +30,7 @@ import 'widgets/info_strip.dart';
 import 'widgets/link_overlay.dart';
 import 'widgets/notices.dart';
 import 'widgets/path_shift_chip.dart';
+import 'widgets/pivot_buttons.dart';
 import 'widgets/status_bar.dart';
 import 'widgets/view_box.dart';
 import 'widgets/view_buttons.dart';
@@ -99,7 +100,7 @@ class _DriveScreenState extends State<DriveScreen> {
     _bottom = Selected(client, () => BottomBar.pick(c));
     _rail = Listenable.merge([c, client]);
     _viewButtons = Listenable.merge([c.viewport, client]);
-    _notices = Listenable.merge([client, client.fieldView, s.settings]);
+    _notices = Listenable.merge([client, client.fieldView, s.settings, c.fieldWhy]);
     _shift = Selected(client, () => PathShiftChip.pick(c));
     _input.start();
     _lifecycle = AppLifecycleListener(onInactive: c.rest, onPause: c.suspend, onResume: c.resume);
@@ -204,6 +205,7 @@ class _DriveScreenState extends State<DriveScreen> {
     c.dockLocked,
     c.touchSticks,
     s.sticks.any(s.settings),
+    client.pivotOn,
   );
 
   /// The big view fills the screen; over it float the status bar (middle top), the bottom bar
@@ -346,6 +348,18 @@ class _DriveScreenState extends State<DriveScreen> {
             ),
           ),
         ],
+
+        // the fast-pivot buttons by the turn stick (above it, or above the zoom figures without
+        // touch sticks), over the PTZ camera's JOY chip
+        if (c.pivot.shown && client.status == LinkStatus.connected)
+          Positioned(
+            key: const ValueKey('pivot'),
+            right: c.touchSticks ? stickEdge : DriveLayout.railWidth + 10,
+            bottom:
+                (c.touchSticks ? stickBottom + stick + 8 : DriveLayout.bottomHeight + 36) +
+                (c.ptzShown && s.settings.controller != Controller.retroid ? 56 : 0),
+            child: PivotButtons(c: c),
+          ),
 
         // the camera choice and the notices, over the middle of the view; after the sticks, whose
         // touch square would otherwise take the touches of "hold to release" on a short screen
@@ -525,6 +539,7 @@ class _DriveScreenState extends State<DriveScreen> {
       tags: state.siteTags ?? const [],
       // only from a robot that lists the layer; the client takes its frames only then
       sideCamera: c.mapLayers.contains(Layers.sideCamera) ? client.sideCameraView : null,
+      fieldLegend: (s.t('field_still'), s.t('field_moving')),
       insets: EdgeInsets.only(
         left: side + 16,
         top: DriveLayout.topHeight + 40,

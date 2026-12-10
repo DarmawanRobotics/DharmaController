@@ -12,6 +12,7 @@ import '../../net/teleop_client.dart';
 import '../../theme/theme.dart';
 import '../../widgets/toast.dart';
 import 'drive_controller.dart';
+import 'pivot_control.dart';
 
 /// What the sticks, buttons and keys do while driving: each stick event drives the robot (or its
 /// PTZ camera) at once, and 50 times a second anyway; the gamepad's buttons, the keyboard and
@@ -73,6 +74,10 @@ class DriveInput {
     final live = s.skydroid.live;
     if (live != _skydroidLive) _update(() => _skydroidLive = live);
     final sticks = s.sticks.read(s.settings);
+    final pivot = c.pivot;
+    // a page or a dialog over the screen, the charging program, JOY or the feature switched off
+    // end a held pivot button
+    if (pivot.held != 0 && !pivot.holdable) pivot.end(pivot.held);
     if (!c.ptzShown) {
       // left the PTZ picture: the sticks drive the robot, the camera stops
       if (c.ptz.joy) _update(() => c.ptz.joy = false);
@@ -86,12 +91,19 @@ class DriveInput {
       // the D-pad pans and tilts, L2 / R2 zoom, a finger on the picture too; the sticks drive
       c.ptz.send(c.covers > 0 ? (0, 0, 0) : c.ptz.fromPad() ?? c.ptz.touch);
     }
-    if (c.covers > 0 || !sticks.hold) {
+    if (pivot.held != 0) {
+      // a held pivot button turns at the full rate, whatever the gear; the sticks wait
+      client.drive(0, 0, pivot.rate);
+      _takeOver(pushing: true);
+      return;
+    }
+    pivot.sticks(moved: sticks.hold && sticks.strongest > 0);
+    if (c.covers > 0 || !sticks.hold || pivot.sticksWait) {
       client.drive(0, 0, 0);
       c.hinted = false;
       return;
     }
-    final limits = client.welcome?.limits ?? const [0.5, 0.3, 1.0];
+    final limits = client.welcome?.limits ?? PivotControl.defaultLimits;
     final scale = AppSettings.speedScale[s.settings.gear - 1];
     final (forward, right, turn) = StickFeel.shape(sticks.forward, sticks.right, sticks.turn);
     // stick up = forward (+x), stick right = right (-y), turn right = clockwise (-z)
@@ -101,7 +113,12 @@ class DriveInput {
       -turn * limits[2] * scale,
     );
 
-    final pushing = sticks.strongest > 0.4;
+    _takeOver(pushing: sticks.strongest > 0.4);
+  }
+
+  /// Sticks or a pivot button pushed: a standing robot in AUTO is taken over into REMOTE; a
+  /// patrol or the robot's own charging program says why the robot does not follow.
+  void _takeOver({required bool pushing}) {
     final state = client.state;
     if (pushing &&
         !c.hinted &&

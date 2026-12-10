@@ -8,6 +8,17 @@ All notable changes to this app are written down here. The format follows
 
 ### Added
 
+- Still obstacles, fast pivots and wide detours on the S10 (docs/briefs/s10-static-pivot.md; the
+  robot side is not built yet, so nothing shows today). Three Fitur rows when the robot offers
+  them: "Lewati benda diam (mepet)" (`static_pass`: gaps ahead/behind and beside a still
+  obstacle, the slow-down distance and speed near it, with the note that moving obstacles keep
+  the full field), "Putar cepat di tempat" (`pivot`: the slowest pure turn, in rad/s and °/s)
+  and "Belok jauh dari rute (AUTO)" (`detour`: the farthest off the route). While `pivot` is on,
+  the drive screen shows two glove-sized buttons ⟲ ⟳ by the turn stick: hold to turn in place at
+  the robot's full turn rate in every gear, release to stop at once; the buttons and the sticks
+  never drive together. The field view's `static` draws still points grey-blue with a legend
+  "diam / bergerak", and its `why` shows under the field banner's state, at most one change a
+  second.
 - **Fitur** tab in the settings, for a robot whose welcome lists `features` (v2 only; the robot
   side is not built yet, so it shows nothing today): switches for "Mundur dulu sebelum belok"
   (`make_room`), "Mundur saat darurat" (`retreat`) and "Deteksi kamera samping"

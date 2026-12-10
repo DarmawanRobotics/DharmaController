@@ -93,6 +93,13 @@ class MapPainter extends CustomPainter {
   static Color get sideCameraColor =>
       Palette.light ? const Color(0xFFA21CAF) : const Color(0xFFE879F9);
 
+  /// The field view's still obstacles (`static`): a calm grey-blue, apart from the amber and red
+  /// of the moving ones, which keep the field's colours.
+  static Color get stillColor => Palette.light ? const Color(0xFF52677F) : const Color(0xFF8FA6BF);
+
+  /// A moving obstacle in the field's legend: the stop red it turns when it stops the robot.
+  static const movingColor = _stopRed;
+
   /// How far ahead of the robot path shift's lane is drawn along the route, in metres: the
   /// stretch it passes an obstacle on, not the rest of the route.
   static const shiftAhead = 5.0;
@@ -242,7 +249,8 @@ class MapPainter extends CustomPainter {
   /// way is clear, else the limited one yellow and the stop one red, stronger while it stops the
   /// robot; none while the field is stale or off), the sectors it cannot see, then the obstacles
   /// that slow the robot (amber) and those that stop it (red, with a halo). Level 0 is left to
-  /// the live scan.
+  /// the live scan. A view that says which obstacles are still (`static`) draws those grey-blue
+  /// (with a halo where they stop the robot); the moving ones keep the colours.
   void _field(Canvas canvas, FieldView field, Offset Function(double x, double y) toScreen) {
     final width = compact ? 1.0 : 1.5;
     switch (field.state) {
@@ -270,7 +278,7 @@ class MapPainter extends CustomPainter {
       ..strokeWidth = 1
       ..color = _limitedEdge;
     for (final point in field.points) {
-      if (point.level != 1) continue;
+      if (point.level != 1 || point.still == true) continue;
       final at = toScreen(point.x, point.y);
       canvas
         ..drawCircle(at, 2 * k, amber)
@@ -279,11 +287,19 @@ class MapPainter extends CustomPainter {
     final halo = Paint()..color = _stopRed.withValues(alpha: 0.3);
     final red = Paint()..color = _stopRed;
     for (final point in field.points) {
-      if (point.level < 2) continue;
+      if (point.level < 2 || point.still == true) continue;
       final at = toScreen(point.x, point.y);
       canvas
         ..drawCircle(at, 6 * k, halo)
         ..drawCircle(at, 2.5 * k, red);
+    }
+    final still = Paint()..color = stillColor;
+    final stillHalo = Paint()..color = stillColor.withValues(alpha: 0.3);
+    for (final point in field.points) {
+      if (point.level < 1 || point.still != true) continue;
+      final at = toScreen(point.x, point.y);
+      if (point.level >= 2) canvas.drawCircle(at, 6 * k, stillHalo);
+      canvas.drawCircle(at, 2.5 * k, still);
     }
   }
 

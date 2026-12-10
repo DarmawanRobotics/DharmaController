@@ -7,7 +7,8 @@ import '../drive_controller.dart';
 /// What the protective field does now, while the robot offers its field view and the driver
 /// wants it on the map ([DriveController.fieldShown]): it slows the robot, stops it, cannot see
 /// some directions, has no safety scan, is off, or rests while the robot's own charging program
-/// runs. Nothing while the way is clear. The map draws why: the zones and what is in them.
+/// runs. Nothing while the way is clear. The map draws why: the zones and what is in them; a robot
+/// that says why in words (the field view's `why`) has it under the state.
 class FieldBanner extends StatelessWidget {
   const FieldBanner({super.key, required this.c, required this.why});
 
@@ -51,10 +52,15 @@ class FieldBanner extends StatelessWidget {
       tone: tone,
       icon: icon,
       text: s.t('field_banner_$why'),
-      // what the robot does about the directions it cannot see
-      detail: why == 'blind'
-          ? s.t(c.client.state.remote ? 'field_banner_blind_remote' : 'field_banner_blind_auto')
-          : null,
+      // what the robot does about the directions it cannot see; why it stops or slows the robot,
+      // in its own English (at most one change a second)
+      detail: switch (why) {
+        'blind' => s.t(
+          c.client.state.remote ? 'field_banner_blind_remote' : 'field_banner_blind_auto',
+        ),
+        'limited' || 'stop' => c.fieldWhy.shown,
+        _ => null,
+      },
     );
   }
 }

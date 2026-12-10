@@ -71,13 +71,17 @@ class LayerStatus {
 /// One obstacle of the field view: the safety scan's nearest point in one sector, in the robot
 /// frame, and how it holds the robot back.
 class FieldPoint {
-  const FieldPoint(this.x, this.y, this.level);
+  const FieldPoint(this.x, this.y, this.level, {this.still});
 
   final double x;
   final double y;
 
   /// 2 in the stop zone (it stops the robot), 1 in the limited zone (it slows it), 0 outside.
   final int level;
+
+  /// The field view's `static` for this point: true a still obstacle (passed closely), false a
+  /// moving one (the full field); null when the view says neither.
+  final bool? still;
 }
 
 /// The protective field's sizes (docs/protocol-v2.md, "Protective field size"): the field view's
@@ -168,6 +172,7 @@ class FieldView {
     this.blind = const [],
     this.sector = 0,
     this.settings,
+    this.why,
   });
 
   /// The words of `state`.
@@ -190,13 +195,14 @@ class FieldView {
       limited: asNum(json['limited']) ?? 0,
       stopZone: _polygon(json['stop_zone']),
       limitedZone: _polygon(json['limited_zone']),
-      points: _points(json['points']),
+      points: _points(json['points'], json['static']),
       blind: [
         if (json['blind'] case final List angles)
           for (final angle in angles) ?asNum(angle),
       ],
       sector: math.max(0, asNum(json['sector']) ?? 0),
       settings: FieldSize.fromJson(json['settings']),
+      why: state == 'stop' || state == 'limited' ? _why(json['why']) : null,
     );
   }
 
@@ -212,13 +218,26 @@ class FieldView {
     return out.length < 3 ? const [] : out;
   }
 
-  static List<FieldPoint> _points(Object? json) {
+  static String? _why(Object? json) {
+    final text = json is String ? json.trim() : '';
+    return text.isEmpty ? null : text;
+  }
+
+  /// The points of [json], each with its entry of [still] (`static`): that list is used only
+  /// when it is as long as the points and all booleans, else no point says still or moving.
+  static List<FieldPoint> _points(Object? json, [Object? still]) {
     if (json is! List) return const [];
+    final flags = still is List && still.length == json.length && still.every((v) => v is bool)
+        ? still
+        : null;
     final out = <FieldPoint>[];
-    for (final point in json) {
+    for (var i = 0; i < json.length; i++) {
+      final point = json[i];
       if (point is! List || point.length < 3) continue;
       final x = asNum(point[0]), y = asNum(point[1]), level = asNum(point[2]);
-      if (x != null && y != null && level != null) out.add(FieldPoint(x, y, level.round()));
+      if (x != null && y != null && level != null) {
+        out.add(FieldPoint(x, y, level.round(), still: flags?[i] as bool?));
+      }
     }
     return out;
   }
@@ -256,4 +275,12 @@ class FieldView {
   /// The field's sizes in use right now (also after a change by another handheld or a restart):
   /// the truth, not what the handheld last sent; null when the robot sends none, or none whole.
   final FieldSize? settings;
+
+  /// Why the field stops or slows the robot now, the robot's own English (a diagnostic); null
+  /// unless [state] is `stop` or `limited` and the robot sent it, and when empty.
+  final String? why;
+
+  /// The points say which obstacles are still (`static`): the map colours them and shows the
+  /// legend.
+  bool get hasStatic => points.any((point) => point.still != null);
 }

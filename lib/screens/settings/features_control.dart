@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 
@@ -16,12 +17,18 @@ class FeaturesControl extends ChangeNotifier {
 
   TeleopClient get client => s.client;
 
-  /// The range and the step of each number, in the robot's units (m, degrees).
+  /// The range and the step of each number, in the robot's units (m, degrees, m/s, rad/s).
   static const ranges = <String, (double, double, double)>{
     'make_room.pre_turn_distance': (0.0, 0.30, 0.01),
     'make_room.max_distance': (0.20, 1.00, 0.05),
     'retreat.distance': (0.10, 0.50, 0.05),
     'retreat.max_angle_deg': (0.0, 75.0, 5.0),
+    'static_pass.margin': (0.0, 0.10, 0.01),
+    'static_pass.lateral_margin': (0.0, 0.10, 0.01),
+    'static_pass.slow_distance': (0.20, 1.00, 0.05),
+    'static_pass.slow_speed': (0.10, 0.50, 0.05),
+    'pivot.min_rate': (0.3, 1.0, 0.1),
+    'detour.max_offset': (0.5, 3.0, 0.1),
   };
 
   static const _same = 1e-6;
@@ -41,9 +48,15 @@ class FeaturesControl extends ChangeNotifier {
   /// [key] (`max_angle_deg`) is shown in degrees; the others in cm.
   static bool inDegrees(String key) => key.endsWith('_deg');
 
-  /// [value] of [key] as the tab shows it: `10 cm`, `60°`.
-  static String format(String key, double value) =>
-      inDegrees(key) ? '${value.round()}°' : '${(value * 100).round()} cm';
+  /// [value] of [key] as the tab shows it: `10 cm`, `60°`, `0.30 m/s`, `0.6 rad/s · 34°/s`,
+  /// `1.5 m`.
+  static String format(String key, double value) => switch (key) {
+    _ when inDegrees(key) => '${value.round()}°',
+    'slow_speed' => '${value.toStringAsFixed(2)} m/s',
+    'min_rate' => '${value.toStringAsFixed(1)} rad/s · ${(value * 180 / math.pi).round()}°/s',
+    'max_offset' => '${value.toStringAsFixed(1)} m',
+    _ => '${(value * 100).round()} cm',
+  };
 
   /// [value] one step up or down, onto whole steps, within the range of [path].
   static double stepped(String path, double value, {required bool up}) {
@@ -121,6 +134,7 @@ class FeaturesControl extends ChangeNotifier {
     refusal = unsaved = resetNote = null;
     notifyListeners();
     final result = await client.command('features', args);
+    client.keepFeatures(result); // the drive screen's pivot buttons follow
     if (ask != _asked) return;
     waiting = false;
     if (result.ok) {

@@ -1,6 +1,6 @@
-/// The S10's optional safety features (docs/briefs/s10-features.md, docs/protocol-v2.md
-/// "Features"): the `features` command's answer, the state's `side_camera` and the
-/// `side_camera` layer.
+/// The S10's optional safety features (docs/briefs/s10-features.md, s10-static-pivot.md,
+/// docs/protocol-v2.md "Features"): the `features` command's answer, the state's `side_camera`
+/// and the `side_camera` layer.
 library;
 
 import 'json_fields.dart';
@@ -10,13 +10,19 @@ abstract final class FeatureKeys {
   static const makeRoom = 'make_room';
   static const retreat = 'retreat';
   static const sideCamera = 'side_camera';
-  static const all = [makeRoom, retreat, sideCamera];
+  static const staticPass = 'static_pass';
+  static const pivot = 'pivot';
+  static const detour = 'detour';
+  static const all = [makeRoom, retreat, sideCamera, staticPass, pivot, detour];
 
   /// The steppers of each feature, in the tab's order.
   static const numbers = {
     makeRoom: ['pre_turn_distance', 'max_distance'],
     retreat: ['distance', 'max_angle_deg'],
     sideCamera: <String>[],
+    staticPass: ['margin', 'lateral_margin', 'slow_distance', 'slow_speed'],
+    pivot: ['min_rate'],
+    detour: ['max_offset'],
   };
 }
 
@@ -26,7 +32,8 @@ class Feature {
 
   final bool enabled;
 
-  /// The feature's numeric keys (m, degrees for `max_angle_deg`) the robot said.
+  /// The feature's numeric keys the robot said: m, degrees for `max_angle_deg`, m/s for
+  /// `slow_speed`, rad/s for `min_rate`.
   final Map<String, double> numbers;
 
   /// `side_camera.mode` (`shadow`); empty for the others.
