@@ -123,9 +123,8 @@ field view's points.
 the floor there already blocked).
 
 How the layer arrives:
-- **Message type.** It comes on the field view's message type, `M_FV_NA_1` (type 6), in the same
-  stream as the field view. Tell the two apart by the `layer` key **before** reading a frame as a
-  field view. A frame without `layer` is the field view, as today.
+- **Message type.** It comes on its own stream, `M_SC_NA_1` (type 8), in segments like the
+  field view, as the app proposed in DharmaController #18. The robot sends the same type.
 - **Subscribing.** Ask for it with the stream selection's `side_camera` flag, like `field`.
 - **Layer state.** The state's `layers.side_camera` says `off`, `ok` or `waiting`.
 - **No clearing frame.** While the side camera is off, the robot sends no clearing frame. Age old
