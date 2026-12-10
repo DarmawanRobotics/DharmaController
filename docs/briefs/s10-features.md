@@ -122,6 +122,20 @@ field view's points.
 `near: true` marks an obstacle that is somewhere between the body and that point (the camera saw
 the floor there already blocked).
 
+How the layer arrives:
+- **Message type.** It comes on the field view's message type, `M_FV_NA_1` (type 6), in the same
+  stream as the field view. Tell the two apart by the `layer` key **before** reading a frame as a
+  field view. A frame without `layer` is the field view, as today.
+- **Subscribing.** Ask for it with the stream selection's `side_camera` flag, like `field`.
+- **Layer state.** The state's `layers.side_camera` says `off`, `ok` or `waiting`.
+- **No clearing frame.** While the side camera is off, the robot sends no clearing frame. Age old
+  points out after 2 s, as for the field view.
+
+How the state fields behave:
+- **`body_height`** goes out once a second, and at once when it moves by more than 1 cm.
+- **`side_camera`** goes out once a second, and at once when its `state` changes. With no status
+  for 3 s it says `down`.
+
 ## 4. UI
 
 **Settings > Fitur**, after Field. The same look as the Field tab: steppers a glove's square,
