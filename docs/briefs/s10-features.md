@@ -83,6 +83,9 @@ after a change:
 | `side_camera.mode` | string | `"shadow"` only | read-only label |
 
 - A `"mode": "brake"` is refused (`side camera braking is not validated`). Do not offer it.
+- Parse every number as a number, integer or not: `max_angle_deg` comes back as `60.0`.
+- **A refused change carries no `data`.** One feature's part may already be set when another
+  refuses. After any refusal, send `features {}` again and show what it answers.
 - Changes apply at once: the robot sets them live and stores them in `~/.dharma/tuning.yaml`.
 - `saved: false` means they apply now but are lost at the next restart. Show it exactly as for
   the field ("Berlaku sekarang, TIDAK tersimpan").
