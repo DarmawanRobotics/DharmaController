@@ -300,7 +300,7 @@ void main() {
     });
   });
 
-  testWidgets('record_tag waits 70 s for its answer, whatever the 8 s of a command unanswered', (
+  testWidgets('record_tag waits 90 s for its answer, whatever the 8 s of a command unanswered', (
     tester,
   ) async {
     final link = MemoryLink(tester);
@@ -332,9 +332,9 @@ void main() {
     expect((answered?.ok, answered?.message), (true, _recorded));
     expect(answered?.data, _lobby);
 
-    await runTo(const Duration(seconds: 69, milliseconds: 900));
-    expect(unanswered, isNull, reason: 'still waiting at 69.9 s');
-    await runTo(const Duration(seconds: 70, milliseconds: 100));
+    await runTo(const Duration(seconds: 89, milliseconds: 900));
+    expect(unanswered, isNull, reason: 'still waiting at 89.9 s');
+    await runTo(const Duration(seconds: 90, milliseconds: 100));
     expect((unanswered?.ok, unanswered?.message), (false, 'timeout'));
   });
 
@@ -354,7 +354,7 @@ void main() {
       expect(find.text('Tag', skipOffstage: false), findsOneWidget);
       expect(find.text('ID 5 · 16.2 cm', skipOffstage: false), findsOneWidget);
       expect(find.text('ID 0 · 10 cm', skipOffstage: false), findsOneWidget);
-      expect(_text(tester, 'tag-status-Pintu lobby'), 'Tersimpan');
+      expect(_text(tester, 'tag-status-Pintu lobby'), 'Terekam · x 3.21 m, y -1.07 m');
       expect(_text(tester, 'tag-status-Charger'), 'Belum direkam');
       expect(_by('tag-dock-Charger'), findsOneWidget);
       expect(_by('tag-dock-Pintu lobby'), findsNothing);
@@ -379,6 +379,7 @@ void main() {
       expect(_by('tag-list'), findsOneWidget);
       expect(_by('tag-add'), findsOneWidget);
       expect(find.text('Belum ada tag', skipOffstage: false), findsNothing);
+      expect(find.text('Tag belum tersedia', skipOffstage: false), findsOneWidget);
       expect(
         find.byType(InkWell).evaluate().where((e) => '${e.widget.key}'.contains("'tag-")),
         isEmpty,
@@ -387,6 +388,7 @@ void main() {
       robot.push(const {'tags': []});
       await tester.pump();
       expect(find.text('Belum ada tag', skipOffstage: false), findsOneWidget);
+      expect(find.text('Tag belum tersedia', skipOffstage: false), findsNothing);
 
       robot.push(const {'tags': _tags});
       await tester.pump();
@@ -394,35 +396,28 @@ void main() {
       expect(find.text('Belum ada tag', skipOffstage: false), findsNothing);
     });
 
-    testWidgets('each control only when its command is offered', (tester) async {
-      // none offered and no tags: no list
-      await _open(tester, commands: const [], state: const {});
-      expect(_by('tag-list'), findsNothing);
+    testWidgets('the page only when the robot offers record_tag, edit_tag and delete_tag', (
+      tester,
+    ) async {
+      // none, one or two of them: no page, the tags said or not
+      for (final commands in const [
+        <String>[],
+        ['record_tag'],
+        ['edit_tag'],
+        ['delete_tag'],
+        ['record_tag', 'edit_tag'],
+        ['edit_tag', 'delete_tag'],
+      ]) {
+        await _open(tester, commands: commands);
+        expect(_by('tag-list'), findsNothing, reason: '$commands');
+      }
 
-      // none offered, the tags said: the list only, nothing opens
-      await _open(tester, commands: const []);
-      expect(_by('tag-list'), findsOneWidget);
-      expect(_by('tag-add'), findsNothing);
-      expect(tester.widget<InkWell>(_by('tag-Pintu lobby')).onTap, isNull);
-
-      // record_tag only: Tambah tag, rows that open nothing
-      await _open(tester, commands: const ['record_tag']);
+      // all three: Tambah tag, and a row opens its sheet with Simpan and Hapus
+      await _open(tester);
       expect(_by('tag-add'), findsOneWidget);
-      expect(tester.widget<InkWell>(_by('tag-Pintu lobby')).onTap, isNull);
-
-      // delete_tag only: the sheet opens with Hapus, without Simpan
-      await _open(tester, commands: const ['delete_tag']);
-      expect(_by('tag-add'), findsNothing);
-      await _tap(tester, 'tag-Pintu lobby');
-      expect(_by('tag-delete'), findsOneWidget);
-      expect(_by('tag-save'), findsNothing);
-      await _tap(tester, 'tag-cancel');
-
-      // edit_tag only: Simpan, no Hapus
-      await _open(tester, commands: const ['edit_tag']);
       await _tap(tester, 'tag-Pintu lobby');
       expect(_by('tag-save'), findsOneWidget);
-      expect(_by('tag-delete'), findsNothing);
+      expect(_by('tag-delete'), findsOneWidget);
       await _tap(tester, 'tag-cancel');
     });
 
@@ -432,7 +427,10 @@ void main() {
       expect(_by('tag-form'), findsOneWidget);
       expect(_on(tester, 'tag-record'), isFalse);
       expect(_text(tester, 'tag-localize-first'), 'Lokalisasi dulu');
-      expect(_text(tester, 'tag-aim'), 'Arahkan kamera depan robot ke tag, jarak < 4 m');
+      expect(
+        _text(tester, 'tag-aim'),
+        'Robot harus melihat tag (maks 4 m, tidak terlalu miring) dan diam selama merekam',
+      );
 
       robot.push(const {'localization': 'apriltag "base_map" (auto start)'});
       await tester.pump();
@@ -444,8 +442,8 @@ void main() {
       await tester.pump();
       expect(_on(tester, 'tag-record'), isFalse);
       expect(_by('tag-localize-first'), findsOneWidget);
-      // the family is never asked for
-      expect(find.textContaining('36h11'), findsNothing);
+      // the family is never asked for: a fixed label
+      expect(_text(tester, 'tag-family'), 'Family: tag36h11');
       expect(find.byType(TextField), findsNWidgets(3));
     });
 
@@ -478,7 +476,7 @@ void main() {
       expect(robot.count('record_tag'), 0);
     });
 
-    testWidgets('Rekam: the size in m, a spinner and Rekam off for up to 70 s; ok: the robot\'s '
+    testWidgets('Rekam: the size in m, a spinner and Rekam off for up to 90 s; ok: the robot\'s '
         'message', (tester) async {
       final robot = await _open(tester);
       await _tap(tester, 'tag-add');
@@ -486,8 +484,8 @@ void main() {
       final held = robot.hold('record_tag');
       await _tap(tester, 'tag-record', settle: false);
       expect(robot.last('record_tag'), {'name': 'Pintu depan', 'id': 7, 'size': 0.162});
-      expect(robot.timeouts['record_tag'], const Duration(seconds: 70));
-      expect(find.text('Mencari tag…'), findsOneWidget);
+      expect(robot.timeouts['record_tag'], const Duration(seconds: 90));
+      expect(find.text('Mencari tag... maks 10 detik'), findsOneWidget);
       expect(_on(tester, 'tag-record'), isFalse);
       expect(_on(tester, 'tag-cancel'), isFalse);
       // the back key waits too
@@ -529,7 +527,8 @@ void main() {
       expect(_by('tag-form'), findsNothing);
       expect(_notice(tester).data, _kept);
       expect(_notice(tester).style?.color, Palette.caution);
-      expect(find.text('Rekam ulang', skipOffstage: false), findsOneWidget);
+      expect(_by('tag-rerecord'), findsOneWidget);
+      expect(_by('tag-rerecord-Pintu lobby'), findsOneWidget, reason: 'each row has its own');
       final sent = robot.last('record_tag');
 
       robot.answers.remove('record_tag');
@@ -537,8 +536,8 @@ void main() {
       await _tap(tester, 'tag-rerecord', settle: false);
       expect(robot.count('record_tag'), 2);
       expect(robot.last('record_tag'), sent);
-      expect(robot.timeouts['record_tag'], const Duration(seconds: 70));
-      expect(find.text('Mencari tag…', skipOffstage: false), findsOneWidget);
+      expect(robot.timeouts['record_tag'], const Duration(seconds: 90));
+      expect(find.text('Mencari tag... maks 10 detik', skipOffstage: false), findsOneWidget);
       expect(_on(tester, 'tag-add'), isFalse);
 
       // a refusal of Rekam ulang: on the page, word for word
@@ -803,7 +802,7 @@ void main() {
 
   test('its words in both languages, the brief\'s in Indonesian', () {
     final en = stringsEn.keys.where((key) => key.startsWith('tag_')).toSet();
-    expect(en, hasLength(31));
+    expect(en, hasLength(54));
     expect(stringsId.keys.where((key) => key.startsWith('tag_')).toSet(), en);
     expect(tr('id', 'tag_title'), 'Tag');
     expect(tr('id', 'tag_add'), 'Tambah tag');
@@ -812,11 +811,21 @@ void main() {
     expect(tr('id', 'tag_dock'), 'Tag charger (dock)');
     expect(tr('id', 'tag_record'), 'Rekam');
     expect(tr('id', 'tag_rerecord'), 'Rekam ulang');
-    expect(tr('id', 'tag_looking'), 'Mencari tag…');
-    expect(tr('en', 'tag_looking'), 'Looking for the tag…');
+    expect(tr('id', 'tag_looking'), 'Mencari tag... maks 10 detik');
+    expect(tr('en', 'tag_looking'), 'Looking for the tag... at most 10 s');
     expect(tr('id', 'tag_localize_first'), 'Lokalisasi dulu');
-    expect(tr('id', 'tag_aim'), 'Arahkan kamera depan robot ke tag, jarak < 4 m');
-    expect(tr('id', 'tag_saved'), 'Tersimpan');
+    expect(
+      tr('id', 'tag_aim'),
+      'Robot harus melihat tag (maks 4 m, tidak terlalu miring) dan diam selama merekam',
+    );
+    expect(tr('id', 'tag_saved'), 'Terekam');
+    expect(tr('id', 'tag_size_help'), 'ukur sisi kotak hitam, bukan kertasnya');
+    expect(tr('id', 'tag_unknown'), 'Tag belum tersedia');
+    expect(tr('id', 'tag_replace_title'), 'Ganti tag ini?');
+    expect(tr('id', 'tag_rerecord_title'), 'Posisi lama dihapus, lalu tag direkam ulang?');
+    expect(tr('id', 'tag_edit_clears'), contains('tag harus direkam ulang'));
+    expect(tr('id', 'tag_localize'), 'Lokalisasi tag');
+    expect(tr('id', 'tags_seen', {'names': 'Test'}), 'Tag: Test');
     expect(tr('id', 'tag_not_recorded'), 'Belum direkam');
     expect(tr('id', 'tag_dock_badge'), 'Dock');
     expect(tr('id', 'tag_delete_title', {'name': 'Pintu depan'}), 'Hapus tag Pintu depan?');
